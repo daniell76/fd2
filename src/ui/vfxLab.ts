@@ -8602,6 +8602,7 @@ export async function mountVfxLabInGallery(
       <div id="vfx-single-inspector" style="padding: 18px; background: var(--bg-panel, #0f172a); border: 1.5px solid rgba(56, 189, 248, 0.45); border-radius: 12px; display: flex; flex-direction: column; gap: 14px;">
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #334155; padding-bottom: 10px;">
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <img id="vfx-focus-avatar" src="" alt="HD Avatar" style="width: 48px; height: 48px; object-fit: cover; border-radius: 6px; border: 1px solid #f59e0b; background: #05080f;" />
             <span id="vfx-focus-title" style="font-size: 16px; font-weight: 800; color: #fde047;"></span>
             <span id="vfx-focus-badges" class="mono-tag" style="color: #86efac;"></span>
           </div>
@@ -8866,6 +8867,12 @@ export async function mountVfxLabInGallery(
     selMasterUnit.value = String(u.uid);
     masterCounter.textContent = `${idx + 1} / ${allUnits.length}`;
 
+    const focusAvatar = container.querySelector('#vfx-focus-avatar') as HTMLImageElement | null;
+    if (focusAvatar) {
+      const dexEntry = assets.gameData.unitDex?.[u.uid];
+      const pid = dexEntry?.portraitId ?? u.uid;
+      focusAvatar.src = assets.portraitToDataUrl(pid, 0, 'hd');
+    }
     const focusTitle = container.querySelector('#vfx-focus-title') as HTMLSpanElement | null;
     const focusBadges = container.querySelector('#vfx-focus-badges') as HTMLSpanElement | null;
     if (focusTitle) {

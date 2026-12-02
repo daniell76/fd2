@@ -626,7 +626,7 @@ class MappingGalleryApp {
           const isSel = h.id === this.selectedHeroId && (this.selectedRightUid === h.id || h.promotions.some((p) => p.unitId === this.selectedRightUid));
           return `
             <button class="hero-roster-item ${isSel ? 'selected' : ''}" data-rhid="${h.id}" type="button">
-              <img class="hero-thumb pixel-crisp" src="${this.assets.portraitToDataUrl(h.portraitId, 0)}" alt="${h.nameZh}" />
+              <img class="hero-thumb pixel-crisp" src="${this.assets.portraitToDataUrl(h.portraitId, 0, 'classic')}" alt="${h.nameZh}" />
               <div class="hero-roster-meta">
                 <div class="hero-roster-top">
                   <span>
@@ -670,7 +670,7 @@ class MappingGalleryApp {
               : tr('戰場友軍', '战场友军', 'Allied Unit');
           return `
             <button class="hero-roster-item ${isSel ? 'selected' : ''}" data-ruid="${u.id}" type="button">
-              <img class="hero-thumb pixel-crisp" src="${this.assets.portraitToDataUrl(u.portraitId, 0)}" alt="${u.nameZh}" />
+              <img class="hero-thumb pixel-crisp" src="${this.assets.portraitToDataUrl(u.portraitId, 0, 'classic')}" alt="${u.nameZh}" />
               <div class="hero-roster-meta">
                 <div class="hero-roster-top">
                   <span>
@@ -695,7 +695,7 @@ class MappingGalleryApp {
         const isSel = u.id === this.selectedEnemyUid;
         return `
           <button class="hero-roster-item ${isSel ? 'selected-enemy' : ''}" data-euid="${u.id}" type="button">
-            <img class="hero-thumb pixel-crisp" src="${this.assets.portraitToDataUrl(u.portraitId, 0)}" alt="${u.nameZh}" />
+            <img class="hero-thumb pixel-crisp" src="${this.assets.portraitToDataUrl(u.portraitId, 0, 'classic')}" alt="${u.nameZh}" />
             <div class="hero-roster-meta">
               <div class="hero-roster-top">
                 <span>
@@ -821,7 +821,7 @@ class MappingGalleryApp {
             <div style="padding:18px; border-radius:10px; background:var(--bg-deep); border:1px solid var(--border-brass); display:flex; gap:18px; align-items:center; flex-wrap:wrap;">
               <img
                 class="pixel-crisp"
-                src="${this.assets.portraitToDataUrl(nonBattlefieldEntry.portraitId, 0)}"
+                src="${this.assets.portraitToDataUrl(nonBattlefieldEntry.portraitId, 0, 'classic')}"
                 width="96"
                 height="96"
                 style="border-radius:8px; border:2px solid var(--border-brass); background:#05070b;"
@@ -1063,7 +1063,7 @@ class MappingGalleryApp {
       .map(
         (f) => `
           <div class="frame-mini-cell">
-            <img class="pixel-crisp" src="${this.assets.portraitToDataUrl(entry.portraitId, f)}" alt="F${f}" />
+            <img class="pixel-crisp" src="${this.assets.portraitToDataUrl(entry.portraitId, f, 'classic')}" alt="F${f}" />
             <span class="mono-tag" style="font-size:9.5px;">F${f}</span>
           </div>
         `
@@ -1773,7 +1773,7 @@ class MappingGalleryApp {
           u.faction === 'player' ? 'role-hero' : u.faction === 'ally' ? 'role-npc' : 'role-enemy';
         return `
           <div class="data-chip" style="padding:6px 10px;">
-            <img class="pixel-crisp" src="${this.assets.portraitToDataUrl(u.portraitId, 0)}" width="36" height="36" style="border-radius:4px; border:1px solid var(--border-brass);" alt="" />
+            <img class="pixel-crisp" src="${this.assets.portraitToDataUrl(u.portraitId, 0, 'classic')}" width="36" height="36" style="border-radius:4px; border:1px solid var(--border-brass);" alt="" />
             <img class="pixel-crisp" src="${this.assets.spriteToDataUrl(u.spriteGroup, 0, 0, 28)}" width="28" height="28" alt="" />
             <div>
               <div>
@@ -1835,7 +1835,7 @@ class MappingGalleryApp {
                 ${
                   isNarrator
                     ? `<div class="dlg-narrator-box">${tr('旁白', '旁白', 'NARR')}<br/>NULL</div>`
-                    : `<img class="dlg-portrait pixel-crisp" src="${this.assets.portraitToDataUrl(pid, 0)}" alt="${spkZh}" />`
+                    : `<img class="dlg-portrait pixel-crisp" src="${this.assets.portraitToDataUrl(pid, 0, 'classic')}" alt="${spkZh}" />`
                 }
                 <div style="flex:1; min-width:0;">
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
@@ -1923,7 +1923,7 @@ class MappingGalleryApp {
         if (lp) {
           const ctx = lp.getContext('2d')!;
           ctx.clearRect(0, 0, 80, 80);
-          this.assets.drawPortrait(ctx, leftEntry.portraitId, pFrame, 0, 0, 80, 80);
+          this.assets.drawPortrait(ctx, leftEntry.portraitId, pFrame, 0, 0, 80, 80, 'classic');
         }
         const ls = document.getElementById('left-sprite-canvas') as HTMLCanvasElement | null;
         if (ls) {
@@ -1938,7 +1938,7 @@ class MappingGalleryApp {
         if (rp) {
           const ctx = rp.getContext('2d')!;
           ctx.clearRect(0, 0, 80, 80);
-          this.assets.drawPortrait(ctx, rightEntry.portraitId, pFrame, 0, 0, 80, 80);
+          this.assets.drawPortrait(ctx, rightEntry.portraitId, pFrame, 0, 0, 80, 80, 'classic');
         }
         const rs = document.getElementById('right-sprite-canvas') as HTMLCanvasElement | null;
         if (rs) {

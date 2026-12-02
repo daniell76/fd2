@@ -839,13 +839,15 @@ export class AssetManager {
     dx: number,
     dy: number,
     dw = 80,
-    dh = 80
+    dh = 80,
+    modeOverride?: EditionMode
   ): void {
     const pid = Math.max(0, Math.min(this.gameData.portraitCount - 1, portraitId));
     const f = ((frameIdx % 4) + 4) % 4;
     const sx = (pid % 4) * 320 + f * 80;
     const sy = Math.floor(pid / 4) * 80;
-    if (this.editionMode === 'hd') {
+    const mode = modeOverride ?? this.editionMode;
+    if (mode === 'hd') {
       const strip = this.hdPortraitStrips.get(pid);
       if (strip && strip.complete && strip.naturalWidth >= 4) {
         const tileW = Math.floor(strip.naturalWidth / 4);
@@ -877,10 +879,11 @@ export class AssetManager {
     ctx.drawImage(this.portraitsAtlas, sx, sy, 80, 80, dx, dy, dw, dh);
   }
 
-  portraitToDataUrl(portraitId: number, frameIdx = 0): string {
+  portraitToDataUrl(portraitId: number, frameIdx = 0, modeOverride?: EditionMode): string {
     const pid = Math.max(0, Math.min(this.gameData.portraitCount - 1, portraitId));
     const f = ((frameIdx % 4) + 4) % 4;
-    if (this.editionMode === 'hd' && this.hdPortraitIds.has(pid)) {
+    const mode = modeOverride ?? this.editionMode;
+    if (mode === 'hd' && this.hdPortraitIds.has(pid)) {
       if (f === 0 || !this.hdPortraitAnimIds.has(pid)) {
         return this.getHdPortraitUrl(pid);
       }
@@ -901,15 +904,15 @@ export class AssetManager {
       }
       return this.getHdPortraitUrl(pid);
     }
-    const key = `${this.editionMode}:${pid}:${f}`;
+    const key = `${mode}:${pid}:${f}`;
     const cached = this.portraitUrlCache.get(key);
     if (cached) return cached;
-    const size = this.editionMode === 'hd' ? 160 : 80;
+    const size = mode === 'hd' ? 160 : 80;
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
     const ctx = c.getContext('2d')!;
-    this.drawPortrait(ctx, pid, f, 0, 0, size, size);
+    this.drawPortrait(ctx, pid, f, 0, 0, size, size, mode);
     const url = c.toDataURL();
     this.portraitUrlCache.set(key, url);
     return url;
