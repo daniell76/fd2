@@ -1665,8 +1665,8 @@
       "isFlying": false,
       "hasMagic": false,
       "overallPass": true,
-      "heightCm": 192,
-      "displayScale": 1.16
+      "heightCm": 215,
+      "displayScale": 1.48
     },
     {
       "uid": 83,
@@ -1682,8 +1682,8 @@
       "isFlying": false,
       "hasMagic": false,
       "overallPass": true,
-      "heightCm": 194,
-      "displayScale": 1.18
+      "heightCm": 218,
+      "displayScale": 1.5
     },
     {
       "uid": 84,
@@ -1699,8 +1699,8 @@
       "isFlying": false,
       "hasMagic": false,
       "overallPass": true,
-      "heightCm": 198,
-      "displayScale": 1.22
+      "heightCm": 222,
+      "displayScale": 1.52
     },
     {
       "uid": 85,
@@ -1716,8 +1716,8 @@
       "isFlying": false,
       "hasMagic": false,
       "overallPass": true,
-      "heightCm": 196,
-      "displayScale": 1.2
+      "heightCm": 220,
+      "displayScale": 1.5
     },
     {
       "uid": 86,
@@ -1733,8 +1733,8 @@
       "isFlying": true,
       "hasMagic": false,
       "overallPass": true,
-      "heightCm": 225,
-      "displayScale": 1.38,
+      "heightCm": 255,
+      "displayScale": 1.68,
       "flightPattern": "hover_swoop"
     },
     {
@@ -1773,7 +1773,7 @@
       "heightCm": 182,
       "displayScale": 1.08,
       "isRemote": true,
-      "projectileType": "rocket"
+      "projectileType": "beam"
     },
     {
       "uid": 89,
@@ -1943,7 +1943,21 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 174,
-      "displayScale": 1.0
+      "displayScale": 1.0,
+      "hitFrames": [
+        {
+          "frame": 4,
+          "weight": 0.42,
+          "sfx": "slash",
+          "color": "gold"
+        },
+        {
+          "frame": 7,
+          "weight": 0.58,
+          "sfx": "crit",
+          "color": "gold"
+        }
+      ]
     },
     {
       "uid": 99,
@@ -1960,7 +1974,21 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 176,
-      "displayScale": 1.02
+      "displayScale": 1.02,
+      "hitFrames": [
+        {
+          "frame": 4,
+          "weight": 0.42,
+          "sfx": "slash",
+          "color": "gold"
+        },
+        {
+          "frame": 7,
+          "weight": 0.58,
+          "sfx": "crit",
+          "color": "gold"
+        }
+      ]
     },
     {
       "uid": 100,
@@ -1977,7 +2005,15 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 180,
-      "displayScale": 1.05
+      "displayScale": 1.05,
+      "hitFrames": [
+        {
+          "frame": 5,
+          "weight": 1.0,
+          "sfx": "crit",
+          "color": "gold"
+        }
+      ]
     },
     {
       "uid": 101,
@@ -1994,7 +2030,33 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 184,
-      "displayScale": 1.08
+      "displayScale": 1.08,
+      "hitFrames": [
+        {
+          "frame": 4,
+          "weight": 0.2,
+          "sfx": "slash",
+          "color": "cyan"
+        },
+        {
+          "frame": 5,
+          "weight": 0.2,
+          "sfx": "slash",
+          "color": "cyan"
+        },
+        {
+          "frame": 6,
+          "weight": 0.2,
+          "sfx": "slash",
+          "color": "cyan"
+        },
+        {
+          "frame": 7,
+          "weight": 0.4,
+          "sfx": "crit",
+          "color": "cyan"
+        }
+      ]
     },
     {
       "uid": 102,

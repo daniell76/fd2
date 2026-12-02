@@ -295,7 +295,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   });
 }
 
-const VFX_ASSET_VERSION = '?v=119';
+const VFX_ASSET_VERSION = '?v=120';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -3387,87 +3387,176 @@ export class Modern25DCombatRenderer {
           this.spawnDustPlume(banditHomeX, banditHomeY, -1, -0.4, 12);
         });
       } else if (localB < 1420) {
-        // Default Enemy 3. NOW AT TARGET: Unleash Full Attack Windup -> Peak Impact Strike -> Follow-Through!
+        // Default Enemy 3. NOW AT TARGET: Unleash Full Attack Windup -> Peak Impact Strike(s) -> Follow-Through!
         const p = (localB - 640) / 780;
         const strikeX = thorHomeX - 134;
         const strikeY = thorHomeY - 14;
-        if (srcMode === 'omni_video') {
-          if (p < 0.22) {
-            this.setContinuousFrame(banditSpec, 2.4 + (p / 0.22) * 1.6, 9);
-          } else if (p < 0.40) {
-            banditSpec.primaryIdx = 4;
-            banditSpec.secondaryIdx = undefined;
-            banditSpec.blend = 0;
-          } else if (p < 0.56) {
-            banditSpec.primaryIdx = 5;
-            banditSpec.secondaryIdx = undefined;
-            banditSpec.blend = 0;
-          } else if (p < 0.86) {
-            this.setContinuousFrame(banditSpec, 6.0 + ((p - 0.56) / 0.30) * 3.0, 9);
-          } else {
-            banditSpec.primaryIdx = 9;
-          }
-        } else if (srcMode === 'nb2_6frame') {
-          if (p < 0.22) {
-            this.setContinuousFrame(banditSpec, 1.8 + (p / 0.22) * 1.2, 5);
-          } else if (p < 0.50) {
-            banditSpec.primaryIdx = 3;
-            banditSpec.secondaryIdx = undefined;
-            banditSpec.blend = 0;
-          } else if (p < 0.76) {
-            this.setContinuousFrame(banditSpec, 4.0 + ((p - 0.50) / 0.26) * 1.0, 5);
-          } else {
-            banditSpec.primaryIdx = 5;
-          }
-        } else if (p < 0.22) {
-          banditSpec.primaryIdx = 1;
-        } else {
-          banditSpec.primaryIdx = 2;
-        }
-        const hitP = Math.max(0, (p - 0.22) / 0.78);
-        banditSpec.x = strikeX + Math.min(1, hitP * 4) * 18;
-        banditSpec.y = strikeY + Math.min(1, hitP * 4) * 8;
+        const leftHitFrames = this.vfxAssets.leftUnit.hitFrames;
 
-        if (p >= 0.22) {
-          banditSlashProgress = Math.min(1, hitP * 2.2);
-          shockwaveProgress = Math.min(1, hitP * 1.9);
-          shockwaveCenter = { x: thorHomeX - 35, y: thorHomeY - 210 };
-          shockwaveGroundY = thorHomeY;
+        if (leftHitFrames && leftHitFrames.length > 0) {
+          // Multi-hit / custom hit-frame timing driven directly by units_manifest.json `hitFrames`
+          // Maps p in [0..1] smoothly across omni_2.5..omni_9 (or nb6_1.5..nb6_5)
+          const omniPos = 2.5 + p * 6.5;
+          if (srcMode === 'omni_video') {
+            this.setContinuousFrame(banditSpec, Math.min(9, omniPos), 9);
+          } else if (srcMode === 'nb2_6frame') {
+            const nb6Pos = Math.min(5, 1.5 + p * 3.5);
+            this.setContinuousFrame(banditSpec, nb6Pos, 5);
+          } else {
+            banditSpec.primaryIdx = p < 0.22 ? 1 : 2;
+          }
 
-          this.fireOnce('bandit_impact', () => {
-            const isBanditCrit = this.scenario === 'bandit_crit';
-            const hitList = this.vfxAssets.leftUnit.sfxProfile?.hitSfxList ?? [];
-            const impactSfx: SfxKind = hitList[0] ?? (isBanditCrit ? 'crit' : 'hit');
-            this.sound.playSfx(impactSfx);
-            if (this.config.enableHitStopAndSparks) {
-              this.hitStopRemainingMs = isBanditCrit ? 95 : 75;
+          const firstHitP = Math.max(0.08, Math.min(0.88, (leftHitFrames[0].frame - 2.5) / 6.5));
+          const lungeP = Math.max(0, (p - firstHitP) / Math.max(0.1, 1 - firstHitP));
+          banditSpec.x = strikeX + Math.min(1, lungeP * 4) * 18;
+          banditSpec.y = strikeY + Math.min(1, lungeP * 4) * 8;
+
+          let latestRecoil = 0;
+          let latestFlash = 0;
+          let latestShake = 0;
+          let latestSlashP = 0;
+          let latestShockP = 0;
+
+          for (let hi = 0; hi < leftHitFrames.length; hi++) {
+            const hf = leftHitFrames[hi];
+            const triggerP = Math.max(0.08, Math.min(0.88, (hf.frame - 2.5) / 6.5));
+            if (p >= triggerP) {
+              const localHitP = Math.min(1, (p - triggerP) / 0.24);
+              const isFinisher = hi === leftHitFrames.length - 1;
+              latestSlashP = Math.max(latestSlashP, Math.min(1, localHitP * 2.2));
+              latestShockP = Math.max(latestShockP, Math.min(1, localHitP * 1.9));
+              latestRecoil = Math.max(latestRecoil, Math.sin(localHitP * Math.PI) * (isFinisher ? 46 : 28));
+              latestFlash = Math.max(latestFlash, Math.max(0, 1 - localHitP * 3.5));
+              latestShake = Math.max(latestShake, Math.max(0, (1 - localHitP * 2.2) * (isFinisher ? 20 : 12)));
+
+              this.fireOnce(`bandit_impact_${hi}`, () => {
+                const isBanditCrit = this.scenario === 'bandit_crit';
+                const hitList = this.vfxAssets.leftUnit.sfxProfile?.hitSfxList ?? [];
+                const impactSfx: SfxKind =
+                  hf.sfx === 'crit' && (isFinisher || isBanditCrit)
+                    ? 'crit'
+                    : hitList[hi % Math.max(1, hitList.length)] ?? (isFinisher && isBanditCrit ? 'crit' : 'hit');
+                this.sound.playSfx(impactSfx);
+                if (this.config.enableHitStopAndSparks) {
+                  this.hitStopRemainingMs = isFinisher ? (isBanditCrit ? 95 : 75) : 36;
+                }
+                const palette =
+                  (hf.color as string) === 'cyan' || hf.color === 'azure'
+                    ? ['#ffffff', '#e0f2fe', '#38bdf8', '#60a5fa', '#7dd3fc']
+                    : ['#ffffff', '#fca5a5', '#ef4444', '#fb923c', '#fde047'];
+                this.spawnImpactSparks(
+                  thorHomeX - 35,
+                  thorHomeY - 210,
+                  thorHomeY,
+                  isFinisher ? (isBanditCrit ? 85 : 58) : 34,
+                  palette,
+                  1,
+                  0.5
+                );
+                if (isFinisher) {
+                  this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.4, 14);
+                }
+                const dmgTick = Math.max(1, Math.round(this.banditStrikeDmg * hf.weight));
+                this.thorTargetHp = Math.max(1, this.thorTargetHp - dmgTick);
+              });
             }
-            this.spawnImpactSparks(
-              thorHomeX - 35,
-              thorHomeY - 210,
-              thorHomeY,
-              isBanditCrit ? 85 : 55,
-              ['#ffffff', '#fca5a5', '#ef4444', '#fb923c', '#fde047'],
-              1,
-              0.5
-            );
-            this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.4, 14);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
-          });
+          }
 
-          // Thor diagonal Down-Right recoil (matching FD2.EXE dx > 0, dy > 0!)
-          const recoil = Math.sin(Math.min(1, hitP * 2.2) * Math.PI);
-          thorSpec.x = thorHomeX + recoil * 44;
-          thorSpec.y = thorHomeY + rightHoverBob + recoil * 22;
-          thorSpec.rot = recoil * 0.08;
-          thorSpec.flashWhite = Math.max(0, 1 - hitP * 3.8);
-          impactFlashAlpha = Math.max(0, (1 - hitP * 4.8) * 0.7);
+          if (latestSlashP > 0) {
+            banditSlashProgress = latestSlashP;
+            shockwaveProgress = latestShockP;
+            shockwaveCenter = { x: thorHomeX - 35, y: thorHomeY - 210 };
+            shockwaveGroundY = thorHomeY;
+            thorSpec.x = thorHomeX + latestRecoil;
+            thorSpec.y = thorHomeY + rightHoverBob + latestRecoil * 0.5;
+            thorSpec.rot = (latestRecoil / 44) * 0.08;
+            thorSpec.flashWhite = latestFlash;
+            impactFlashAlpha = Math.max(0, latestFlash * 0.65);
+          }
+
+          camZoom = 1.19 - p * 0.1;
+          camX = W * 0.08 * (1 - p * 0.5);
+          camY = H * 0.05 * (1 - p * 0.5);
+          camShake = this.config.enableHitStopAndSparks ? latestShake : 0;
+        } else {
+          if (srcMode === 'omni_video') {
+            if (p < 0.22) {
+              this.setContinuousFrame(banditSpec, 2.4 + (p / 0.22) * 1.6, 9);
+            } else if (p < 0.40) {
+              banditSpec.primaryIdx = 4;
+              banditSpec.secondaryIdx = undefined;
+              banditSpec.blend = 0;
+            } else if (p < 0.56) {
+              banditSpec.primaryIdx = 5;
+              banditSpec.secondaryIdx = undefined;
+              banditSpec.blend = 0;
+            } else if (p < 0.86) {
+              this.setContinuousFrame(banditSpec, 6.0 + ((p - 0.56) / 0.30) * 3.0, 9);
+            } else {
+              banditSpec.primaryIdx = 9;
+            }
+          } else if (srcMode === 'nb2_6frame') {
+            if (p < 0.22) {
+              this.setContinuousFrame(banditSpec, 1.8 + (p / 0.22) * 1.2, 5);
+            } else if (p < 0.50) {
+              banditSpec.primaryIdx = 3;
+              banditSpec.secondaryIdx = undefined;
+              banditSpec.blend = 0;
+            } else if (p < 0.76) {
+              this.setContinuousFrame(banditSpec, 4.0 + ((p - 0.50) / 0.26) * 1.0, 5);
+            } else {
+              banditSpec.primaryIdx = 5;
+            }
+          } else if (p < 0.22) {
+            banditSpec.primaryIdx = 1;
+          } else {
+            banditSpec.primaryIdx = 2;
+          }
+          const hitP = Math.max(0, (p - 0.22) / 0.78);
+          banditSpec.x = strikeX + Math.min(1, hitP * 4) * 18;
+          banditSpec.y = strikeY + Math.min(1, hitP * 4) * 8;
+
+          if (p >= 0.22) {
+            banditSlashProgress = Math.min(1, hitP * 2.2);
+            shockwaveProgress = Math.min(1, hitP * 1.9);
+            shockwaveCenter = { x: thorHomeX - 35, y: thorHomeY - 210 };
+            shockwaveGroundY = thorHomeY;
+
+            this.fireOnce('bandit_impact', () => {
+              const isBanditCrit = this.scenario === 'bandit_crit';
+              const hitList = this.vfxAssets.leftUnit.sfxProfile?.hitSfxList ?? [];
+              const impactSfx: SfxKind = hitList[0] ?? (isBanditCrit ? 'crit' : 'hit');
+              this.sound.playSfx(impactSfx);
+              if (this.config.enableHitStopAndSparks) {
+                this.hitStopRemainingMs = isBanditCrit ? 95 : 75;
+              }
+              this.spawnImpactSparks(
+                thorHomeX - 35,
+                thorHomeY - 210,
+                thorHomeY,
+                isBanditCrit ? 85 : 55,
+                ['#ffffff', '#fca5a5', '#ef4444', '#fb923c', '#fde047'],
+                1,
+                0.5
+              );
+              this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.4, 14);
+              this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            });
+
+            // Thor diagonal Down-Right recoil (matching FD2.EXE dx > 0, dy > 0!)
+            const recoil = Math.sin(Math.min(1, hitP * 2.2) * Math.PI);
+            thorSpec.x = thorHomeX + recoil * 44;
+            thorSpec.y = thorHomeY + rightHoverBob + recoil * 22;
+            thorSpec.rot = recoil * 0.08;
+            thorSpec.flashWhite = Math.max(0, 1 - hitP * 3.8);
+            impactFlashAlpha = Math.max(0, (1 - hitP * 4.8) * 0.7);
+          }
+
+          camZoom = 1.19 - p * 0.1;
+          camX = W * 0.08 * (1 - p * 0.5);
+          camY = H * 0.05 * (1 - p * 0.5);
+          camShake = this.config.enableHitStopAndSparks && p >= 0.22 ? Math.max(0, (1 - hitP * 2.5) * 18) : 0;
         }
-
-        camZoom = 1.19 - p * 0.1;
-        camX = W * 0.08 * (1 - p * 0.5);
-        camY = H * 0.05 * (1 - p * 0.5);
-        camShake = this.config.enableHitStopAndSparks && p >= 0.22 ? Math.max(0, (1 - hitP * 2.5) * 18) : 0;
       } else {
         // 4. Bandit leaps diagonally Up-Left (↖) back to Top-Left
         const p = (localB - 1420) / Math.max(1, banditDur - 1420);
