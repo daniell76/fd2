@@ -2666,8 +2666,8 @@ export class Modern25DCombatRenderer {
           camX = dive * W * 0.08;
           camY = dive * H * 0.04;
           this.fireOnce('bandit_dash', () => {
-            // Silent / pure air-dive rush (NO premature blade slash -> prevents double hit sound!)
-            this.sound.playSfx('step_wing');
+            // Non-winged jump dive: crisp ground-leap step_foot (NO wing-flapping sound!)
+            this.sound.playSfx('step_foot');
           });
         } else if (localB < 1260) {
           // Crouched impact landing right at Thor (DOS f07 -> f08)
@@ -3363,7 +3363,7 @@ export class Modern25DCombatRenderer {
           camX = -W * 0.04 + p * W * 0.06;
           camY = -H * 0.02 - p * H * 0.08;
           this.fireOnce('bandit_leap_up', () => {
-            this.sound.playSfx('step_wing');
+            this.sound.playSfx('step_foot');
             this.spawnDustPlume(banditHomeX, banditHomeY, 0, -0.8, 12);
           });
         } else if (localB < 800) {
@@ -3443,7 +3443,7 @@ export class Modern25DCombatRenderer {
           camX = W * 0.07 * (1 - ease);
           camY = H * 0.04 * (1 - ease) - Math.sin(p * Math.PI) * H * 0.06;
           this.fireOnce('bandit_leap_back', () => {
-            this.sound.playSfx('step_wing');
+            this.sound.playSfx('step_foot');
             this.spawnDustPlume(plungeX, thorHomeY, 1, -0.5, 10);
           });
         } else {
@@ -3750,23 +3750,35 @@ export class Modern25DCombatRenderer {
     const rightShadowBase = Math.round(215 * Math.min(1.5, Math.max(0.75, 0.55 + 0.45 * rightScale)));
     if (isLeftColossalDragon) {
       // Colossal dragons enter straight from top-left viewport border (no floating ground shadow underneath!)
-    } else if (leftIsFlying || this.vfxAssets.leftUnit.uid === 126) {
-      const lAlt = Math.max(0, banditHomeY - banditSpec.y);
-      const lRad = leftShadowBase * Math.max(0.36, 1 - lAlt / 540);
-      const lAlpha = Math.max(0.24, 1 - lAlt / 430);
-      this.drawGroundShadow(ctx, banditSpec.x, banditHomeY, lRad, lAlpha);
     } else {
-      this.drawGroundShadow(ctx, banditSpec.x, banditSpec.y, leftShadowBase);
+      // Keep ground shadow ALWAYS anchored on the ground plane (never flying up into the sky during jumps or flight!),
+      // shrinking and fading smoothly with altitude (disappearing cleanly when high offscreen).
+      const leftGroundRatio = Math.max(0, Math.min(1, (banditSpec.x - banditHomeX) / Math.max(1, thorHomeX - banditHomeX)));
+      const leftGroundY = banditHomeY + leftGroundRatio * (thorHomeY - banditHomeY);
+      const lAlt = Math.max(0, leftGroundY - banditSpec.y);
+      if (leftIsFlying || this.vfxAssets.leftUnit.uid === 126 || lAlt > 4) {
+        const lRad = leftShadowBase * Math.max(0.28, 1 - lAlt / 540);
+        const lAlpha = leftIsFlying ? Math.max(0.24, 1 - lAlt / 430) : Math.max(0, 1 - lAlt / 420);
+        if (lAlpha > 0.02) {
+          this.drawGroundShadow(ctx, banditSpec.x, leftGroundY, lRad, lAlpha);
+        }
+      } else {
+        this.drawGroundShadow(ctx, banditSpec.x, banditSpec.y, leftShadowBase);
+      }
     }
-    if (rightIsFlying) {
+    {
       const groundRatio = Math.max(0, Math.min(1, (thorHomeX - thorSpec.x) / Math.max(1, thorHomeX - banditHomeX)));
       const thorGroundY = thorHomeY - groundRatio * (thorHomeY - banditHomeY);
       const rAlt = Math.max(0, thorGroundY - thorSpec.y);
-      const rRad = rightShadowBase * Math.max(0.35, 1 - rAlt / 540);
-      const rAlpha = Math.max(0.22, 1 - rAlt / 420);
-      this.drawGroundShadow(ctx, thorSpec.x, thorGroundY, rRad, rAlpha);
-    } else {
-      this.drawGroundShadow(ctx, thorSpec.x, thorSpec.y, rightShadowBase);
+      if (rightIsFlying || rAlt > 4) {
+        const rRad = rightShadowBase * Math.max(0.28, 1 - rAlt / 540);
+        const rAlpha = rightIsFlying ? Math.max(0.22, 1 - rAlt / 420) : Math.max(0, 1 - rAlt / 420);
+        if (rAlpha > 0.02) {
+          this.drawGroundShadow(ctx, thorSpec.x, thorGroundY, rRad, rAlpha);
+        }
+      } else {
+        this.drawGroundShadow(ctx, thorSpec.x, thorSpec.y, rightShadowBase);
+      }
     }
 
     if (shockwaveProgress >= 0 && shockwaveProgress <= 1 && this.config.enableHitStopAndSparks) {
