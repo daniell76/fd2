@@ -3328,6 +3328,144 @@ export class Modern25DCombatRenderer {
           camX = W * 0.058 * (1 - ease);
           camY = H * 0.02 * (1 - ease);
         }
+      } else if (leftUid === 102) {
+        // #102 Beastman (獸人): Authentic 1995 DOS 14-frame Aerial Leap -> Offscreen Sky Apex -> Vertical Meteor-Rapier Plunge ONTO Hero -> High Parabolic Jump-Back -> Crouch Land!
+        const plungeX = thorHomeX - 28;
+        const plungeGroundY = thorHomeY - 10;
+        if (localB < 240) {
+          // 1. Feral crouched coil at home (f00-f02)
+          const p = localB / 240;
+          setLeftFrame(p * 2.0, p * 1.0);
+          banditSpec.x = banditHomeX;
+          banditSpec.y = banditHomeY;
+          camZoom = 1.0 + p * 0.06;
+          camX = -p * W * 0.04;
+          camY = -p * H * 0.02;
+          this.fireOnce('bandit_windup', () => {
+            this.sound.playSfx('step_foot');
+            this.spawnDustPlume(banditHomeX, banditHomeY, -1, -0.35, 10);
+          });
+        } else if (localB < 620) {
+          // 2. High vertical spring-leap into the sky (f03 -> offscreen top)
+          const p = (localB - 240) / 380;
+          if (this.config.enableAnimeCutIn && this.scenario === 'bandit_crit') {
+            cutInProgress = p;
+            cutInUnit = 'bandit';
+          }
+          const ease = Math.pow(p, 1.55);
+          setLeftFrame(4.0, 2.0);
+          banditSpec.x = banditHomeX + ease * 190;
+          banditSpec.y = banditHomeY - ease * (banditHomeY + H * 0.30);
+          banditSpec.afterimages = this.config.enableAfterimagesAndSpring ? 3 : 0;
+          banditSpec.dashDirX = -0.35;
+          banditSpec.dashDirY = 1.0;
+          camZoom = 1.06 + p * 0.06;
+          camX = -W * 0.04 + p * W * 0.06;
+          camY = -H * 0.02 - p * H * 0.08;
+          this.fireOnce('bandit_leap_up', () => {
+            this.sound.playSfx('step_wing');
+            this.spawnDustPlume(banditHomeX, banditHomeY, 0, -0.8, 12);
+          });
+        } else if (localB < 800) {
+          // 3. Brief sky apex off-top crossing directly above hero (f04-f05)
+          const p = (localB - 620) / 180;
+          setLeftFrame(4.0, 2.0);
+          banditSpec.x = plungeX;
+          banditSpec.y = -H * 0.34;
+          camZoom = 1.12;
+          camX = W * 0.02 + p * W * 0.07;
+          camY = -H * 0.10 + p * H * 0.05;
+        } else if (localB < 1200) {
+          // 4. Straight-down vertical meteor-rapier plunge ONTO hero (f06-f09, sfx=1 on f07!)
+          const p = (localB - 800) / 400;
+          const dropEase = Math.min(1, Math.pow(p / 0.52, 1.8));
+          setLeftFrame(5.0 + Math.min(1, p * 1.4), 3.0);
+          banditSpec.x = plungeX;
+          banditSpec.y = -H * 0.24 + dropEase * (plungeGroundY + H * 0.24);
+          banditSpec.afterimages = this.config.enableAfterimagesAndSpring && p < 0.60 ? 4 : 0;
+          banditSpec.dashDirX = 0;
+          banditSpec.dashDirY = -1.0;
+
+          if (p >= 0.48) {
+            const hitP = (p - 0.48) / 0.52;
+            banditSlashProgress = Math.min(1, hitP * 2.2);
+            shockwaveProgress = Math.min(1, hitP * 1.9);
+            shockwaveCenter = { x: thorHomeX - 24, y: thorHomeY - 160 };
+            shockwaveGroundY = thorHomeY;
+            this.fireOnce('bandit_impact', () => {
+              const isBanditCrit = this.scenario === 'bandit_crit';
+              this.sound.playSfx(isBanditCrit ? 'crit' : 'hit');
+              if (this.config.enableHitStopAndSparks) {
+                this.hitStopRemainingMs = isBanditCrit ? 95 : 75;
+              }
+              this.spawnImpactSparks(
+                thorHomeX - 24,
+                thorHomeY - 170,
+                thorHomeY,
+                isBanditCrit ? 85 : 58,
+                ['#ffffff', '#fef08a', '#fb923c', '#f59e0b'],
+                0.2,
+                0.9
+              );
+              this.spawnDustPlume(thorHomeX - 24, thorHomeY, 0, -0.5, 16);
+              this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            });
+            const recoil = Math.sin(Math.min(1, hitP * 2.1) * Math.PI);
+            thorSpec.x = thorHomeX + recoil * 44;
+            thorSpec.y = thorHomeY + rightHoverBob + recoil * 20;
+            thorSpec.rot = recoil * 0.09;
+            thorSpec.flashWhite = Math.max(0, 1 - hitP * 3.5);
+            impactFlashAlpha = Math.max(0, (1 - hitP * 4.5) * 0.70);
+            camShake = this.config.enableHitStopAndSparks ? Math.max(0, (1 - hitP * 2.2) * 20) : 0;
+          }
+          camZoom = 1.12 + (p < 0.48 ? p * 0.14 : (1 - p) * 0.12);
+          camX = W * 0.09;
+          camY = -H * 0.05 + dropEase * H * 0.09;
+        } else if (localB < 1380) {
+          // 5. Brief grounded plunge hold at hero before springing back
+          setLeftFrame(6.0, 3.0);
+          banditSpec.x = plungeX;
+          banditSpec.y = plungeGroundY;
+          camZoom = 1.12;
+          camX = W * 0.07;
+          camY = H * 0.04;
+        } else if (localB < 1940) {
+          // 6. High parabolic back-leap through the air returning to home (f10-f11)
+          const p = (localB - 1380) / 560;
+          const ease = 1 - Math.pow(1 - p, 2);
+          setLeftFrame(7.0 + p * 1.0, 4.0);
+          banditSpec.x = plungeX + ease * (banditHomeX - plungeX);
+          banditSpec.y = plungeGroundY + ease * (banditHomeY - plungeGroundY) - Math.sin(p * Math.PI) * (H * 0.44);
+          banditSpec.afterimages = this.config.enableAfterimagesAndSpring && p < 0.85 ? 3 : 0;
+          banditSpec.dashDirX = 0.7;
+          banditSpec.dashDirY = 0.6;
+          camZoom = 1.12 - ease * 0.12;
+          camX = W * 0.07 * (1 - ease);
+          camY = H * 0.04 * (1 - ease) - Math.sin(p * Math.PI) * H * 0.06;
+          this.fireOnce('bandit_leap_back', () => {
+            this.sound.playSfx('step_wing');
+            this.spawnDustPlume(plungeX, thorHomeY, 1, -0.5, 10);
+          });
+        } else {
+          // 7. Feral crouch landing recovery at home (f12-f13 -> f00)
+          const p = (localB - 1940) / Math.max(1, banditDur - 1940);
+          if (p < 0.45) {
+            setLeftFrame(9.0, 5.0);
+          } else {
+            banditSpec.primaryIdx = srcMode === 'omni_video' ? 9 : srcMode === 'nb2_6frame' ? 5 : 2;
+            banditSpec.secondaryIdx = 0;
+            banditSpec.blend = (p - 0.45) / 0.55;
+          }
+          banditSpec.x = banditHomeX;
+          banditSpec.y = banditHomeY;
+          camZoom = 1.0;
+          camX = 0;
+          camY = 0;
+          this.fireOnce('bandit_land_home', () => {
+            this.sound.playSfx('step_foot');
+            this.spawnDustPlume(banditHomeX, banditHomeY, -0.6, -0.2, 10);
+          });
+        }
       } else if (localB < 250) {
         // Default Enemy 1. Brief Coiled Ready at Top-Left (NEVER play slash frames at home before approaching!)
         const p = localB / 250;
