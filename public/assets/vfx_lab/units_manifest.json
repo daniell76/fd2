@@ -2005,12 +2005,12 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 180,
-      "displayScale": 1.05,
+      "displayScale": 0.78,
       "hitFrames": [
         {
           "frame": 5,
           "weight": 1.0,
-          "sfx": "crit",
+          "sfx": "hit",
           "color": "gold"
         }
       ]
@@ -2030,30 +2030,36 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 184,
-      "displayScale": 1.08,
+      "displayScale": 0.76,
       "hitFrames": [
         {
           "frame": 4,
-          "weight": 0.2,
-          "sfx": "slash",
+          "weight": 0.16,
+          "sfx": "hit",
           "color": "cyan"
         },
         {
           "frame": 5,
-          "weight": 0.2,
-          "sfx": "slash",
+          "weight": 0.16,
+          "sfx": "hit",
           "color": "cyan"
         },
         {
           "frame": 6,
-          "weight": 0.2,
-          "sfx": "slash",
+          "weight": 0.16,
+          "sfx": "hit",
           "color": "cyan"
         },
         {
           "frame": 7,
-          "weight": 0.4,
-          "sfx": "crit",
+          "weight": 0.16,
+          "sfx": "hit",
+          "color": "cyan"
+        },
+        {
+          "frame": 8,
+          "weight": 0.36,
+          "sfx": "hit",
           "color": "cyan"
         }
       ]

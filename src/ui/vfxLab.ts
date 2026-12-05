@@ -295,7 +295,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   });
 }
 
-const VFX_ASSET_VERSION = '?v=122';
+const VFX_ASSET_VERSION = '?v=123';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -3571,9 +3571,13 @@ export class Modern25DCombatRenderer {
                 const isBanditCrit = this.scenario === 'bandit_crit';
                 const hitList = this.vfxAssets.leftUnit.sfxProfile?.hitSfxList ?? [];
                 const impactSfx: SfxKind =
-                  hf.sfx === 'crit' && (isFinisher || isBanditCrit)
-                    ? 'crit'
-                    : hitList[hi % Math.max(1, hitList.length)] ?? (isFinisher && isBanditCrit ? 'crit' : 'hit');
+                  hitList.length > 0
+                    ? hitList[hi % hitList.length]
+                    : hf.sfx === 'crit' && (isFinisher || isBanditCrit)
+                      ? 'crit'
+                      : isFinisher && isBanditCrit
+                        ? 'crit'
+                        : 'hit';
                 this.sound.playSfx(impactSfx);
                 if (this.config.enableHitStopAndSparks) {
                   this.hitStopRemainingMs = isFinisher ? (isBanditCrit ? 95 : 75) : 36;
