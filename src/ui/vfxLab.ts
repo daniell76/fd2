@@ -295,7 +295,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   });
 }
 
-const VFX_ASSET_VERSION = '?v=124';
+const VFX_ASSET_VERSION = '?v=125';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -3466,6 +3466,66 @@ export class Modern25DCombatRenderer {
             this.sound.playSfx('step_foot');
             this.spawnDustPlume(banditHomeX, banditHomeY, -0.6, -0.2, 10);
           });
+        }
+      } else if (leftUid === 113) {
+        // #113 Beam Cannon Turret (光束砲座): 100% STATIONARY spider-legged beam turret firing main cannon from home!
+        banditSpec.x = banditHomeX;
+        banditSpec.y = banditHomeY;
+        if (localB < 480) {
+          const p = localB / 480;
+          setLeftFrame(p * 3.0, p * 2.0);
+          camZoom = 1.0 + p * 0.08;
+          camX = -p * W * 0.05;
+          this.fireOnce('bandit_windup', () => {
+            this.sound.playSfx('bank:51:0');
+          });
+        } else if (localB < 780) {
+          const p = (localB - 480) / 300;
+          if (this.config.enableAnimeCutIn && this.scenario === 'bandit_crit') {
+            cutInProgress = p;
+            cutInUnit = 'bandit';
+          }
+          setLeftFrame(3.0 + p * 1.4, 2.0);
+          camZoom = 1.08 + p * 0.06;
+          camX = -W * 0.05 + p * W * 0.11;
+          camY = p * H * 0.04;
+        } else if (localB < 1420) {
+          const p = (localB - 780) / 640;
+          setLeftFrame(5.0 + p * 2.5, p < 0.55 ? 3.0 : 4.0);
+          banditSlashProgress = Math.min(1, p * 2.2);
+          shockwaveProgress = Math.min(1, p * 1.8);
+          shockwaveCenter = { x: thorHomeX - 30, y: thorHomeY - 190 };
+          shockwaveGroundY = thorHomeY;
+          this.fireOnce('bandit_impact', () => {
+            const isCrit = this.scenario === 'bandit_crit';
+            const hitList = this.vfxAssets.leftUnit.sfxProfile?.hitSfxList ?? [];
+            this.sound.playSfx(hitList[0] ?? 'bank:51:1');
+            if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 95 : 75;
+            this.spawnImpactSparks(thorHomeX - 30, thorHomeY - 190, thorHomeY, isCrit ? 88 : 58, ['#ffffff', '#fef08a', '#fb923c', '#f59e0b'], 1, 0.35);
+            this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 16);
+            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+          });
+          const recoil = Math.sin(Math.min(1, p * 1.9) * Math.PI);
+          thorSpec.x = thorHomeX + recoil * 46;
+          thorSpec.y = thorHomeY + rightHoverBob + recoil * 20;
+          thorSpec.rot = recoil * 0.09;
+          thorSpec.flashWhite = Math.max(0, 1 - p * 3.4);
+          impactFlashAlpha = Math.max(0, (1 - p * 4.4) * 0.68);
+          camZoom = 1.14 - p * 0.07;
+          camX = W * 0.06 * (1 - p * 0.4);
+          camY = H * 0.04 * (1 - p * 0.4);
+          camShake = this.config.enableHitStopAndSparks ? Math.max(0, (1 - p * 2.0) * 19) : 0;
+        } else {
+          const p = (localB - 1420) / Math.max(1, banditDur - 1420);
+          if (p < 0.5) setLeftFrame(8.0 + p * 2.0, 5.0);
+          else {
+            banditSpec.primaryIdx = srcMode === 'omni_video' ? 9 : srcMode === 'nb2_6frame' ? 5 : 2;
+            banditSpec.secondaryIdx = 0;
+            banditSpec.blend = (p - 0.5) / 0.5;
+          }
+          camZoom = 1.07 * (1 - p) + 1.0 * p;
+          camX = W * 0.036 * (1 - p);
+          camY = H * 0.024 * (1 - p);
         }
       } else if (localB < 250) {
         // Default Enemy 1. Brief Coiled Ready at Top-Left (NEVER play slash frames at home before approaching!)
