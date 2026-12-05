@@ -1943,7 +1943,7 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 174,
-      "displayScale": 1.0,
+      "displayScale": 0.76,
       "hitFrames": [
         {
           "frame": 4,
@@ -1974,7 +1974,7 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 176,
-      "displayScale": 1.02,
+      "displayScale": 0.78,
       "hitFrames": [
         {
           "frame": 4,

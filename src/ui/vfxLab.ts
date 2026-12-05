@@ -295,7 +295,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   });
 }
 
-const VFX_ASSET_VERSION = '?v=123';
+const VFX_ASSET_VERSION = '?v=124';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -3268,7 +3268,8 @@ export class Modern25DCombatRenderer {
           aerialSpeedLinesAngle = Math.atan2(strikeY - banditHomeY, strikeX - banditHomeX);
           aerialSpeedLinesRgb = '110, 231, 183';
           this.fireOnce('wind_dash_burst', () => {
-            this.sound.playSfx('step_wing');
+            // Authentic 1995 DOS #124 Wind Demon God cyclone dash SFX (bank:49:2, f07-f09 — NO wing-flapping!)
+            this.sound.playSfx('bank:49:2');
             this.spawnAirGustPlume(banditHomeX, banditHomeY - 40, 1, 0.35, 16);
             this.spawnDustPlume(banditHomeX + 70, banditHomeY + 35, 1, 0.3, 14);
           });
