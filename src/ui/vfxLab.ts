@@ -295,7 +295,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   });
 }
 
-const VFX_ASSET_VERSION = '?v=128';
+const VFX_ASSET_VERSION = '?v=131';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -3467,6 +3467,211 @@ export class Modern25DCombatRenderer {
             this.spawnDustPlume(banditHomeX, banditHomeY, -0.6, -0.2, 10);
           });
         }
+      } else if (leftUid === 111 || leftUid === 115) {
+        // #111 Mech Trooper (機甲兵) & #115 Mech Guardian (機甲守衛): 100% STATIONARY AT HOME!
+        // Authentic 1995 DOS FIGANI (`ox=16..23` / `ox=6`): mech never dashes forward — transforms arm into beam cannon
+        // and blasts a far-reaching diagonal golden-white laser beam all the way into the player at bottom-right!
+        banditSpec.x = banditHomeX;
+        banditSpec.y = banditHomeY;
+        const beamOx = banditHomeX + (leftUid === 115 ? 36 : 58);
+        const beamOy = banditHomeY - (leftUid === 115 ? 168 : 158);
+        const beamTx = thorHomeX - 20;
+        const beamTy = thorHomeY - 185;
+        if (localB < 460) {
+          const p = localB / 460;
+          setLeftFrame(p * 3.0, p * 2.0);
+          camZoom = 1.0 + p * 0.07;
+          camX = -p * W * 0.04;
+          this.fireOnce('bandit_windup', () => {
+            this.sound.playSfx('bank:51:0');
+          });
+        } else if (localB < 760) {
+          const p = (localB - 460) / 300;
+          if (this.config.enableAnimeCutIn && this.scenario === 'bandit_crit') {
+            cutInProgress = p;
+            cutInUnit = 'bandit';
+          }
+          setLeftFrame(3.0 + p * 1.4, 2.0);
+          stationaryBeamState = {
+            originX: beamOx,
+            originY: beamOy,
+            targetX: beamTx,
+            targetY: beamTy,
+            progress: p,
+            chargeOnly: true,
+            color: 'gold',
+            style: 'beam',
+            thickness: leftUid === 115 ? 86 : 74,
+          };
+          camZoom = 1.07 + p * 0.05;
+          camX = -W * 0.04 + p * W * 0.09;
+          camY = p * H * 0.03;
+        } else if (localB < 1460) {
+          const p = (localB - 760) / 700;
+          setLeftFrame(5.0 + p * 3.0, p < 0.62 ? 3.0 : 4.0);
+          stationaryBeamState = {
+            originX: beamOx,
+            originY: beamOy,
+            targetX: beamTx,
+            targetY: beamTy,
+            progress: p,
+            color: 'gold',
+            style: 'beam',
+            thickness: leftUid === 115 ? 86 : 74,
+          };
+          shockwaveProgress = Math.min(1, p * 1.8);
+          shockwaveCenter = { x: beamTx, y: beamTy };
+          shockwaveGroundY = thorHomeY;
+          this.fireOnce('bandit_impact', () => {
+            const isCrit = this.scenario === 'bandit_crit';
+            const hitList = this.vfxAssets.leftUnit.sfxProfile?.hitSfxList ?? [];
+            const fallbackSfx: SfxKind = leftUid === 111 ? 'bank:51:2' : 'bank:51:1';
+            this.sound.playSfx(hitList[0] ?? fallbackSfx);
+            if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 95 : 75;
+            this.spawnImpactSparks(beamTx, beamTy, thorHomeY, isCrit ? 88 : 60, ['#ffffff', '#fef08a', '#fbbf24', '#f59e0b'], 1, 0.35);
+            this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 16);
+            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+          });
+          const recoil = Math.sin(Math.min(1, p * 1.9) * Math.PI);
+          thorSpec.x = thorHomeX + recoil * 48;
+          thorSpec.y = thorHomeY + rightHoverBob + recoil * 20;
+          thorSpec.rot = recoil * 0.09;
+          thorSpec.flashWhite = Math.max(0, 1 - p * 3.2);
+          impactFlashAlpha = Math.max(0, (1 - p * 4.2) * 0.68);
+          camZoom = 1.12 - p * 0.06;
+          camX = W * 0.05 * (1 - p * 0.4);
+          camY = H * 0.03 * (1 - p * 0.4);
+          camShake = this.config.enableHitStopAndSparks ? Math.max(0, (1 - p * 2.0) * 18) : 0;
+        } else {
+          const p = (localB - 1460) / Math.max(1, banditDur - 1460);
+          if (p < 0.5) setLeftFrame(8.0 + p * 2.0, 5.0);
+          else {
+            banditSpec.primaryIdx = srcMode === 'omni_video' ? 9 : srcMode === 'nb2_6frame' ? 5 : 2;
+            banditSpec.secondaryIdx = 0;
+            banditSpec.blend = (p - 0.5) / 0.5;
+          }
+          camZoom = 1.06 * (1 - p) + 1.0 * p;
+          camX = W * 0.03 * (1 - p);
+          camY = H * 0.018 * (1 - p);
+        }
+      } else if (leftUid === 112) {
+        // #112 Mech Assault (機甲突擊兵): 100% STATIONARY AT HOME!
+        // Authentic 1995 DOS FIGANI (`ox=13, oy=1`, `sfxBankChunk=51`, `f03..f14` sweeping eye-laser `bank:51:1`):
+        // stays planted at home, charges eye lens, and sweeps a scorching golden eye-laser from its feet all the way
+        // across the battlefield into the player at bottom-right with 4 rapid authentic `bank:51:1` laser zaps!
+        banditSpec.x = banditHomeX;
+        banditSpec.y = banditHomeY;
+        const eyeOx = banditHomeX + 18;
+        const eyeOy = banditHomeY - 282;
+        if (localB < 340) {
+          const p = localB / 340;
+          setLeftFrame(p * 2.4, p * 1.4);
+          stationaryBeamState = {
+            originX: eyeOx,
+            originY: eyeOy,
+            targetX: thorHomeX - 24,
+            targetY: thorHomeY - 175,
+            progress: p,
+            chargeOnly: true,
+            color: 'gold',
+            style: 'beam',
+            thickness: 44,
+          };
+          camZoom = 1.0 + p * 0.06;
+          camX = -p * W * 0.04;
+          this.fireOnce('bandit_windup', () => {
+            this.sound.playSfx('bank:51:0');
+          });
+        } else if (localB < 580) {
+          const p = (localB - 340) / 240;
+          if (this.config.enableAnimeCutIn && this.scenario === 'bandit_crit') {
+            cutInProgress = p;
+            cutInUnit = 'bandit';
+          }
+          setLeftFrame(2.4 + p * 1.6, 1.4 + p * 0.6);
+          camZoom = 1.06 + p * 0.05;
+          camX = -W * 0.04 + p * W * 0.08;
+        } else if (localB < 1480) {
+          // Sweeping far-reaching eye-laser: F3 (near feet) -> F4 (mid/target sweep) -> F5 (full far sweep across player!)
+          const p = (localB - 580) / 900;
+          if (p < 0.22) setLeftFrame(4.0, 2.0);
+          else if (p < 0.60) setLeftFrame(5.0 + ((p - 0.22) / 0.38) * 1.8, 3.0);
+          else setLeftFrame(7.0 + ((p - 0.60) / 0.40) * 1.5, 4.0);
+
+          const sweepT = Math.min(1, p / 0.85);
+          const sweepX = banditHomeX + 135 + (thorHomeX + 18 - (banditHomeX + 135)) * sweepT;
+          const sweepY = banditHomeY + 18 + (thorHomeY - 120 - (banditHomeY + 18)) * sweepT;
+          stationaryBeamState = {
+            originX: eyeOx,
+            originY: eyeOy,
+            targetX: sweepX,
+            targetY: sweepY,
+            progress: Math.min(1, p * 1.05),
+            color: 'gold',
+            style: 'beam',
+            thickness: 46,
+          };
+
+          // 4 authentic DOS `bank:51:1` laser impact ticks (matching DOS `f11..f14: sfx=1, hitFlag=1`)
+          const sweepHits = [
+            { at: 0.24, w: 0.20 },
+            { at: 0.42, w: 0.20 },
+            { at: 0.60, w: 0.20 },
+            { at: 0.78, w: 0.40 },
+          ];
+          let localFlash = 0;
+          let localRecoil = 0;
+          for (let hi = 0; hi < sweepHits.length; hi++) {
+            const sh = sweepHits[hi];
+            if (p >= sh.at) {
+              const hp = (p - sh.at) / 0.18;
+              if (hp < 1) {
+                localFlash = Math.max(localFlash, 1 - hp);
+                localRecoil = Math.max(localRecoil, Math.sin(hp * Math.PI) * (hi === 3 ? 42 : 24));
+              }
+              this.fireOnce(`u112_laser_hit_${hi}`, () => {
+                const isCrit = this.scenario === 'bandit_crit';
+                this.sound.playSfx('bank:51:1');
+                const dmg = Math.max(1, Math.round(this.banditStrikeDmg * sh.w));
+                this.thorTargetHp = Math.max(1, this.thorTargetHp - dmg);
+                if (this.config.enableHitStopAndSparks && hi === 3) this.hitStopRemainingMs = isCrit ? 85 : 65;
+                this.spawnImpactSparks(
+                  thorHomeX - 24 + (hi - 1.5) * 16,
+                  thorHomeY - 175 + hi * 14,
+                  thorHomeY,
+                  hi === 3 ? (isCrit ? 76 : 52) : 26,
+                  ['#ffffff', '#fef08a', '#fbbf24', '#f59e0b'],
+                  1,
+                  0.35
+                );
+                if (hi === 3) this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 14);
+              });
+            }
+          }
+          if (p >= 0.76) {
+            shockwaveProgress = Math.min(1, (p - 0.76) / 0.24);
+            shockwaveCenter = { x: thorHomeX - 18, y: thorHomeY - 155 };
+            shockwaveGroundY = thorHomeY;
+          }
+          thorSpec.x = thorHomeX + localRecoil;
+          thorSpec.y = thorHomeY + rightHoverBob + localRecoil * 0.42;
+          thorSpec.rot = localRecoil * 0.002;
+          thorSpec.flashWhite = localFlash * 0.9;
+          impactFlashAlpha = localFlash * 0.45;
+          camZoom = 1.11 - p * 0.05;
+          camX = W * 0.04 * (1 - p * 0.35);
+          camShake = this.config.enableHitStopAndSparks ? localFlash * 15 : 0;
+        } else {
+          const p = (localB - 1480) / Math.max(1, banditDur - 1480);
+          if (p < 0.5) setLeftFrame(8.5 + p * 1.5, 5.0);
+          else {
+            banditSpec.primaryIdx = srcMode === 'omni_video' ? 9 : srcMode === 'nb2_6frame' ? 5 : 2;
+            banditSpec.secondaryIdx = 0;
+            banditSpec.blend = (p - 0.5) / 0.5;
+          }
+          camZoom = 1.06 * (1 - p) + 1.0 * p;
+          camX = W * 0.026 * (1 - p);
+        }
       } else if (leftUid === 113) {
         // #113 Beam Cannon Turret (光束砲座): 100% STATIONARY spider-legged beam turret firing main cannon from home!
         banditSpec.x = banditHomeX;
@@ -4330,6 +4535,46 @@ export class Modern25DCombatRenderer {
             ctx.fill();
             ctx.restore();
           }
+        }
+      } else if ((actorUnit.uid === 113 || actorUnit.uid === 114) && projectileType === 'beam') {
+        // #113 Beam Cannon Turret (15-grid max reach!) & #114 Mech Sniper:
+        // Strictly 0° HORIZONTAL piercing golden-white laser beam extending ALL THE WAY to the screen edge!
+        const endX = isHeroAtk ? -140 : W + 140;
+        const st = shotTimes[0] ?? 0.48;
+        if (p >= st && p <= st + 0.46) {
+          const bp = (p - st) / 0.46;
+          const reach = Math.min(1, bp / 0.16);
+          const fade = bp < 0.66 ? 1.0 : Math.max(0, 1 - (bp - 0.66) / 0.34);
+          const tipX = mPos.x + (endX - mPos.x) * reach;
+          const baseThick = actorUnit.uid === 113 ? 48 : 28;
+          const thickness = baseThick * (0.6 + 0.4 * fade) * (1 + Math.sin(p * 70) * 0.1);
+          const xMin = Math.min(mPos.x, tipX);
+          const beamW = Math.abs(tipX - mPos.x);
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          const grad = ctx.createLinearGradient(0, mPos.y - thickness, 0, mPos.y + thickness);
+          grad.addColorStop(0, 'rgba(245, 158, 11, 0)');
+          grad.addColorStop(0.24, `rgba(251, 191, 36, ${0.78 * fade})`);
+          grad.addColorStop(0.5, `rgba(255, 255, 240, ${0.98 * fade})`);
+          grad.addColorStop(0.76, `rgba(251, 191, 36, ${0.78 * fade})`);
+          grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(xMin, mPos.y - thickness, beamW, thickness * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.96 * fade})`;
+          ctx.fillRect(xMin, mPos.y - thickness * 0.3, beamW, thickness * 0.6);
+          const mf = Math.max(0, 1 - bp * 1.4);
+          if (mf > 0) {
+            const rad = (actorUnit.uid === 113 ? 115 : 80) * mf + 22;
+            const mg = ctx.createRadialGradient(mPos.x, mPos.y, 4, mPos.x, mPos.y, rad);
+            mg.addColorStop(0, `rgba(255, 255, 255, ${0.98 * mf})`);
+            mg.addColorStop(0.35, `rgba(254, 240, 138, ${0.82 * mf})`);
+            mg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+            ctx.fillStyle = mg;
+            ctx.beginPath();
+            ctx.arc(mPos.x, mPos.y, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
         }
       } else {
         const endX = isHeroAtk ? -160 : W + 160;
