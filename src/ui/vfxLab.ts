@@ -295,7 +295,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   });
 }
 
-const VFX_ASSET_VERSION = '?v=127';
+const VFX_ASSET_VERSION = '?v=128';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -4590,6 +4590,46 @@ export class Modern25DCombatRenderer {
         } else if (p3 >= hitAt && p3 < hitAt + 0.34) {
           const bp = (p3 - hitAt) / 0.34;
           this.drawCryoPlasmaImpact(ctx, impactX + (targetSpec.x - targetHomeX) * 0.45, hy, projDir, bp);
+        }
+      } else if (actorUnit.uid === 113 && projectileType === 'beam') {
+        // #113 Beam Cannon Turret: Penetrating / Piercing horizontal laser beam punching STRAIGHT THROUGH the target!
+        if (p3 >= enterAt && p3 < hitAt + 0.34) {
+          const isPostHit = p3 >= hitAt;
+          const beamP = isPostHit
+            ? Math.max(0, 1 - (p3 - hitAt) / 0.34)
+            : Math.min(1, (p3 - enterAt) / Math.max(0.01, hitAt - enterAt));
+          const startX = isHeroAtk ? W + 60 : -60;
+          const endX = isPostHit
+            ? isHeroAtk
+              ? -80
+              : W + 80
+            : startX + (impactX - startX) * beamP;
+          const thickness = (isPostHit ? 48 * beamP + 10 : 38) * (1 + Math.sin(p3 * 65) * 0.12);
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          const grad = ctx.createLinearGradient(0, hy - thickness, 0, hy + thickness);
+          grad.addColorStop(0, 'rgba(245, 158, 11, 0)');
+          grad.addColorStop(0.25, `rgba(251, 191, 36, ${0.75 * (isPostHit ? beamP : 1)})`);
+          grad.addColorStop(0.5, `rgba(255, 255, 240, ${0.98 * (isPostHit ? beamP : 1)})`);
+          grad.addColorStop(0.75, `rgba(251, 191, 36, ${0.75 * (isPostHit ? beamP : 1)})`);
+          grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(Math.min(startX, endX), hy - thickness, Math.abs(endX - startX), thickness * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * (isPostHit ? beamP : 1)})`;
+          ctx.fillRect(Math.min(startX, endX), hy - thickness * 0.28, Math.abs(endX - startX), thickness * 0.56);
+          if (isPostHit) {
+            const ringR = 26 + (1 - beamP) * 95;
+            ctx.strokeStyle = `rgba(254, 240, 138, ${beamP * 0.9})`;
+            ctx.lineWidth = 4 * beamP + 1;
+            ctx.beginPath();
+            ctx.ellipse(impactX, hy, ringR * 0.35, ringR, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            const exitX = impactX + (isHeroAtk ? -75 : 75);
+            ctx.beginPath();
+            ctx.ellipse(exitX, hy, ringR * 0.42, ringR * 1.15, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
       } else {
         if (p3 >= enterAt && p3 < hitAt) {

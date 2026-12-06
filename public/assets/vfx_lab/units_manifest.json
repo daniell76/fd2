@@ -2259,7 +2259,7 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 205,
-      "displayScale": 1.18
+      "displayScale": 0.9
     },
     {
       "uid": 112,
@@ -2276,7 +2276,7 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 210,
-      "displayScale": 1.2,
+      "displayScale": 1.176,
       "hitFrames": [
         {
           "frame": 4,
@@ -2325,7 +2325,9 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 235,
-      "displayScale": 1.32
+      "displayScale": 1.251,
+      "isRemote": true,
+      "projectileType": "beam"
     },
     {
       "uid": 114,
@@ -2342,7 +2344,7 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 198,
-      "displayScale": 1.12,
+      "displayScale": 0.9,
       "isRemote": true,
       "projectileType": "beam"
     },
@@ -2361,7 +2363,7 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 245,
-      "displayScale": 1.38
+      "displayScale": 0.9
     },
     {
       "uid": 116,
@@ -2378,7 +2380,7 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 236,
-      "displayScale": 1.81
+      "displayScale": 2.306
     },
     {
       "uid": 117,
