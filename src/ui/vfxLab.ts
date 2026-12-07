@@ -295,7 +295,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   });
 }
 
-const VFX_ASSET_VERSION = '?v=131';
+const VFX_ASSET_VERSION = '?v=132';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -3469,12 +3469,16 @@ export class Modern25DCombatRenderer {
         }
       } else if (leftUid === 111 || leftUid === 115) {
         // #111 Mech Trooper (機甲兵) & #115 Mech Guardian (機甲守衛): 100% STATIONARY AT HOME!
-        // Authentic 1995 DOS FIGANI (`ox=16..23` / `ox=6`): mech never dashes forward — transforms arm into beam cannon
-        // and blasts a far-reaching diagonal golden-white laser beam all the way into the player at bottom-right!
+        // Authentic 1995 DOS FIGANI (`ox=16..23` / `ox=6`): mech stays planted at home, holds the clean
+        // glowing-muzzle frame (`nb6_2` / `omni_4`, ZERO baked-in duplicate beam!) while the full-screen
+        // diagonal golden-white laser beam (`drawStationaryKiBeam`) fires strictly from the exact gun-pipe
+        // muzzle coordinate all the way to the player at bottom-right!
         banditSpec.x = banditHomeX;
         banditSpec.y = banditHomeY;
-        const beamOx = banditHomeX + (leftUid === 115 ? 36 : 58);
-        const beamOy = banditHomeY - (leftUid === 115 ? 168 : 158);
+        const leftDispSize = Math.round(545 * (this.vfxAssets.leftUnit.displayScale ?? 1));
+        const muzzleNorm = leftUid === 115 ? { x: 0.533, y: 0.681 } : { x: 0.688, y: 0.585 };
+        const beamOx = banditSpec.x + (muzzleNorm.x - 0.5) * leftDispSize;
+        const beamOy = banditSpec.y + (muzzleNorm.y - 648 / 680) * leftDispSize;
         const beamTx = thorHomeX - 20;
         const beamTy = thorHomeY - 185;
         if (localB < 460) {
@@ -3491,7 +3495,7 @@ export class Modern25DCombatRenderer {
             cutInProgress = p;
             cutInUnit = 'bandit';
           }
-          setLeftFrame(3.0 + p * 1.4, 2.0);
+          setLeftFrame(4.0, 2.0);
           stationaryBeamState = {
             originX: beamOx,
             originY: beamOy,
@@ -3508,7 +3512,10 @@ export class Modern25DCombatRenderer {
           camY = p * H * 0.03;
         } else if (localB < 1460) {
           const p = (localB - 760) / 700;
-          setLeftFrame(5.0 + p * 3.0, p < 0.62 ? 3.0 : 4.0);
+          // Hold clean muzzle-firing frame (`omni_4` = `nb6_2`, NO baked-in beam) during active beam,
+          // then switch to recoil smoke (`omni_7` = `nb6_4`) as the beam tapers out!
+          if (p < 0.74) setLeftFrame(4.0, 2.0);
+          else setLeftFrame(7.0, 4.0);
           stationaryBeamState = {
             originX: beamOx,
             originY: beamOy,
@@ -3544,7 +3551,7 @@ export class Modern25DCombatRenderer {
           camShake = this.config.enableHitStopAndSparks ? Math.max(0, (1 - p * 2.0) * 18) : 0;
         } else {
           const p = (localB - 1460) / Math.max(1, banditDur - 1460);
-          if (p < 0.5) setLeftFrame(8.0 + p * 2.0, 5.0);
+          if (p < 0.5) setLeftFrame(9.0, 5.0);
           else {
             banditSpec.primaryIdx = srcMode === 'omni_video' ? 9 : srcMode === 'nb2_6frame' ? 5 : 2;
             banditSpec.secondaryIdx = 0;
@@ -3557,15 +3564,17 @@ export class Modern25DCombatRenderer {
       } else if (leftUid === 112) {
         // #112 Mech Assault (機甲突擊兵): 100% STATIONARY AT HOME!
         // Authentic 1995 DOS FIGANI (`ox=13, oy=1`, `sfxBankChunk=51`, `f03..f14` sweeping eye-laser `bank:51:1`):
-        // stays planted at home, charges eye lens, and sweeps a scorching golden eye-laser from its feet all the way
-        // across the battlefield into the player at bottom-right with 4 rapid authentic `bank:51:1` laser zaps!
+        // holds the clean glowing-eye frame (`nb6_1` / `omni_2`, ZERO baked-in duplicate beam!) while the
+        // sweeping golden eye-laser fires strictly from the exact eye-lens coordinate across the player
+        // with 4 rapid authentic `bank:51:1` laser zaps!
         banditSpec.x = banditHomeX;
         banditSpec.y = banditHomeY;
-        const eyeOx = banditHomeX + 18;
-        const eyeOy = banditHomeY - 282;
+        const leftDispSize = Math.round(545 * (this.vfxAssets.leftUnit.displayScale ?? 1));
+        const eyeOx = banditSpec.x + (0.563 - 0.5) * leftDispSize;
+        const eyeOy = banditSpec.y + (0.359 - 648 / 680) * leftDispSize;
         if (localB < 340) {
           const p = localB / 340;
-          setLeftFrame(p * 2.4, p * 1.4);
+          setLeftFrame(p * 2.0, p * 1.0);
           stationaryBeamState = {
             originX: eyeOx,
             originY: eyeOy,
@@ -3588,15 +3597,13 @@ export class Modern25DCombatRenderer {
             cutInProgress = p;
             cutInUnit = 'bandit';
           }
-          setLeftFrame(2.4 + p * 1.6, 1.4 + p * 0.6);
+          setLeftFrame(2.0, 1.0);
           camZoom = 1.06 + p * 0.05;
           camX = -W * 0.04 + p * W * 0.08;
         } else if (localB < 1480) {
-          // Sweeping far-reaching eye-laser: F3 (near feet) -> F4 (mid/target sweep) -> F5 (full far sweep across player!)
+          // Hold clean glowing-eye frame (`omni_2` = `nb6_1`, NO baked-in duplicate beam!) while canvas laser sweeps!
           const p = (localB - 580) / 900;
-          if (p < 0.22) setLeftFrame(4.0, 2.0);
-          else if (p < 0.60) setLeftFrame(5.0 + ((p - 0.22) / 0.38) * 1.8, 3.0);
-          else setLeftFrame(7.0 + ((p - 0.60) / 0.40) * 1.5, 4.0);
+          setLeftFrame(2.0, 1.0);
 
           const sweepT = Math.min(1, p / 0.85);
           const sweepX = banditHomeX + 135 + (thorHomeX + 18 - (banditHomeX + 135)) * sweepT;
@@ -3663,7 +3670,7 @@ export class Modern25DCombatRenderer {
           camShake = this.config.enableHitStopAndSparks ? localFlash * 15 : 0;
         } else {
           const p = (localB - 1480) / Math.max(1, banditDur - 1480);
-          if (p < 0.5) setLeftFrame(8.5 + p * 1.5, 5.0);
+          if (p < 0.5) setLeftFrame(9.0, 5.0);
           else {
             banditSpec.primaryIdx = srcMode === 'omni_video' ? 9 : srcMode === 'nb2_6frame' ? 5 : 2;
             banditSpec.secondaryIdx = 0;
@@ -4372,6 +4379,33 @@ export class Modern25DCombatRenderer {
           }
         } else {
           actorSpec.primaryIdx = p < 0.25 ? 0 : p < sniperLeadRelease + 0.24 ? 1 : 2;
+        }
+      } else if ((actorUnit.uid === 113 || actorUnit.uid === 114) && projectileType === 'beam') {
+        // #113 Beam Cannon Turret & #114 Mech Sniper: hold the clean muzzle-charge frame (`nb6_2` / `omni_4`)
+        // during the full-screen horizontal canvas laser so ZERO baked-in duplicate beam appears!
+        const beamEndP = firstShot + 0.36;
+        if (srcMode === 'omni_video') {
+          if (p < firstShot - 0.02) {
+            this.setContinuousFrame(actorSpec, (p / Math.max(0.05, firstShot - 0.02)) * 4.0, actorMaxIdx);
+          } else if (p < beamEndP) {
+            actorSpec.primaryIdx = 4; // `nb6_2`: glowing eye/muzzle, ZERO baked-in beam!
+          } else if (actorUnit.uid === 114 && p < 0.9) {
+            actorSpec.primaryIdx = 7; // `nb6_4`: crisp recoil smoke & sparks
+          } else {
+            actorSpec.primaryIdx = actorMaxIdx; // `nb6_5`: clean recovery
+          }
+        } else if (srcMode === 'nb2_6frame') {
+          if (p < firstShot - 0.02) {
+            this.setContinuousFrame(actorSpec, (p / Math.max(0.05, firstShot - 0.02)) * 2.0, 5);
+          } else if (p < beamEndP) {
+            actorSpec.primaryIdx = 2; // `nb6_2`: glowing eye/muzzle, ZERO baked-in beam!
+          } else if (actorUnit.uid === 114 && p < 0.9) {
+            actorSpec.primaryIdx = 4; // `nb6_4`: crisp recoil smoke & sparks
+          } else {
+            actorSpec.primaryIdx = 5; // `nb6_5`: clean recovery
+          }
+        } else {
+          actorSpec.primaryIdx = p < 0.25 ? 0 : p < beamEndP ? 1 : 2;
         }
       } else if (srcMode === 'omni_video') {
         if (p < firstShot - 0.02) {

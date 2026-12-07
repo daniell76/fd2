@@ -2329,8 +2329,8 @@
       "isRemote": true,
       "projectileType": "beam",
       "muzzleAnchor": {
-        "x": 0.44,
-        "y": 0.44
+        "x": 0.502,
+        "y": 0.453
       }
     },
     {
@@ -2352,8 +2352,8 @@
       "isRemote": true,
       "projectileType": "beam",
       "muzzleAnchor": {
-        "x": 0.68,
-        "y": 0.52
+        "x": 0.771,
+        "y": 0.504
       }
     },
     {
