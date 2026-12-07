@@ -2305,13 +2305,13 @@
         {
           "frame": 8,
           "weight": 0.18,
-          "sfx": "hit",
+          "sfx": "bank:51:1",
           "color": "gold"
         },
         {
           "frame": 9,
           "weight": 0.26,
-          "sfx": "hit",
+          "sfx": "bank:51:1",
           "color": "gold"
         }
       ]

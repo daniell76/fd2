@@ -295,7 +295,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   });
 }
 
-const VFX_ASSET_VERSION = '?v=133';
+const VFX_ASSET_VERSION = '?v=134';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -3616,14 +3616,14 @@ export class Modern25DCombatRenderer {
             thickness: 46,
           };
 
-          // Authentic 1995 DOS #112 (`f11..f16`: 6 impact hits — 4× `bank:51:1` laser zaps + 2× final `hit`/`crit`!)
-          const sweepHits: Array<{ at: number; w: number; sfx: SfxKind }> = [
+          // Authentic 1995 DOS #112 (`f11..f14`: 4× `bank:51:1` laser zaps; `f15..f16`: `hitFlag=0` silent trailing burn ticks — ZERO sword slash!)
+          const sweepHits: Array<{ at: number; w: number; sfx: SfxKind | null }> = [
             { at: 0.14, w: 0.14, sfx: 'bank:51:1' },
             { at: 0.27, w: 0.14, sfx: 'bank:51:1' },
             { at: 0.40, w: 0.14, sfx: 'bank:51:1' },
             { at: 0.53, w: 0.14, sfx: 'bank:51:1' },
-            { at: 0.67, w: 0.18, sfx: 'hit' },
-            { at: 0.82, w: 0.26, sfx: this.scenario === 'bandit_crit' ? 'crit' : 'hit' },
+            { at: 0.67, w: 0.18, sfx: null },
+            { at: 0.82, w: 0.26, sfx: null },
           ];
           let localFlash = 0;
           let localRecoil = 0;
@@ -3637,7 +3637,7 @@ export class Modern25DCombatRenderer {
               }
               this.fireOnce(`u112_laser_hit_${hi}`, () => {
                 const isCrit = this.scenario === 'bandit_crit';
-                this.sound.playSfx(sh.sfx);
+                if (sh.sfx) this.sound.playSfx(sh.sfx);
                 const dmg = Math.max(1, Math.round(this.banditStrikeDmg * sh.w));
                 this.thorTargetHp = Math.max(1, this.thorTargetHp - dmg);
                 if (this.config.enableHitStopAndSparks && hi === 5) this.hitStopRemainingMs = isCrit ? 85 : 65;
@@ -4241,7 +4241,16 @@ export class Modern25DCombatRenderer {
         ? `[2/3 Ranged Transit] Speed-Line Bridge (${actorTerrain.en} → ${targetTerrain.en})`
         : `[2/3 遠程飛行過場] 水平速度線 (${actorTerrain.zh} → ${targetTerrain.zh})`;
       // Authentic FD2: Stage 2 speed-line transit is a clean visual cut between bow/gun fire (Stage 1) and arrow/bolt hit (Stage 3)!
-      this.drawRangedSpeedLineBridge(ctx, W, H, bp, isHeroAtk ? -1 : 1, projectileType, burstCount);
+      this.drawRangedSpeedLineBridge(
+        ctx,
+        W,
+        H,
+        bp,
+        isHeroAtk ? -1 : 1,
+        projectileType,
+        burstCount,
+        actorUnit.uid === 113 && projectileType === 'beam'
+      );
       this.drawModernDualHud(ctx, W, H);
       return;
     }
@@ -6783,7 +6792,8 @@ export class Modern25DCombatRenderer {
     progress: number,
     dirX: -1 | 1,
     projectileType: 'bolt' | 'sniper_bolt' | 'arrow' | 'beam' | 'cryo_beam' | 'orb',
-    burstCount = 1
+    burstCount = 1,
+    continuousBeam = false
   ): void {
     ctx.save();
     // Deep cobalt-navy horizontal speed backdrop matching BG.DAT[0..2] palette
@@ -6835,7 +6845,46 @@ export class Modern25DCombatRenderer {
     const endX = dirX < 0 ? W * 0.02 : W * 0.98;
     const bCount = Math.max(1, burstCount);
 
-    if (projectileType === 'arrow') {
+    if (continuousBeam) {
+      // #113 Beam Cannon Turret: Continuous full-width roaring horizontal golden-white laser beam spanning the flying screen!
+      const cy = H * 0.5;
+      const pulse = 1 + Math.sin(progress * 45) * 0.1;
+      const outerH = 74 * pulse;
+      const midH = 42 * pulse;
+      const coreH = 18 * pulse;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const outerGrad = ctx.createLinearGradient(0, cy - outerH, 0, cy + outerH);
+      outerGrad.addColorStop(0, 'rgba(245, 158, 11, 0)');
+      outerGrad.addColorStop(0.24, 'rgba(251, 191, 36, 0.72)');
+      outerGrad.addColorStop(0.5, 'rgba(255, 255, 240, 0.98)');
+      outerGrad.addColorStop(0.76, 'rgba(251, 191, 36, 0.72)');
+      outerGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = outerGrad;
+      ctx.fillRect(0, cy - outerH, W, outerH * 2);
+
+      const midGrad = ctx.createLinearGradient(0, cy - midH, 0, cy + midH);
+      midGrad.addColorStop(0, 'rgba(253, 224, 71, 0.25)');
+      midGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.98)');
+      midGrad.addColorStop(1, 'rgba(253, 224, 71, 0.25)');
+      ctx.fillStyle = midGrad;
+      ctx.fillRect(0, cy - midH, W, midH * 2);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+      ctx.fillRect(0, cy - coreH, W, coreH * 2);
+
+      // High-energy shockwave rings racing along the continuous laser beam
+      for (let ri = 0; ri < 4; ri++) {
+        const rp = (progress * 2.2 + ri * 0.25) % 1;
+        const rx = dirX > 0 ? rp * W : (1 - rp) * W;
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(rx, cy, 18, outerH * 0.85, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (projectileType === 'arrow') {
       // Tight, razor-thin 5-arrow spirit volley pack matching #023 Loran Frame 5 (`nb6_4.webp`) & DOS `f13`!
       // Tight vertical spread (`[-44..+44]` instead of wide `[-108..+108]`) & ultra-short stagger (`±0.05` total)!
       const arrowYOffs =
