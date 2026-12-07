@@ -295,7 +295,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   });
 }
 
-const VFX_ASSET_VERSION = '?v=132';
+const VFX_ASSET_VERSION = '?v=133';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -3486,9 +3486,7 @@ export class Modern25DCombatRenderer {
           setLeftFrame(p * 3.0, p * 2.0);
           camZoom = 1.0 + p * 0.07;
           camX = -p * W * 0.04;
-          this.fireOnce('bandit_windup', () => {
-            this.sound.playSfx('bank:51:0');
-          });
+          // Authentic 1995 DOS #111/#115: silent windup (`f00..f05` / `f00..f03` have ZERO weapon-wave SFX!)
         } else if (localB < 760) {
           const p = (localB - 460) / 300;
           if (this.config.enableAnimeCutIn && this.scenario === 'bandit_crit') {
@@ -3578,8 +3576,8 @@ export class Modern25DCombatRenderer {
           stationaryBeamState = {
             originX: eyeOx,
             originY: eyeOy,
-            targetX: thorHomeX - 24,
-            targetY: thorHomeY - 175,
+            targetX: thorHomeX - 95,
+            targetY: thorHomeY - 55,
             progress: p,
             chargeOnly: true,
             color: 'gold',
@@ -3588,9 +3586,7 @@ export class Modern25DCombatRenderer {
           };
           camZoom = 1.0 + p * 0.06;
           camX = -p * W * 0.04;
-          this.fireOnce('bandit_windup', () => {
-            this.sound.playSfx('bank:51:0');
-          });
+          // Authentic 1995 DOS #112: silent charge (`f00..f02` have ZERO weapon-wave SFX!)
         } else if (localB < 580) {
           const p = (localB - 340) / 240;
           if (this.config.enableAnimeCutIn && this.scenario === 'bandit_crit') {
@@ -3600,14 +3596,15 @@ export class Modern25DCombatRenderer {
           setLeftFrame(2.0, 1.0);
           camZoom = 1.06 + p * 0.05;
           camX = -W * 0.04 + p * W * 0.08;
-        } else if (localB < 1480) {
+        } else if (localB < 1520) {
           // Hold clean glowing-eye frame (`omni_2` = `nb6_1`, NO baked-in duplicate beam!) while canvas laser sweeps!
-          const p = (localB - 580) / 900;
+          // Start hitting NEAR the player's location and sweep FURTHER through & past the player!
+          const p = (localB - 580) / 940;
           setLeftFrame(2.0, 1.0);
 
-          const sweepT = Math.min(1, p / 0.85);
-          const sweepX = banditHomeX + 135 + (thorHomeX + 18 - (banditHomeX + 135)) * sweepT;
-          const sweepY = banditHomeY + 18 + (thorHomeY - 120 - (banditHomeY + 18)) * sweepT;
+          const sweepT = Math.min(1, p / 0.88);
+          const sweepX = thorHomeX - 115 + 215 * sweepT;
+          const sweepY = thorHomeY - 55 - 125 * sweepT;
           stationaryBeamState = {
             originX: eyeOx,
             originY: eyeOy,
@@ -3619,44 +3616,46 @@ export class Modern25DCombatRenderer {
             thickness: 46,
           };
 
-          // 4 authentic DOS `bank:51:1` laser impact ticks (matching DOS `f11..f14: sfx=1, hitFlag=1`)
-          const sweepHits = [
-            { at: 0.24, w: 0.20 },
-            { at: 0.42, w: 0.20 },
-            { at: 0.60, w: 0.20 },
-            { at: 0.78, w: 0.40 },
+          // Authentic 1995 DOS #112 (`f11..f16`: 6 impact hits — 4× `bank:51:1` laser zaps + 2× final `hit`/`crit`!)
+          const sweepHits: Array<{ at: number; w: number; sfx: SfxKind }> = [
+            { at: 0.14, w: 0.14, sfx: 'bank:51:1' },
+            { at: 0.27, w: 0.14, sfx: 'bank:51:1' },
+            { at: 0.40, w: 0.14, sfx: 'bank:51:1' },
+            { at: 0.53, w: 0.14, sfx: 'bank:51:1' },
+            { at: 0.67, w: 0.18, sfx: 'hit' },
+            { at: 0.82, w: 0.26, sfx: this.scenario === 'bandit_crit' ? 'crit' : 'hit' },
           ];
           let localFlash = 0;
           let localRecoil = 0;
           for (let hi = 0; hi < sweepHits.length; hi++) {
             const sh = sweepHits[hi];
             if (p >= sh.at) {
-              const hp = (p - sh.at) / 0.18;
+              const hp = (p - sh.at) / 0.14;
               if (hp < 1) {
                 localFlash = Math.max(localFlash, 1 - hp);
-                localRecoil = Math.max(localRecoil, Math.sin(hp * Math.PI) * (hi === 3 ? 42 : 24));
+                localRecoil = Math.max(localRecoil, Math.sin(hp * Math.PI) * (hi === 5 ? 44 : 22));
               }
               this.fireOnce(`u112_laser_hit_${hi}`, () => {
                 const isCrit = this.scenario === 'bandit_crit';
-                this.sound.playSfx('bank:51:1');
+                this.sound.playSfx(sh.sfx);
                 const dmg = Math.max(1, Math.round(this.banditStrikeDmg * sh.w));
                 this.thorTargetHp = Math.max(1, this.thorTargetHp - dmg);
-                if (this.config.enableHitStopAndSparks && hi === 3) this.hitStopRemainingMs = isCrit ? 85 : 65;
+                if (this.config.enableHitStopAndSparks && hi === 5) this.hitStopRemainingMs = isCrit ? 85 : 65;
                 this.spawnImpactSparks(
-                  thorHomeX - 24 + (hi - 1.5) * 16,
-                  thorHomeY - 175 + hi * 14,
+                  thorHomeX - 40 + hi * 16,
+                  thorHomeY - 120 - hi * 14,
                   thorHomeY,
-                  hi === 3 ? (isCrit ? 76 : 52) : 26,
+                  hi === 5 ? (isCrit ? 76 : 52) : 22,
                   ['#ffffff', '#fef08a', '#fbbf24', '#f59e0b'],
                   1,
                   0.35
                 );
-                if (hi === 3) this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 14);
+                if (hi === 5) this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 14);
               });
             }
           }
-          if (p >= 0.76) {
-            shockwaveProgress = Math.min(1, (p - 0.76) / 0.24);
+          if (p >= 0.80) {
+            shockwaveProgress = Math.min(1, (p - 0.80) / 0.20);
             shockwaveCenter = { x: thorHomeX - 18, y: thorHomeY - 155 };
             shockwaveGroundY = thorHomeY;
           }
@@ -3669,7 +3668,7 @@ export class Modern25DCombatRenderer {
           camX = W * 0.04 * (1 - p * 0.35);
           camShake = this.config.enableHitStopAndSparks ? localFlash * 15 : 0;
         } else {
-          const p = (localB - 1480) / Math.max(1, banditDur - 1480);
+          const p = (localB - 1520) / Math.max(1, banditDur - 1520);
           if (p < 0.5) setLeftFrame(9.0, 5.0);
           else {
             banditSpec.primaryIdx = srcMode === 'omni_video' ? 9 : srcMode === 'nb2_6frame' ? 5 : 2;
@@ -3688,9 +3687,7 @@ export class Modern25DCombatRenderer {
           setLeftFrame(p * 3.0, p * 2.0);
           camZoom = 1.0 + p * 0.08;
           camX = -p * W * 0.05;
-          this.fireOnce('bandit_windup', () => {
-            this.sound.playSfx('bank:51:0');
-          });
+          // Authentic 1995 DOS #113: silent charge (`f00..f05` have ZERO weapon-wave SFX!)
         } else if (localB < 780) {
           const p = (localB - 480) / 300;
           if (this.config.enableAnimeCutIn && this.scenario === 'bandit_crit') {
@@ -4381,15 +4378,16 @@ export class Modern25DCombatRenderer {
           actorSpec.primaryIdx = p < 0.25 ? 0 : p < sniperLeadRelease + 0.24 ? 1 : 2;
         }
       } else if ((actorUnit.uid === 113 || actorUnit.uid === 114) && projectileType === 'beam') {
-        // #113 Beam Cannon Turret & #114 Mech Sniper: hold the clean muzzle-charge frame (`nb6_2` / `omni_4`)
-        // during the full-screen horizontal canvas laser so ZERO baked-in duplicate beam appears!
-        const beamEndP = firstShot + 0.36;
+        // #113 Beam Cannon Turret (1 long piercing beam) & #114 Mech Sniper (5 rapid laser bullets):
+        // hold clean muzzle-charge frame (`nb6_2` / `omni_4`, ZERO baked-in beam!) during active firing!
+        const lastShotT = shotTimes[shotTimes.length - 1] ?? firstShot;
+        const fireEndP = actorUnit.uid === 114 ? Math.min(0.88, lastShotT + 0.14) : firstShot + 0.36;
         if (srcMode === 'omni_video') {
           if (p < firstShot - 0.02) {
             this.setContinuousFrame(actorSpec, (p / Math.max(0.05, firstShot - 0.02)) * 4.0, actorMaxIdx);
-          } else if (p < beamEndP) {
+          } else if (p < fireEndP) {
             actorSpec.primaryIdx = 4; // `nb6_2`: glowing eye/muzzle, ZERO baked-in beam!
-          } else if (actorUnit.uid === 114 && p < 0.9) {
+          } else if (actorUnit.uid === 114 && p < 0.94) {
             actorSpec.primaryIdx = 7; // `nb6_4`: crisp recoil smoke & sparks
           } else {
             actorSpec.primaryIdx = actorMaxIdx; // `nb6_5`: clean recovery
@@ -4397,15 +4395,15 @@ export class Modern25DCombatRenderer {
         } else if (srcMode === 'nb2_6frame') {
           if (p < firstShot - 0.02) {
             this.setContinuousFrame(actorSpec, (p / Math.max(0.05, firstShot - 0.02)) * 2.0, 5);
-          } else if (p < beamEndP) {
+          } else if (p < fireEndP) {
             actorSpec.primaryIdx = 2; // `nb6_2`: glowing eye/muzzle, ZERO baked-in beam!
-          } else if (actorUnit.uid === 114 && p < 0.9) {
+          } else if (actorUnit.uid === 114 && p < 0.94) {
             actorSpec.primaryIdx = 4; // `nb6_4`: crisp recoil smoke & sparks
           } else {
             actorSpec.primaryIdx = 5; // `nb6_5`: clean recovery
           }
         } else {
-          actorSpec.primaryIdx = p < 0.25 ? 0 : p < beamEndP ? 1 : 2;
+          actorSpec.primaryIdx = p < 0.25 ? 0 : p < fireEndP ? 1 : 2;
         }
       } else if (srcMode === 'omni_video') {
         if (p < firstShot - 0.02) {
@@ -4463,7 +4461,11 @@ export class Modern25DCombatRenderer {
             camShake = Math.max(camShake, (1 - rp) * (burstCount > 1 ? 9 : 7));
             const mPos = getMuzzlePos();
             this.fireOnce(`ranged_fire_sfx_${attackerSide}_${si}`, () => {
-              const launchSfx: SfxKind = actorUnit.sfxProfile?.launchSfx ?? 'bank:50:2';
+              // Authentic DOS #113 Beam Cannon Turret fires `bank:51:1` (cannon shot, NOT bowstring `bank:50:2`!)
+              const launchSfx: SfxKind =
+                actorUnit.uid === 113
+                  ? (actorUnit.sfxProfile?.hitSfxList?.[0] ?? 'bank:51:1')
+                  : (actorUnit.sfxProfile?.launchSfx ?? 'bank:50:2');
               this.sound.playSfx(launchSfx);
               this.spawnDustPlume(actorSpec.x, actorSpec.y, isHeroAtk ? 1 : -1, 0.2, si === 0 ? 12 : 6);
               this.spawnImpactSparks(
@@ -4570,9 +4572,10 @@ export class Modern25DCombatRenderer {
             ctx.restore();
           }
         }
-      } else if ((actorUnit.uid === 113 || actorUnit.uid === 114) && projectileType === 'beam') {
-        // #113 Beam Cannon Turret (15-grid max reach!) & #114 Mech Sniper:
+      } else if (actorUnit.uid === 113 && projectileType === 'beam') {
+        // #113 Beam Cannon Turret (15-grid max reach!):
         // Strictly 0° HORIZONTAL piercing golden-white laser beam extending ALL THE WAY to the screen edge!
+        // (#114 Mech Sniper falls through to the multi-shot `drawHdProjectile` loop below to fire 5 separate laser bullets!)
         const endX = isHeroAtk ? -140 : W + 140;
         const st = shotTimes[0] ?? 0.48;
         if (p >= st && p <= st + 0.46) {
@@ -4580,8 +4583,7 @@ export class Modern25DCombatRenderer {
           const reach = Math.min(1, bp / 0.16);
           const fade = bp < 0.66 ? 1.0 : Math.max(0, 1 - (bp - 0.66) / 0.34);
           const tipX = mPos.x + (endX - mPos.x) * reach;
-          const baseThick = actorUnit.uid === 113 ? 48 : 28;
-          const thickness = baseThick * (0.6 + 0.4 * fade) * (1 + Math.sin(p * 70) * 0.1);
+          const thickness = 48 * (0.6 + 0.4 * fade) * (1 + Math.sin(p * 70) * 0.1);
           const xMin = Math.min(mPos.x, tipX);
           const beamW = Math.abs(tipX - mPos.x);
           ctx.save();
