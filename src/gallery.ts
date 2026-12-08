@@ -89,6 +89,10 @@ class MappingGalleryApp {
 
   async mount(root: HTMLElement): Promise<void> {
     this.rootEl = root;
+    // Lock the Gallery's Classic 1995 DOS AssetManager to 'classic' without overwriting the main game's localStorage edition preference.
+    // This guarantees the 320x200 Classic Battle Stage never leaks HD remake avatars/backgrounds when HD mode is enabled in index.html,
+    // while the 2026 Modern 2.5D VFX Lab tab explicitly requests 'hd' assets where appropriate.
+    this.assets.setEditionMode('classic', false);
     root.innerHTML = `
       <div style="min-height:100vh; display:grid; place-items:center; padding:32px; text-align:center;">
         <div>

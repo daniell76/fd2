@@ -360,16 +360,18 @@ export class AssetManager {
     return this.editionMode === 'hd';
   }
 
-  setEditionMode(mode: EditionMode): void {
+  setEditionMode(mode: EditionMode, persist = true): void {
     if (this.editionMode === mode) return;
     this.editionMode = mode;
     if (typeof document !== 'undefined' && document.body) {
       document.body.classList.toggle('edition-hd', this.editionMode === 'hd');
     }
-    try {
-      localStorage.setItem(EDITION_STORAGE_KEY, mode);
-    } catch {
-      // ignore
+    if (persist) {
+      try {
+        localStorage.setItem(EDITION_STORAGE_KEY, mode);
+      } catch {
+        // ignore
+      }
     }
     this.portraitUrlCache.clear();
     this.spriteUrlCache.clear();
