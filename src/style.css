@@ -743,11 +743,19 @@ body.edition-hd img.pixel-crisp {
   box-shadow: var(--shadow-elevated);
 }
 
+.cutscene-window.hd-25d-stage {
+  width: min(1600px, 95vw, calc((92vh - 54px) * 1.7778));
+}
+
 #cutscene-canvas {
   width: 100%;
   aspect-ratio: 320 / 200;
   display: block;
   background: #07090e;
+}
+
+#cutscene-canvas.hd-25d-stage {
+  aspect-ratio: 16 / 9;
 }
 
 .cutscene-footer {

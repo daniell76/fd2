@@ -16,6 +16,12 @@ import {
   type TimelineStep,
 } from './battleStage';
 import { ensureHdSpellAssets, HD_SPELL_ASSET_VERSION } from './hdSpellVfx';
+import {
+  ensureVfxManifestLoaded,
+  loadTerrainBgIntoVfxAssets,
+  loadUnitSlotIntoVfxAssets,
+  Modern25DCombatRenderer,
+} from './vfxLab';
 
 export class CutscenePlayer {
   private speedMode: 1 | 2 | 0 = 1; // 1 = 1x, 2 = 2x, 0 = Instant
@@ -156,6 +162,152 @@ export class CutscenePlayer {
     backdropEl.classList.add('hidden');
   }
 
+  /**
+   * Plays live campaign physical combat using the 121/121 Vanillaware-style 2.5D HD Combat Renderer
+   * (`Modern25DCombatRenderer`) when HD Remastered Edition is active.
+   * Returns `false` (triggering seamless fallback to `runTimelineOnCanvas`) if either unit is not
+   * in the 121-unit HD manifest (e.g., defenseless villagers `#133–#135`) or if loading fails.
+   */
+  private async playHd25DCombatCutscene(
+    outcome: CombatOutcome,
+    backdropEl: HTMLElement,
+    canvas: HTMLCanvasElement,
+    skipBtn: HTMLButtonElement
+  ): Promise<boolean> {
+    if (outcome.strikes.length === 0) return false;
+
+    const atkIsHeroSide = outcome.attacker.faction !== 'enemy';
+    const defIsHeroSide = outcome.defender.faction !== 'enemy';
+    if (atkIsHeroSide === defIsHeroSide) return false;
+
+    const rightUnit = atkIsHeroSide ? outcome.attacker : outcome.defender;
+    const leftUnit = atkIsHeroSide ? outcome.defender : outcome.attacker;
+
+    let vfxAssets;
+    try {
+      vfxAssets = await ensureVfxManifestLoaded(this.assets);
+    } catch {
+      return false;
+    }
+
+    const rightEntry = vfxAssets.manifestUnits.find((u) => u.uid === rightUnit.uid && u.side === 'player');
+    const leftEntry = vfxAssets.manifestUnits.find((u) => u.uid === leftUnit.uid && u.side === 'enemy');
+    if (!rightEntry || !leftEntry) {
+      return false;
+    }
+
+    const rightBgId = (atkIsHeroSide ? outcome.atkTaiId : outcome.defTaiId) || outcome.bgId || 4;
+    const leftBgId = (atkIsHeroSide ? outcome.defTaiId : outcome.atkTaiId) || outcome.bgId || 4;
+
+    try {
+      await Promise.all([
+        loadUnitSlotIntoVfxAssets(this.assets, vfxAssets, 'player', rightEntry),
+        loadUnitSlotIntoVfxAssets(this.assets, vfxAssets, 'enemy', leftEntry),
+        loadTerrainBgIntoVfxAssets(vfxAssets, 'hero', rightBgId),
+        loadTerrainBgIntoVfxAssets(vfxAssets, 'enemy', leftBgId),
+      ]);
+    } catch {
+      return false;
+    }
+
+    const isBossDuel = Boolean(outcome.attacker.isBoss || outcome.defender.isBoss);
+    const prevSourceIdx = this.sound.getCurrentSourceIndex();
+    const prevLoop = this.sound.isCurrentLooping();
+    if (isBossDuel && prevSourceIdx !== 18) {
+      this.sound.playBgmBySourceIndex(18);
+    }
+
+    const windowEl = canvas.closest('.cutscene-window');
+    canvas.classList.add('hd-25d-stage');
+    windowEl?.classList.add('hd-25d-stage');
+    canvas.width = 1600;
+    canvas.height = 900;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    backdropEl.classList.remove('hidden');
+
+    let skipped = false;
+    const onSkip = () => {
+      skipped = true;
+    };
+    skipBtn.addEventListener('click', onSkip, { once: true });
+
+    const renderer = new Modern25DCombatRenderer(vfxAssets, this.sound);
+    const speedScale = this.speedMode === 2 ? 2.0 : 1.0;
+
+    let rightHp = atkIsHeroSide ? outcome.attackerStartHp : outcome.defenderStartHp;
+    let leftHp = atkIsHeroSide ? outcome.defenderStartHp : outcome.attackerStartHp;
+
+    try {
+      for (const strike of outcome.strikes) {
+        if (skipped) break;
+        const actorSide: 'right' | 'left' = strike.fromAttacker === atkIsHeroSide ? 'right' : 'left';
+        const preTargetHp = actorSide === 'right' ? leftHp : rightHp;
+        const effectiveDamage = strike.hit ? Math.max(0, preTargetHp - strike.targetHpAfter) : 0;
+
+        renderer.startCampaignStrike({
+          actorSide,
+          hit: strike.hit,
+          crit: strike.crit,
+          damage: effectiveDamage,
+          rightName: rightUnit.nameZh,
+          rightLevel: rightUnit.level,
+          rightMaxHp: rightUnit.maxHp,
+          rightHp,
+          rightMaxMp: rightUnit.maxMp,
+          rightMp: rightUnit.mp,
+          leftName: leftUnit.nameZh,
+          leftLevel: leftUnit.level,
+          leftMaxHp: leftUnit.maxHp,
+          leftHp,
+          leftMaxMp: leftUnit.maxMp,
+          leftMp: leftUnit.mp,
+          targetHpAfter: strike.targetHpAfter,
+        });
+
+        await new Promise<void>((resolve) => {
+          let lastMs: number | null = null;
+          // Draw initial frame immediately so there is never a blank frame on open
+          renderer.stepAndRender(ctx, 0, false);
+
+          const tick = (now: number) => {
+            if (skipped) {
+              resolve();
+              return;
+            }
+            const rawDt = lastMs === null ? 16 : Math.max(0, now - lastMs);
+            lastMs = now;
+            renderer.stepAndRender(ctx, rawDt * speedScale, false);
+            if (renderer.isFinished()) {
+              renderer.snapCampaignTargetHp();
+              renderer.stepAndRender(ctx, 0, false);
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+
+        if (actorSide === 'right') {
+          leftHp = strike.targetHpAfter;
+        } else {
+          rightHp = strike.targetHpAfter;
+        }
+      }
+    } finally {
+      skipBtn.removeEventListener('click', onSkip);
+      backdropEl.classList.add('hidden');
+      canvas.classList.remove('hd-25d-stage');
+      windowEl?.classList.remove('hd-25d-stage');
+      if (isBossDuel && prevSourceIdx > 0 && prevSourceIdx !== 18) {
+        this.sound.playBgmBySourceIndex(prevSourceIdx, prevLoop);
+      }
+    }
+
+    return true;
+  }
+
   async playCombatCutscene(
     outcome: CombatOutcome,
     backdropEl: HTMLElement,
@@ -166,6 +318,13 @@ export class CutscenePlayer {
       const anyHit = outcome.strikes.some((s) => s.hit);
       this.sound.playSfx(anyHit ? 'hit' : 'miss');
       return;
+    }
+
+    // In HD Remastered Edition, play the full 121/121 2.5D Vanillaware Combat Renderer (with Crit Cut-Ins,
+    // 3-stage ranged cutaways, stationary beams, and authentic DOS SFX), falling back cleanly if needed.
+    if (this.assets.isHdMode()) {
+      const playedHd = await this.playHd25DCombatCutscene(outcome, backdropEl, canvas, skipBtn);
+      if (playedHd) return;
     }
 
     // In FD2.EXE (`fn_100972` & `fn_100228`), ALL weapon attacks (melee, 2..3-tile reach/breath, bows, and `#113` laser cannon)

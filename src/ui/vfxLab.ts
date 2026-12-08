@@ -286,13 +286,22 @@ const vfxAssetsCache: VfxLabAssets = {
   classicBanditAtk: null,
 };
 
+const vfxImgPromiseCache = new Map<string, Promise<HTMLImageElement>>();
+
 function loadImg(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
+  const cached = vfxImgPromiseCache.get(url);
+  if (cached) return cached;
+  const p = new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = (e) => reject(e);
+    img.onerror = (e) => {
+      vfxImgPromiseCache.delete(url);
+      reject(e);
+    };
     img.src = url;
   });
+  vfxImgPromiseCache.set(url, p);
+  return p;
 }
 
 const VFX_ASSET_VERSION = '?v=134';
@@ -450,8 +459,18 @@ export async function loadTerrainBgIntoVfxAssets(
   try {
     const img = await loadImg(`assets/hd_bgs/bg_${bgId}.png`);
     target.bgImages.set(bgId, img);
+    if (bgId === 4 && !target.forestBg) target.forestBg = img;
     return img;
   } catch {
+    if (!target.forestBg) {
+      try {
+        const fb = await loadImg('assets/hd_bgs/bg_4.png');
+        target.forestBg = fb;
+        target.bgImages.set(4, fb);
+      } catch {
+        return null;
+      }
+    }
     return target.forestBg;
   }
 }
@@ -558,7 +577,67 @@ export async function ensureVfxLabAssets(assets: AssetManager): Promise<VfxLabAs
   return vfxAssetsCache;
 }
 
-export type DuelScenario = 'thor_first_duel' | 'bandit_first_duel' | 'thor_crit' | 'bandit_crit' | 'hero_magic' | 'hero_skill';
+let vfxManifestLoadPromise: Promise<VfxLabAssets> | null = null;
+
+/**
+ * Lightweight manifest loader for live HD campaign combat: fetches `units_manifest.json` ONCE
+ * without preloading default demo units (`#0`/`#96`), so any chapter matchup loads only its 2 combatants.
+ */
+export async function ensureVfxManifestLoaded(assets: AssetManager): Promise<VfxLabAssets> {
+  vfxAssetsCache.assetManager = assets;
+  if (vfxAssetsCache.manifestUnits.length > 2) {
+    return vfxAssetsCache;
+  }
+  if (!vfxManifestLoadPromise) {
+    vfxManifestLoadPromise = (async () => {
+      try {
+        const resp = await fetch(`assets/vfx_lab/units_manifest.json${VFX_ASSET_VERSION}`);
+        if (resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data?.units) && data.units.length > 0) {
+            vfxAssetsCache.manifestUnits = data.units.map((u: VfxManifestUnitEntry) =>
+              enrichUnitMetadataFromGameData(assets, u)
+            );
+          }
+        }
+      } catch {
+        // fallback to defaults
+      }
+      return vfxAssetsCache;
+    })();
+  }
+  return vfxManifestLoadPromise;
+}
+
+export type DuelScenario =
+  | 'thor_first_duel'
+  | 'bandit_first_duel'
+  | 'thor_single'
+  | 'bandit_single'
+  | 'thor_crit'
+  | 'bandit_crit'
+  | 'hero_magic'
+  | 'hero_skill';
+
+export interface CampaignStrikeOptions {
+  actorSide: 'right' | 'left';
+  hit: boolean;
+  crit: boolean;
+  damage: number;
+  rightName: string;
+  rightLevel: number;
+  rightMaxHp: number;
+  rightHp: number;
+  rightMaxMp: number;
+  rightMp: number;
+  leftName: string;
+  leftLevel: number;
+  leftMaxHp: number;
+  leftHp: number;
+  leftMaxMp: number;
+  leftMp: number;
+  targetHpAfter: number;
+}
 
 interface PoseRenderSpec {
   primaryIdx: number;
@@ -597,15 +676,23 @@ export class Modern25DCombatRenderer {
   private thorDisplayedHp = 38;
   private thorMaxMp = 10;
   private thorMp = 10;
+  private thorLevel = 1;
+  private thorNameOverride: string | null = null;
 
   private banditMaxHp = 35;
   private banditTargetHp = 35;
   private banditDisplayedHp = 35;
   private banditMaxMp = 0;
   private banditMp = 0;
+  private banditLevel = 1;
+  private banditNameOverride: string | null = null;
 
   private thorStrikeDmg = 22;
   private banditStrikeDmg = 7;
+  private showStageBadge = true;
+  private strikeIsHit = true;
+  private strikeActorSide: 'right' | 'left' = 'right';
+  private strikeExpectedTargetHp: number | null = null;
 
   // Reusable offscreen scratch canvas so hit-flash & afterimage tinting only affects
   // the character sprite's own alpha silhouette (never painting a square over the background).
@@ -695,7 +782,71 @@ export class Modern25DCombatRenderer {
 
     this.thorStrikeDmg = scenario === 'thor_crit' ? 35 : scenario === 'hero_magic' || scenario === 'hero_skill' ? 28 : 22;
     this.banditStrikeDmg = scenario === 'bandit_crit' ? 28 : 7;
+    this.thorLevel = 1;
+    this.banditLevel = 1;
+    this.thorNameOverride = null;
+    this.banditNameOverride = null;
+    this.showStageBadge = true;
+    this.strikeIsHit = true;
+    this.strikeExpectedTargetHp = null;
     this.activeStageBadge = '';
+  }
+
+  /**
+   * Configures a single live tactical-campaign strike (normal, crit, or miss) with real unit stats,
+   * real HP/MP bars, and no Gallery dev pipeline badge.
+   */
+  public startCampaignStrike(opts: CampaignStrikeOptions): void {
+    this.scenario =
+      opts.actorSide === 'right'
+        ? opts.crit
+          ? 'thor_crit'
+          : 'thor_single'
+        : opts.crit
+          ? 'bandit_crit'
+          : 'bandit_single';
+    this.elapsedMs = 0;
+    this.hitStopRemainingMs = 0;
+    this.triggeredEvents.clear();
+    this.sparks = [];
+    this.dust = [];
+
+    this.thorMaxHp = Math.max(1, opts.rightMaxHp);
+    this.thorTargetHp = Math.max(0, opts.rightHp);
+    this.thorDisplayedHp = Math.max(0, opts.rightHp);
+    this.thorMaxMp = Math.max(0, opts.rightMaxMp);
+    this.thorMp = Math.max(0, opts.rightMp);
+    this.thorLevel = Math.max(1, opts.rightLevel);
+    this.thorNameOverride = opts.rightName;
+
+    this.banditMaxHp = Math.max(1, opts.leftMaxHp);
+    this.banditTargetHp = Math.max(0, opts.leftHp);
+    this.banditDisplayedHp = Math.max(0, opts.leftHp);
+    this.banditMaxMp = Math.max(0, opts.leftMaxMp);
+    this.banditMp = Math.max(0, opts.leftMp);
+    this.banditLevel = Math.max(1, opts.leftLevel);
+    this.banditNameOverride = opts.leftName;
+
+    this.config.enableAnimeCutIn = opts.crit;
+    this.showStageBadge = false;
+    this.strikeIsHit = opts.hit;
+    this.strikeActorSide = opts.actorSide;
+    this.strikeExpectedTargetHp = Math.max(0, opts.targetHpAfter);
+    this.thorStrikeDmg = opts.actorSide === 'right' && opts.hit ? Math.max(0, opts.damage) : 0;
+    this.banditStrikeDmg = opts.actorSide === 'left' && opts.hit ? Math.max(0, opts.damage) : 0;
+    this.activeStageBadge = '';
+  }
+
+  /** Ensures exact target HP reconciliation after multi-hit weight rounding at the end of a strike. */
+  public snapCampaignTargetHp(): void {
+    if (this.strikeExpectedTargetHp === null) return;
+    if (this.strikeActorSide === 'right') {
+      this.banditTargetHp = this.strikeExpectedTargetHp;
+      this.banditDisplayedHp = this.strikeExpectedTargetHp;
+    } else {
+      this.thorTargetHp = this.strikeExpectedTargetHp;
+      this.thorDisplayedHp = this.strikeExpectedTargetHp;
+    }
   }
 
   private hasLongFlyPrelude(unit: VfxManifestUnitEntry): boolean {
@@ -725,10 +876,10 @@ export class Modern25DCombatRenderer {
         : 0;
     const leftUid = this.vfxAssets.leftUnit.uid;
     const enemyBossExtra = leftUid === 119 ? 600 : leftUid === 117 || leftUid === 126 ? 300 : 0;
-    if (this.scenario === 'thor_crit') {
+    if (this.scenario === 'thor_crit' || this.scenario === 'thor_single') {
       return this.vfxAssets.rightUnit.isRemote ? 2850 : 2600 + heroFlyExtra;
     }
-    if (this.scenario === 'bandit_crit') {
+    if (this.scenario === 'bandit_crit' || this.scenario === 'bandit_single') {
       return this.vfxAssets.leftUnit.isRemote ? 2850 : 2600 + enemyBossExtra;
     }
     if (this.vfxAssets.rightUnit.isRemote || this.vfxAssets.leftUnit.isRemote) {
@@ -946,10 +1097,10 @@ export class Modern25DCombatRenderer {
     if (this.scenario === 'bandit_first_duel') {
       return { banditStart: 220, thorStart: 220 + banditDur + 140, thorDur, banditDur };
     }
-    if (this.scenario === 'bandit_crit') {
+    if (this.scenario === 'bandit_crit' || this.scenario === 'bandit_single') {
       return { banditStart: 220, thorStart: -1, thorDur, banditDur };
     }
-    if (this.scenario === 'thor_crit') {
+    if (this.scenario === 'thor_crit' || this.scenario === 'thor_single') {
       return { thorStart: 220, banditStart: -1, thorDur, banditDur };
     }
     return { thorStart: 220, banditStart: 220 + thorDur + 140, thorDur, banditDur };
@@ -1165,6 +1316,7 @@ export class Modern25DCombatRenderer {
     if (this.vfxAssets.rightUnit.isRemote && thorStart >= 0) {
       const inHeroRange =
         this.scenario === 'thor_crit' ||
+        this.scenario === 'thor_single' ||
         (t >= thorStart && t < thorStart + thorDur) ||
         (this.scenario === 'thor_first_duel' && t < thorStart);
       if (inHeroRange) {
@@ -1176,6 +1328,7 @@ export class Modern25DCombatRenderer {
     if (this.vfxAssets.leftUnit.isRemote && banditStart >= 0) {
       const inEnemyRange =
         this.scenario === 'bandit_crit' ||
+        this.scenario === 'bandit_single' ||
         (t >= banditStart && t < banditStart + banditDur) ||
         (this.scenario === 'bandit_first_duel' && t < banditStart);
       if (inEnemyRange) {
@@ -8892,15 +9045,15 @@ export class Modern25DCombatRenderer {
 
     const lu = this.vfxAssets.leftUnit;
     const ru = this.vfxAssets.rightUnit;
-    const leftLabel = isEn ? `${lu.nameEn} (#${lu.uid})` : `${lu.nameZh} (#${lu.uid})`;
-    const rightLabel = isEn ? `${ru.nameEn} (#${ru.uid})` : `${ru.nameZh} (#${ru.uid})`;
+    const leftLabel = this.banditNameOverride ?? (isEn ? `${lu.nameEn} (#${lu.uid})` : `${lu.nameZh} (#${lu.uid})`);
+    const rightLabel = this.thorNameOverride ?? (isEn ? `${ru.nameEn} (#${ru.uid})` : `${ru.nameZh} (#${ru.uid})`);
 
     // Bottom-Left: Enemy Unit (matching FD2.EXE `(0, 154)`)
     drawHudCard(
       38,
       H - 122,
       leftLabel,
-      1,
+      this.banditLevel,
       this.banditDisplayedHp,
       this.banditTargetHp,
       this.banditMaxHp,
@@ -8914,7 +9067,7 @@ export class Modern25DCombatRenderer {
       W - 38 - cardW,
       24,
       rightLabel,
-      1,
+      this.thorLevel,
       this.thorDisplayedHp,
       this.thorTargetHp,
       this.thorMaxHp,
@@ -8923,7 +9076,37 @@ export class Modern25DCombatRenderer {
       '#38bdf8'
     );
 
-    // Top-Left: Active Stage, Terrain & Combat Mode Indicator Badge
+    // Campaign Miss/Dodge floating callout when a live combat strike misses
+    if (!this.strikeIsHit) {
+      const total = this.getTotalDurationMs();
+      const missStart = total * 0.42;
+      const missEnd = total * 0.85;
+      if (this.elapsedMs >= missStart && this.elapsedMs <= missEnd) {
+        const mp = (this.elapsedMs - missStart) / Math.max(1, missEnd - missStart);
+        const alpha = mp < 0.15 ? mp / 0.15 : mp > 0.78 ? (1 - mp) / 0.22 : 1;
+        const targetIsLeft = this.strikeActorSide === 'right';
+        const mx = targetIsLeft ? W * 0.28 : W * 0.72;
+        const my = (targetIsLeft ? H * 0.36 : H * 0.52) - mp * 36;
+        this.fireOnce('campaign_miss_sfx', () => this.sound.playSfx('miss'));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.font = '900 44px "Cinzel", "Noto Serif TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = 'rgba(7, 10, 18, 0.92)';
+        const missText = isEn ? 'MISS!' : '閃避！';
+        ctx.strokeText(missText, mx, my);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(missText, mx, my);
+        ctx.restore();
+      }
+    }
+
+    if (!this.showStageBadge) {
+      return;
+    }
+
+    // Top-Left: Active Stage, Terrain & Combat Mode Indicator Badge (Gallery VFX Lab only)
     ctx.save();
     ctx.fillStyle = 'rgba(10, 14, 24, 0.88)';
     ctx.strokeStyle =
