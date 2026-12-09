@@ -304,7 +304,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   return p;
 }
 
-const VFX_ASSET_VERSION = '?v=137';
+const VFX_ASSET_VERSION = '?v=138';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -1609,7 +1609,7 @@ export class Modern25DCombatRenderer {
           thorSpec.scaleX = 1.0 + (p < 0.15 ? 0.04 * (1 - p / 0.15) : 0);
 
           const targetHitX = banditHomeX + 26;
-          const targetHitY = banditHomeY - 190;
+          const targetHitY = beamStyle === 'hadouken' ? banditHomeY - 265 : banditHomeY - 190;
           const org = getBeamOrigin();
           stationaryBeamState = {
             originX: org.x,

@@ -1437,8 +1437,8 @@
       "displayScale": 1.2083,
       "stationaryBeam": {
         "originAnchor": {
-          "x": 0.28,
-          "y": 0.52
+          "x": 0.3,
+          "y": 0.56
         },
         "color": "gold",
         "style": "hadouken",
