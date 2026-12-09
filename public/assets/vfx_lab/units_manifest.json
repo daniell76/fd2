@@ -1437,7 +1437,7 @@
       "displayScale": 1.2083,
       "stationaryBeam": {
         "originAnchor": {
-          "x": 0.47,
+          "x": 0.28,
           "y": 0.52
         },
         "color": "gold",

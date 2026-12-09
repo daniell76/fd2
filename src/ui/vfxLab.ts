@@ -304,7 +304,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   return p;
 }
 
-const VFX_ASSET_VERSION = '?v=134';
+const VFX_ASSET_VERSION = '?v=135';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -1518,6 +1518,9 @@ export class Modern25DCombatRenderer {
             if (beamStyle === 'qi_splash') {
               // Authentic DOS #044/#062 Kelly crouch spark frame (`omni_3` = F4) held briefly before explosive uppercut!
               this.setContinuousFrame(thorSpec, 2.1 + p * 0.9, rightOmniMax);
+            } else if (this.vfxAssets.rightUnit.uid === 65) {
+              // #065 Secobang: hold clean charge sphere (`omni_2`), never bleeding into `omni_4` (baked-in beam)
+              this.setContinuousFrame(thorSpec, 1.0 + p * 1.0, rightOmniMax);
             } else {
               this.setContinuousFrame(thorSpec, 1.25 + p * 2.1, rightOmniMax);
             }
@@ -1566,6 +1569,10 @@ export class Modern25DCombatRenderer {
               } else {
                 thorSpec.primaryIdx = Math.min(rightOmniMax, 7);
               }
+            } else if (this.vfxAssets.rightUnit.uid === 65) {
+              // #065 Secobang: hold clean two-palm thrust pose (`omni_8` = `nb6_5`, ZERO baked-in beam)
+              // while the volumetric gold canvas beam fires, then fade through spark trail (`omni_6` = `nb6_4`)
+              thorSpec.primaryIdx = p < 0.78 ? Math.min(rightOmniMax, 8) : p < 0.92 ? Math.min(rightOmniMax, 6) : Math.min(rightOmniMax, 8);
             } else if (p < 0.72) {
               this.setContinuousFrame(thorSpec, 4.0 + Math.sin(p * Math.PI * 6) * 0.5 + 0.5, rightOmniMax);
             } else if (p < 0.88) {
@@ -1576,6 +1583,9 @@ export class Modern25DCombatRenderer {
           } else if (srcMode === 'nb2_6frame') {
             if (beamStyle === 'qi_splash') {
               thorSpec.primaryIdx = p < 0.56 ? 4 : 5;
+            } else if (this.vfxAssets.rightUnit.uid === 65) {
+              // #065 Secobang: skip `nb6_3` (baked-in beam); hold clean two-palm firing stance `nb6_5` during canvas beam
+              thorSpec.primaryIdx = p < 0.78 ? 5 : p < 0.92 ? 4 : 5;
             } else if (p < 0.74) {
               thorSpec.primaryIdx = 3;
             } else if (p < 0.9) {
