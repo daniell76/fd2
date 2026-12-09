@@ -304,7 +304,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   return p;
 }
 
-const VFX_ASSET_VERSION = '?v=136';
+const VFX_ASSET_VERSION = '?v=137';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -502,8 +502,14 @@ export async function loadUnitSlotIntoVfxAssets(
         ).then((arr) => arr.filter((x): x is HTMLImageElement => Boolean(x)))
       : Promise.resolve([] as HTMLImageElement[]),
     side === 'player' &&
-    (entry.rangedSkill?.mode === 'sonic_crescent' || entry.rangedSkill?.mode === 'flame_blade_beam')
-      ? loadImg(`${entry.dir}/ranged_proj.webp${cb}`).catch(() => null)
+    (entry.rangedSkill?.mode === 'sonic_crescent' ||
+      entry.rangedSkill?.mode === 'flame_blade_beam' ||
+      entry.stationaryBeam?.style === 'hadouken')
+      ? loadImg(
+          entry.stationaryBeam?.style === 'hadouken'
+            ? `${entry.dir}/hadouken_proj.webp${cb}`
+            : `${entry.dir}/ranged_proj.webp${cb}`
+        ).catch(() => null)
       : Promise.resolve(null),
     loadImg(`${entry.dir}/cutin.jpg${cb}`).catch(() => null),
     assets.loadUnitFigAni(entry.uid, 'idle').catch(() => null),
@@ -8357,71 +8363,65 @@ export class Modern25DCombatRenderer {
       ctx.fill();
       ctx.restore();
 
-      const traceHadoukenPath = (scaleR: number, tailScale: number, phaseOffset: number) => {
-        const r = baseR * scaleR;
-        const tailLen = baseR * 2.55 * tailScale;
-        ctx.beginPath();
-        ctx.arc(r * 0.18, 0, r, -Math.PI * 0.48, Math.PI * 0.48, false);
-        const spikes = 7;
-        for (let i = 0; i <= spikes * 2; i++) {
-          const u = i / (spikes * 2);
-          const yNorm = 1 - u * 2;
-          const isTip = i % 2 === 1;
-          const centerWeight = 1 - Math.abs(yNorm) * 0.55;
-          const flutter = Math.sin(t * 0.032 + i * 2.1 + phaseOffset) * 0.18;
-          const reach = isTip
-            ? tailLen * (0.68 + 0.45 * centerWeight + flutter)
-            : tailLen * (0.28 + 0.16 * centerWeight + flutter * 0.4);
-          const py = yNorm * r * (isTip ? 0.94 : 0.72);
-          ctx.lineTo(-reach, py);
-        }
-        ctx.closePath();
-      };
-
-      // Pass A: Fiery amber-orange serrated outer flame shell
-      ctx.fillStyle = `rgba(${pal.rim}, 0.92)`;
-      ctx.shadowColor = `rgba(${pal.outer}, 0.95)`;
-      ctx.shadowBlur = 22;
-      traceHadoukenPath(1.06, 1.12, 0.0);
-      ctx.fill();
-
-      // Pass B: Bright golden-yellow main Hadouken body
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = `rgba(${pal.mid}, 0.96)`;
-      traceHadoukenPath(0.92, 0.92, 1.3);
-      ctx.fill();
-
-      // Pass C: Cream-white incandescent core dome
-      ctx.shadowBlur = 0;
-      const coreGrad = ctx.createRadialGradient(baseR * 0.28, 0, 4, -baseR * 0.1, 0, baseR * 0.95);
-      coreGrad.addColorStop(0, '#ffffff');
-      coreGrad.addColorStop(0.58, `rgba(${pal.core}, 0.98)`);
-      coreGrad.addColorStop(1, `rgba(${pal.mid}, 0.25)`);
-      ctx.fillStyle = coreGrad;
-      traceHadoukenPath(0.76, 0.62, 2.7);
-      ctx.fill();
-
-      // Pass D: Swirling internal qi vortex arcs inside the Hadouken dome
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
-      ctx.lineWidth = 3.2;
-      for (let s = 0; s < 3; s++) {
-        const a0 = t * 0.02 + (s * Math.PI * 2) / 3;
-        ctx.beginPath();
-        ctx.arc(baseR * 0.12, 0, baseR * (0.34 + s * 0.14), a0, a0 + 1.15);
-        ctx.stroke();
+      // Use the authentic hand-painted Hadouken sprite extracted from the unit's artwork (`hadouken_proj.webp`)!
+      const hadoukenImg = this.vfxAssets.thorRangedProj;
+      if (hadoukenImg && hadoukenImg.complete && hadoukenImg.naturalWidth > 0) {
+        const aspect = hadoukenImg.naturalHeight / Math.max(1, hadoukenImg.naturalWidth);
+        const pulse = Math.sin(t * 0.038);
+        const drawW = baseR * 4.55 * (1 + pulse * 0.04);
+        const drawH = drawW * aspect * (1 - pulse * 0.03);
+        ctx.save();
+        // `hadouken_proj.webp` points LEFT (-X), while local +X points toward target, so flip 180° (`scale(-1, 1)`)
+        ctx.scale(-1, 1);
+        ctx.shadowColor = `rgba(${pal.outer}, 0.85)`;
+        ctx.shadowBlur = 18;
+        // Anchor leading dome forward (+X in unflipped coords -> -X in flipped coords)
+        ctx.drawImage(hadoukenImg, -drawW * 0.24, -drawH * 0.5, drawW, drawH);
+        ctx.restore();
+      } else {
+        // Fallback procedural Hadouken if sprite isn't loaded yet
+        const traceHadoukenPath = (scaleR: number, tailScale: number, phaseOffset: number) => {
+          const r = baseR * scaleR;
+          const tailLen = baseR * 2.55 * tailScale;
+          ctx.beginPath();
+          ctx.arc(r * 0.18, 0, r, -Math.PI * 0.48, Math.PI * 0.48, false);
+          const spikes = 7;
+          for (let i = 0; i <= spikes * 2; i++) {
+            const u = i / (spikes * 2);
+            const yNorm = 1 - u * 2;
+            const isTip = i % 2 === 1;
+            const centerWeight = 1 - Math.abs(yNorm) * 0.55;
+            const flutter = Math.sin(t * 0.032 + i * 2.1 + phaseOffset) * 0.18;
+            const reach = isTip
+              ? tailLen * (0.68 + 0.45 * centerWeight + flutter)
+              : tailLen * (0.28 + 0.16 * centerWeight + flutter * 0.4);
+            const py = yNorm * r * (isTip ? 0.94 : 0.72);
+            ctx.lineTo(-reach, py);
+          }
+          ctx.closePath();
+        };
+        ctx.fillStyle = `rgba(${pal.rim}, 0.92)`;
+        traceHadoukenPath(1.06, 1.12, 0.0);
+        ctx.fill();
+        ctx.fillStyle = `rgba(${pal.mid}, 0.96)`;
+        traceHadoukenPath(0.92, 0.92, 1.3);
+        ctx.fill();
+        ctx.fillStyle = `rgba(${pal.core}, 0.98)`;
+        traceHadoukenPath(0.76, 0.62, 2.7);
+        ctx.fill();
       }
 
-      // Pass E: Trailing Mach wind rings behind fireball
+      // Trailing Mach wind rings behind the flying Hadouken
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
       for (let m = 0; m < 2; m++) {
         const mp = (flightT * 2.2 + m * 0.5) % 1;
-        const mx = -baseR * (0.55 + mp * 1.9);
-        const ma = (1 - mp) * 0.58;
+        const mx = -baseR * (0.65 + mp * 2.1);
+        const ma = (1 - mp) * 0.48;
         ctx.strokeStyle = `rgba(${pal.core}, ${ma})`;
-        ctx.lineWidth = 2.8 * (1 - mp) + 0.8;
+        ctx.lineWidth = 2.6 * (1 - mp) + 0.8;
         ctx.beginPath();
-        ctx.ellipse(mx, 0, 10 + mp * 12, baseR * (0.52 + mp * 0.48), 0, 0, Math.PI * 2);
+        ctx.ellipse(mx, 0, 10 + mp * 12, baseR * (0.62 + mp * 0.52), 0, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
