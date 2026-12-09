@@ -121,8 +121,8 @@ export interface VfxManifestUnitEntry {
   stationaryBeam?: {
     originAnchor: { x: number; y: number };
     color: 'azure' | 'gold' | 'crimson' | 'emerald';
-    /** 'beam' = continuous Kamehameha cylinder (Karis / Secobang). 'qi_splash' = explosive wide upward-left fan-shaped jagged Qi splash & trailing streaks (Kelly Fighter/Martial Master!). */
-    style?: 'beam' | 'qi_splash';
+    /** 'beam' = continuous Kamehameha cylinder (Karis). 'hadouken' = classic flying Street-Fighter fireball comet (#065 Secobang). 'qi_splash' = explosive wide upward-left fan-shaped jagged Qi splash (Kelly). */
+    style?: 'beam' | 'qi_splash' | 'hadouken';
     thickness?: number;
   };
   /** Canonical standing height (cm) used for cross-character proportional biometric scaling (`1.80 world-px / cm`). */
@@ -304,7 +304,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   return p;
 }
 
-const VFX_ASSET_VERSION = '?v=135';
+const VFX_ASSET_VERSION = '?v=136';
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -1426,7 +1426,7 @@ export class Modern25DCombatRenderer {
       progress: number;
       chargeOnly?: boolean;
       color: 'azure' | 'gold' | 'crimson' | 'emerald';
-      style: 'beam' | 'qi_splash';
+      style: 'beam' | 'qi_splash' | 'hadouken';
       thickness: number;
     } | null = null;
     let skyPillarState: {
@@ -1470,7 +1470,7 @@ export class Modern25DCombatRenderer {
           y: thorSpec.y + (rightStationaryBeam.originAnchor.y - 648 / 680) * thorDispSize * thorSpec.scaleY,
         });
         const beamColor = rightStationaryBeam.color;
-        const beamStyle: 'beam' | 'qi_splash' = rightStationaryBeam.style ?? 'beam';
+        const beamStyle: 'beam' | 'qi_splash' | 'hadouken' = rightStationaryBeam.style ?? 'beam';
         const beamThick = rightStationaryBeam.thickness ?? 116;
 
         if (localT < 500) {
@@ -1617,41 +1617,55 @@ export class Modern25DCombatRenderer {
             thickness: beamThick,
           };
 
-          // Ground shockwave right beneath enemy + skid dust under Karis's braced boots!
-          shockwaveProgress = Math.min(1, p * 1.35);
+          // Ground shockwave right beneath enemy + skid dust under braced boots!
+          const hadoukenArrived = beamStyle !== 'hadouken' || p >= 0.44;
+          shockwaveProgress = hadoukenArrived
+            ? Math.min(1, beamStyle === 'hadouken' ? ((p - 0.44) / 0.56) * 1.35 : p * 1.35)
+            : -1;
           shockwaveCenter = { x: targetHitX, y: targetHitY };
           shockwaveGroundY = banditHomeY;
           slashArcProgress = -1; // Suppress golden melee sword crescent arc!
 
-          this.fireOnce('beam_impact_1', () => {
-            const hitList = this.vfxAssets.rightUnit.sfxProfile?.hitSfxList ?? [];
-            const impactSfx: SfxKind = hitList[0] ?? (this.scenario === 'thor_crit' ? 'crit' : 'hit');
-            this.sound.playSfx(impactSfx);
-            if (this.config.enableHitStopAndSparks) {
-              this.hitStopRemainingMs = 75;
-            }
-            const sparkPal =
-              beamColor === 'gold'
-                ? ['#ffffff', '#fef9c3', '#fde047', '#f59e0b', '#ea580c']
-                : beamColor === 'crimson'
-                  ? ['#ffffff', '#fee2e2', '#fb923c', '#ef4444', '#dc2626']
-                  : beamColor === 'emerald'
-                    ? ['#ffffff', '#d1fae5', '#6ee7b7', '#10b981', '#059669']
-                    : ['#ffffff', '#e0f2fe', '#7dd3fc', '#38bdf8', '#2563eb'];
-            this.spawnImpactSparks(
-              targetHitX,
-              targetHitY,
-              banditHomeY,
-              85,
-              sparkPal,
-              -1,
-              -0.42
-            );
-            this.spawnDustPlume(banditHomeX, banditHomeY, -1, -0.35, 18);
-            this.spawnDustPlume(thorHomeX + 15, thorHomeY + 6, 1, 0.35, 14);
-            this.banditTargetHp = Math.max(0, this.banditTargetHp - Math.round(this.thorStrikeDmg * 0.55));
-          });
-          if (p > 0.34) {
+          if (beamStyle === 'hadouken') {
+            this.fireOnce('hadouken_launch_sfx', () => {
+              const prof = this.vfxAssets.rightUnit.sfxProfile;
+              this.sound.playSfx(prof?.launchSfx ?? 'magic');
+              this.spawnDustPlume(thorHomeX + 15, thorHomeY + 6, 1, 0.35, 14);
+            });
+          }
+
+          if (hadoukenArrived) {
+            this.fireOnce('beam_impact_1', () => {
+              const hitList = this.vfxAssets.rightUnit.sfxProfile?.hitSfxList ?? [];
+              const impactSfx: SfxKind = hitList[0] ?? (this.scenario === 'thor_crit' ? 'crit' : 'hit');
+              this.sound.playSfx(impactSfx);
+              if (this.config.enableHitStopAndSparks) {
+                this.hitStopRemainingMs = 75;
+              }
+              const sparkPal =
+                beamColor === 'gold'
+                  ? ['#ffffff', '#fef9c3', '#fde047', '#f59e0b', '#ea580c']
+                  : beamColor === 'crimson'
+                    ? ['#ffffff', '#fee2e2', '#fb923c', '#ef4444', '#dc2626']
+                    : beamColor === 'emerald'
+                      ? ['#ffffff', '#d1fae5', '#6ee7b7', '#10b981', '#059669']
+                      : ['#ffffff', '#e0f2fe', '#7dd3fc', '#38bdf8', '#2563eb'];
+              this.spawnImpactSparks(
+                targetHitX,
+                targetHitY,
+                banditHomeY,
+                85,
+                sparkPal,
+                -1,
+                -0.42
+              );
+              this.spawnDustPlume(banditHomeX, banditHomeY, -1, -0.35, 18);
+              this.spawnDustPlume(thorHomeX + 15, thorHomeY + 6, 1, 0.35, 14);
+              this.banditTargetHp = Math.max(0, this.banditTargetHp - Math.round(this.thorStrikeDmg * 0.55));
+            });
+          }
+          const impact2Threshold = beamStyle === 'hadouken' ? 0.62 : 0.34;
+          if (p > impact2Threshold) {
             this.fireOnce('beam_impact_2', () => {
               const sparkPal2 =
                 beamColor === 'gold'
@@ -1679,8 +1693,13 @@ export class Modern25DCombatRenderer {
             });
           }
 
-          // Enemy sustained up-left diagonal pushback & white flash under roaring beam pressure!
-          const beamTravel = Math.min(1, p / 0.14);
+          // Enemy sustained up-left diagonal pushback & white flash on impact!
+          const beamTravel =
+            beamStyle === 'hadouken'
+              ? p < 0.44
+                ? 0
+                : Math.min(1, (p - 0.44) / 0.1)
+              : Math.min(1, p / 0.14);
           const sustainRecoil =
             p < 0.78
               ? beamTravel * (46 + Math.sin(p * 55) * 6)
@@ -1691,7 +1710,7 @@ export class Modern25DCombatRenderer {
           banditSpec.scaleX = 1.0 - (sustainRecoil / 46) * 0.08;
           banditSpec.scaleY = 1.0 + (sustainRecoil / 46) * 0.06;
           banditSpec.flashWhite =
-            p < 0.12
+            (beamStyle === 'hadouken' ? p < 0.44 : p < 0.12)
               ? 0
               : p < 0.76
                 ? 0.35 + 0.5 * Math.abs(Math.sin(p * 28))
@@ -4275,6 +4294,19 @@ export class Modern25DCombatRenderer {
     if (stationaryBeamState) {
       if (stationaryBeamState.style === 'qi_splash') {
         this.drawStationaryKiSplash(
+          ctx,
+          stationaryBeamState.originX,
+          stationaryBeamState.originY,
+          stationaryBeamState.targetX,
+          stationaryBeamState.targetY,
+          stationaryBeamState.progress,
+          Boolean(stationaryBeamState.chargeOnly),
+          stationaryBeamState.color,
+          stationaryBeamState.thickness,
+          t
+        );
+      } else if (stationaryBeamState.style === 'hadouken') {
+        this.drawStationaryHadouken(
           ctx,
           stationaryBeamState.originX,
           stationaryBeamState.originY,
@@ -8218,6 +8250,236 @@ export class Modern25DCombatRenderer {
    * shooting diagonally from the stationary attacker's cupped palms straight into the enemy's chest
    * with surging shock-rings and a massive exploding impact splash on the target's body!
    */
+  /**
+   * Classic arcade Hadouken / 波動拳 flying fireball comet (e.g., #065 Secobang Martial Master),
+   * faithfully honoring the 1995 DOS FIGANI.DAT F3/F4 silhouette: a large glowing rounded leading dome
+   * with flickering serrated flame tails whipping backward as it rockets from palms to target and detonates!
+   */
+  private drawStationaryHadouken(
+    ctx: CanvasRenderingContext2D,
+    originX: number,
+    originY: number,
+    targetX: number,
+    targetY: number,
+    progress: number,
+    chargeOnly: boolean,
+    color: 'azure' | 'gold' | 'crimson' | 'emerald',
+    thickness: number,
+    t: number
+  ): void {
+    const pal =
+      color === 'gold'
+        ? { rim: '234, 88, 12', outer: '245, 158, 11', mid: '253, 224, 71', core: '255, 253, 232' }
+        : color === 'crimson'
+          ? { rim: '185, 28, 28', outer: '239, 68, 68', mid: '251, 146, 60', core: '254, 249, 195' }
+          : color === 'emerald'
+            ? { rim: '4, 120, 87', outer: '16, 185, 129', mid: '110, 231, 183', core: '236, 253, 245' }
+            : { rim: '29, 78, 216', outer: '56, 189, 248', mid: '125, 211, 252', core: '240, 249, 255' };
+
+    ctx.save();
+
+    if (chargeOnly) {
+      const p = Math.max(0, Math.min(1, progress));
+      if (p > 0.35) {
+        ctx.globalCompositeOperation = 'screen';
+        const cp = (p - 0.35) / 0.65;
+        const r = 34 + cp * 58;
+        const g = ctx.createRadialGradient(originX + 40, originY - 12, 4, originX + 40, originY - 12, r);
+        g.addColorStop(0, `rgba(255, 255, 255, ${0.28 * cp})`);
+        g.addColorStop(0.45, `rgba(${pal.mid}, ${0.32 * cp})`);
+        g.addColorStop(1, `rgba(${pal.outer}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(originX + 40, originY - 12, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    const p = Math.max(0, Math.min(1, progress));
+    const dx = targetX - originX;
+    const dy = targetY - originY;
+    const angle = Math.atan2(dy, dx);
+    const hitP = 0.44;
+
+    // 1. Brief palm launch flash & shock ring at origin on release (p in 0..0.22)
+    if (p < 0.22) {
+      const lp = p / 0.22;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const muzzleR = 52 + lp * 75;
+      const mg = ctx.createRadialGradient(originX, originY, 4, originX, originY, muzzleR);
+      mg.addColorStop(0, `rgba(255, 255, 255, ${(1 - lp) * 0.85})`);
+      mg.addColorStop(0.45, `rgba(${pal.mid}, ${(1 - lp) * 0.65})`);
+      mg.addColorStop(1, `rgba(${pal.outer}, 0)`);
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.arc(originX, originY, muzzleR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(originX, originY);
+      ctx.rotate(angle);
+      ctx.strokeStyle = `rgba(${pal.core}, ${(1 - lp) * 0.72})`;
+      ctx.lineWidth = 4 * (1 - lp) + 1;
+      ctx.beginPath();
+      ctx.ellipse(10 + lp * 28, 0, 14 + lp * 16, 46 + lp * 54, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Flying Hadouken Fireball Comet (p in 0..0.58)
+    if (p < 0.58) {
+      const flightT = Math.min(1, p / hitP);
+      const travelEase = 1 - Math.pow(1 - flightT, 1.35);
+      const bx = originX + dx * travelEase;
+      const by = originY + dy * travelEase;
+      const postHitFade = p > hitP ? Math.max(0, 1 - (p - hitP) / 0.14) : 1;
+      const growIn = Math.min(1, p / 0.08);
+      const baseR = thickness * 0.64 * (0.68 + 0.32 * growIn);
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(angle);
+      ctx.globalAlpha = postHitFade;
+
+      // Soft outer radiant bloom behind fireball
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const aura = ctx.createRadialGradient(8, 0, baseR * 0.25, -24, 0, baseR * 2.45);
+      aura.addColorStop(0, `rgba(${pal.core}, 0.78)`);
+      aura.addColorStop(0.32, `rgba(${pal.mid}, 0.55)`);
+      aura.addColorStop(0.65, `rgba(${pal.outer}, 0.28)`);
+      aura.addColorStop(1, `rgba(${pal.rim}, 0)`);
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.ellipse(-28, 0, baseR * 2.55, baseR * 1.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const traceHadoukenPath = (scaleR: number, tailScale: number, phaseOffset: number) => {
+        const r = baseR * scaleR;
+        const tailLen = baseR * 2.55 * tailScale;
+        ctx.beginPath();
+        ctx.arc(r * 0.18, 0, r, -Math.PI * 0.48, Math.PI * 0.48, false);
+        const spikes = 7;
+        for (let i = 0; i <= spikes * 2; i++) {
+          const u = i / (spikes * 2);
+          const yNorm = 1 - u * 2;
+          const isTip = i % 2 === 1;
+          const centerWeight = 1 - Math.abs(yNorm) * 0.55;
+          const flutter = Math.sin(t * 0.032 + i * 2.1 + phaseOffset) * 0.18;
+          const reach = isTip
+            ? tailLen * (0.68 + 0.45 * centerWeight + flutter)
+            : tailLen * (0.28 + 0.16 * centerWeight + flutter * 0.4);
+          const py = yNorm * r * (isTip ? 0.94 : 0.72);
+          ctx.lineTo(-reach, py);
+        }
+        ctx.closePath();
+      };
+
+      // Pass A: Fiery amber-orange serrated outer flame shell
+      ctx.fillStyle = `rgba(${pal.rim}, 0.92)`;
+      ctx.shadowColor = `rgba(${pal.outer}, 0.95)`;
+      ctx.shadowBlur = 22;
+      traceHadoukenPath(1.06, 1.12, 0.0);
+      ctx.fill();
+
+      // Pass B: Bright golden-yellow main Hadouken body
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = `rgba(${pal.mid}, 0.96)`;
+      traceHadoukenPath(0.92, 0.92, 1.3);
+      ctx.fill();
+
+      // Pass C: Cream-white incandescent core dome
+      ctx.shadowBlur = 0;
+      const coreGrad = ctx.createRadialGradient(baseR * 0.28, 0, 4, -baseR * 0.1, 0, baseR * 0.95);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.58, `rgba(${pal.core}, 0.98)`);
+      coreGrad.addColorStop(1, `rgba(${pal.mid}, 0.25)`);
+      ctx.fillStyle = coreGrad;
+      traceHadoukenPath(0.76, 0.62, 2.7);
+      ctx.fill();
+
+      // Pass D: Swirling internal qi vortex arcs inside the Hadouken dome
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+      ctx.lineWidth = 3.2;
+      for (let s = 0; s < 3; s++) {
+        const a0 = t * 0.02 + (s * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(baseR * 0.12, 0, baseR * (0.34 + s * 0.14), a0, a0 + 1.15);
+        ctx.stroke();
+      }
+
+      // Pass E: Trailing Mach wind rings behind fireball
+      for (let m = 0; m < 2; m++) {
+        const mp = (flightT * 2.2 + m * 0.5) % 1;
+        const mx = -baseR * (0.55 + mp * 1.9);
+        const ma = (1 - mp) * 0.58;
+        ctx.strokeStyle = `rgba(${pal.core}, ${ma})`;
+        ctx.lineWidth = 2.8 * (1 - mp) + 0.8;
+        ctx.beginPath();
+        ctx.ellipse(mx, 0, 10 + mp * 12, baseR * (0.52 + mp * 0.48), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    // 3. Impact Detonation Burst on Enemy (p in hitP..1.0)
+    if (p >= hitP) {
+      const ep = Math.min(1, (p - hitP) / (1 - hitP));
+      const fade = 1 - Math.pow(ep, 1.5);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.translate(targetX, targetY);
+
+      const burstR = 55 + Math.sin(Math.min(1, ep * 1.6) * Math.PI * 0.5) * 185;
+      const eg = ctx.createRadialGradient(0, 0, 6, 0, 0, burstR);
+      eg.addColorStop(0, `rgba(255, 255, 255, ${fade * 0.95})`);
+      eg.addColorStop(0.32, `rgba(${pal.core}, ${fade * 0.85})`);
+      eg.addColorStop(0.65, `rgba(${pal.outer}, ${fade * 0.52})`);
+      eg.addColorStop(1, `rgba(${pal.rim}, 0)`);
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.arc(0, 0, burstR, 0, Math.PI * 2);
+      ctx.fill();
+
+      const rays = 12;
+      ctx.beginPath();
+      for (let i = 0; i < rays * 2; i++) {
+        const ang = (i * Math.PI) / rays + ep * 0.45;
+        const rr =
+          i % 2 === 0
+            ? burstR * (0.85 + 0.35 * Math.sin(i * 3.1 + t * 0.02))
+            : burstR * 0.38;
+        const rx = Math.cos(ang) * rr;
+        const ry = Math.sin(ang) * rr;
+        if (i === 0) ctx.moveTo(rx, ry);
+        else ctx.lineTo(rx, ry);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `rgba(${pal.mid}, ${fade * 0.72})`;
+      ctx.fill();
+
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const rp = Math.min(1, ep * (1.2 + rIdx * 0.35));
+        const ringR = 40 + rp * (190 + rIdx * 55);
+        ctx.strokeStyle = `rgba(${pal.core}, ${(1 - rp) * 0.78})`;
+        ctx.lineWidth = (6 - rIdx * 2) * (1 - rp) + 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
   private drawStationaryKiBeam(
     ctx: CanvasRenderingContext2D,
     originX: number,
