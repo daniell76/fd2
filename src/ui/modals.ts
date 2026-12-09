@@ -498,7 +498,14 @@ export class ModalController {
       campVariant === 2 ? 'town' : campVariant === 1 ? 'ending' : 'camp';
 
     type CampViewMode = 'map' | 'party' | 'weapon' | 'item' | 'church' | 'secret';
+    type ShopSubMode = 'buy' | 'sell' | 'equip';
+    type TavernSubMode = 'gear' | 'status';
+    type ChurchSubMode = 'promote' | 'party';
     let activeTab: CampViewMode = 'map';
+    let shopSubMode: ShopSubMode = 'buy';
+    let tavernSubMode: TavernSubMode = 'gear';
+    let churchSubMode: ChurchSubMode = 'promote';
+    let roomFeedbackMsg: string | null = null;
     let selectedMemberIdx = 0;
     let facilityIdx = 0; // 0..5 matching `Obj2 + 16683`
     let hoveredFacilityIdx: number | null = null;
@@ -651,11 +658,23 @@ export class ModalController {
         return;
       }
       this.sound.playSfx('confirm');
-      if (fIdx === 0) activeTab = 'party';
-      else if (fIdx === 1) activeTab = 'weapon';
-      else if (fIdx === 3) activeTab = 'item';
-      else if (fIdx === 4) activeTab = 'church';
-      else if (fIdx === 5) activeTab = 'secret';
+      roomFeedbackMsg = null;
+      if (fIdx === 0) {
+        activeTab = 'party';
+        tavernSubMode = 'gear';
+      } else if (fIdx === 1) {
+        activeTab = 'weapon';
+        shopSubMode = 'buy';
+      } else if (fIdx === 3) {
+        activeTab = 'item';
+        shopSubMode = 'buy';
+      } else if (fIdx === 4) {
+        activeTab = 'church';
+        churchSubMode = 'promote';
+      } else if (fIdx === 5) {
+        activeTab = 'secret';
+        shopSubMode = 'buy';
+      }
       syncTownTabBgm();
       renderAll();
     };
@@ -1045,20 +1064,6 @@ export class ModalController {
       });
     };
 
-    const renderMemberSelector = () =>
-      party
-        .map((m, idx) => {
-          const clsLabel = m.classNameZh ?? getUnitClassLabel(m.uid, m.classId, this.assets.gameData);
-          const active = idx === selectedMemberIdx;
-          return `
-            <button class="item-chip clickable" data-midx="${idx}" type="button" style="width:100%; border-color:${active ? 'var(--gold-400)' : 'var(--border-subtle)'};">
-              <span>${this.assets.glyphsToHtml(m.nameGlyphs, active ? 'gold' : 'ivory', 15, m.nameZh ?? '')}</span>
-              <span style="font-family:var(--font-mono); font-size:11px; color:var(--ink-400);">Lv${m.level} ${clsLabel} (${m.items.length}/8)</span>
-            </button>
-          `;
-        })
-        .join('');
-
     const bindMemberSelector = () => {
       this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-midx]').forEach((b) => {
         b.addEventListener('click', () => {
@@ -1068,12 +1073,6 @@ export class ModalController {
         });
       });
     };
-
-    const renderBackToMapBtn = () => `
-      <button class="btn btn-gold" id="camp-back-to-map-btn" type="button" style="width:100%; justify-content:center;">
-        ← ${tr('返回營地地圖 (Esc)', '返回营地地图 (Esc)', 'Back to Camp Map (Esc)')}
-      </button>
-    `;
 
     const bindBackToMapBtn = () => {
       this.bodyEl.querySelector('#camp-back-to-map-btn')?.addEventListener('click', () => {
@@ -1176,168 +1175,153 @@ export class ModalController {
       if (!member) return;
       const gd = this.assets.gameData;
       const clsLabel = member.classNameZh ?? getUnitClassLabel(member.uid, member.classId, gd);
-      const artSrc =
-        activeTab === 'church'
-          ? this.assets.getScreenUrl('church')
-          : this.assets.getScreenUrl(campScreenKey);
-      const npcPid =
-        activeTab === 'weapon'
-          ? 128
-          : activeTab === 'item'
-            ? 130
-            : activeTab === 'church'
-              ? 131
-              : activeTab === 'secret'
-                ? 132
-                : isCampOnlyChapter
-                  ? 75
-                  : 129;
-      const npcDex = gd.unitDex[npcPid];
-      const npcName = getLocalizedUnitName(npcPid, npcDex?.nameZh ?? '');
-      const npcBannerHtml = npcDex
-        ? `
-          <div style="display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; background:var(--surface-1); border:1px solid var(--border-subtle);">
-            <img class="pixel-crisp" src="${this.assets.portraitToDataUrl(npcPid, 0)}" width="44" height="44" style="border-radius:4px; border:1px solid var(--border-brass);" alt="${npcName}" />
-            <div style="font-size:11.5px; line-height:1.35;">
-              <strong style="color:var(--gold-200);">${npcName} (DATO[${npcPid}])</strong>
-              <div style="color:var(--ink-400);">${isCampOnlyChapter && activeTab === 'party' ? tr('野戰營地補給整備中', '野战营地补给整备中', 'Field Encampment Preparation') : getFacilityMeta(facilityIdx).shortLabel}</div>
+      const isHd = this.assets.isHdMode();
+      const roomScreenKey: 'tavern' | 'church' | 'shop' =
+        activeTab === 'church' ? 'church' : activeTab === 'party' ? 'tavern' : 'shop';
+      const artSrc = this.assets.getScreenUrl(roomScreenKey);
+      const activeFacMeta = getFacilityMeta(
+        activeTab === 'party' ? 0 : activeTab === 'weapon' ? 1 : activeTab === 'item' ? 3 : activeTab === 'church' ? 4 : 5
+      );
+      const npcDex = gd.unitDex[activeFacMeta.npcId];
+      const npcName = getLocalizedUnitName(activeFacMeta.npcId, npcDex?.nameZh ?? '');
+      const speechLine = roomFeedbackMsg ?? activeFacMeta.greeting;
+
+      const getItemEmblem = (it: { category: string; useEffect?: number }): string => {
+        if (it.category === 'weapon') return '⚔️';
+        if (it.category === 'armor') return '🛡️';
+        if (it.category === 'special') return '👑';
+        if (it.useEffect && [8, 9, 10, 17, 18, 19].includes(it.useEffect)) return '✨';
+        return '🧪';
+      };
+
+      const renderHeroDock = () => `
+        <div class="room-hero-dock">
+          ${party
+            .map((m, idx) => {
+              const mCls = m.classNameZh ?? getUnitClassLabel(m.uid, m.classId, gd);
+              const active = idx === selectedMemberIdx;
+              return `
+                <button class="room-hero-chip ${active ? 'active' : ''}" data-midx="${idx}" type="button">
+                  <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(m.portraitId, 0)}" alt="${m.nameZh ?? ''}" />
+                  <div style="text-align:left; line-height:1.25;">
+                    <div>${this.assets.glyphsToHtml(m.nameGlyphs, active ? 'gold' : 'ivory', 14, m.nameZh ?? '')}</div>
+                    <div style="font-family:var(--font-mono); font-size:10.5px; color:#cbd5e1;">Lv${m.level} ${mCls}</div>
+                    <div style="font-family:var(--font-mono); font-size:10px; color:#93c5fd;">🎒 ${m.items.length}/8</div>
+                  </div>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      `;
+
+      const renderRoomHeroShell = (
+        roomTitle: string,
+        iconBtnsHtml: string,
+        panelInnerHtml: string
+      ) => `
+        <div class="room-stage-shell">
+          <div class="room-scene-hero">
+            <img class="room-scene-bg ${isHd ? '' : 'pixel-crisp'}" src="${artSrc}" alt="${roomTitle}" />
+            <div class="room-scene-vignette"></div>
+            <div class="room-top-bar">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-sm" id="camp-back-to-map-btn" type="button" style="background:rgba(12,20,48,0.92); border-color:#d4af57; color:#fde68a;">
+                  ← ${tr('返回城鎮 (Esc)', '返回城镇 (Esc)', 'Town Map (Esc)')}
+                </button>
+                <div class="room-sign-plate">${roomTitle}</div>
+              </div>
+              <div class="room-gold-plate">💰 ${getGold().toLocaleString()} G</div>
+            </div>
+            <div class="room-bottom-overlay">
+              <div class="room-speech-box">
+                <div class="room-speech-name">${npcName}</div>
+                <div>${speechLine}</div>
+              </div>
+              <div class="room-icon-bar">${iconBtnsHtml}</div>
             </div>
           </div>
-        `
-        : '';
+          <div class="room-blue-panel">
+            ${renderHeroDock()}
+            ${panelInnerHtml}
+          </div>
+        </div>
+      `;
 
-      if (activeTab === 'party') {
+      const buildInventoryCardsHtml = (mode: 'equip' | 'sell') => {
         const permLabel = tr('永久', '永久', 'Permanent');
-        const invHtml =
-          member.items.length === 0
-            ? `<div style="color:var(--ink-400); font-size:12.5px;">${tr('道具袋為空，可前往武器店或道具店添購裝備。', '道具袋为空，可前往武器店或道具店添购装备。', 'Inventory is empty. Visit the Armory or Item Shop to purchase gear.')}</div>`
-            : member.items
-                .map((iid, slotIdx) => {
-                  const it = gd.items[iid];
-                  if (!it) return '';
-                  const sellVal = Math.max(1, Math.floor(it.price * 0.75));
-                  const isCampStatPotion = [8, 9, 10, 17, 18, 19].includes(it.useEffect);
-                  const statDesc =
-                    it.category === 'weapon'
-                      ? `AP +${it.ap} · HIT ${it.hit} · Rng ${it.minRange}-${it.maxRange}`
-                      : it.category === 'armor'
-                        ? `DP +${it.dp} · EV +${it.ev}`
-                        : it.category === 'special'
-                          ? tr('特殊轉職 / 劇情寶物', '特殊转职 / 剧情宝物', 'Promotion / Story Relic')
-                          : it.useEffect === 5
-                            ? `HP +${it.useVal} · Rng ${it.useRange ?? 1}${(it.useAoe ?? 0) > 0 ? ` · AoE ${it.useAoe}` : ''}`
-                            : it.useEffect === 8
-                              ? `AP +${it.useVal} (${permLabel})`
-                              : it.useEffect === 9
-                                ? `DP +${it.useVal} (${permLabel})`
-                                : it.useEffect === 10
-                                  ? `DX +${it.useVal} (${permLabel})`
-                                  : it.useEffect === 17
-                                    ? `MaxHP +${it.useVal} (${permLabel})`
-                                    : it.useEffect === 18
-                                      ? `MaxMP +${it.useVal} (${permLabel})`
-                                      : it.useEffect === 19
-                                        ? `MV +${it.useVal} (${permLabel})`
-                                        : tr('消耗品', '消耗品', 'Consumable');
-                  return `
-                    <div class="item-chip">
-                      <div>
-                        ${this.renderGlyphWithSub(it.nameGlyphs, slotIdx === 0 && it.category === 'weapon' ? 'gold' : 'ivory', 16, it.nameZh, 'font-size:12px; color:var(--ink-200); margin-left:5px;')}
-                        <span style="font-size:11px; color:var(--ink-400); margin-left:8px;">${statDesc}</span>
-                      </div>
-                      <div style="display:flex; gap:6px;">
-                        ${
-                          isCampStatPotion
-                            ? `<button class="btn btn-gold btn-sm" data-camp-use="${slotIdx}" type="button">${tr('使用', '使用', 'Use')}</button>`
-                            : ''
-                        }
-                        ${
-                          slotIdx > 0 && (it.category === 'weapon' || it.category === 'armor')
-                            ? `<button class="btn btn-sm" data-equip="${slotIdx}" type="button">${tr('主裝備', '主装备', 'Equip')}</button>`
-                            : ''
-                        }
-                        <button class="btn btn-sm" data-sell="${slotIdx}" type="button">${tr('出售', '出售', 'Sell')} (+${sellVal}G)</button>
+        if (member.items.length === 0) {
+          return `<div style="color:#cbd5e1; font-size:13px; padding:10px 4px;">${tr('道具袋為空，可前往武器店或道具店添購裝備。', '道具袋为空，可前往武器店或道具店添购装备。', 'Inventory is empty. Visit the Armory or Item Shop to purchase gear.')}</div>`;
+        }
+        return `
+          <div class="room-cards-grid">
+            ${member.items
+              .map((iid, slotIdx) => {
+                const it = gd.items[iid];
+                if (!it) return '';
+                const sellVal = Math.max(1, Math.floor(it.price * 0.75));
+                const isCampStatPotion = [8, 9, 10, 17, 18, 19].includes(it.useEffect);
+                const isEquippedPrimary = slotIdx === 0 && (it.category === 'weapon' || it.category === 'armor');
+                const statDesc =
+                  it.category === 'weapon'
+                    ? `AP +${it.ap} · HIT ${it.hit} · Rng ${it.minRange}-${it.maxRange}`
+                    : it.category === 'armor'
+                      ? `DP +${it.dp} · EV +${it.ev}`
+                      : it.category === 'special'
+                        ? tr('特殊轉職 / 寶物', '特殊转职 / 宝物', 'Promotion / Relic')
+                        : it.useEffect === 5
+                          ? `HP +${it.useVal}`
+                          : it.useEffect === 8
+                            ? `AP +${it.useVal} (${permLabel})`
+                            : it.useEffect === 9
+                              ? `DP +${it.useVal} (${permLabel})`
+                              : it.useEffect === 10
+                                ? `DX +${it.useVal} (${permLabel})`
+                                : it.useEffect === 17
+                                  ? `MaxHP +${it.useVal} (${permLabel})`
+                                  : it.useEffect === 18
+                                    ? `MaxMP +${it.useVal} (${permLabel})`
+                                    : it.useEffect === 19
+                                      ? `MV +${it.useVal} (${permLabel})`
+                                      : tr('消耗品', '消耗品', 'Consumable');
+                return `
+                  <div class="room-item-card">
+                    <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                      <div class="room-item-emblem">${getItemEmblem(it)}</div>
+                      <div style="min-width:0;">
+                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                          ${this.renderGlyphWithSub(it.nameGlyphs, isEquippedPrimary ? 'gold' : 'ivory', 15, it.nameZh, 'font-size:12px; color:#f8fafc;')}
+                          ${isEquippedPrimary ? `<span style="font-size:10px; padding:1px 5px; border-radius:4px; background:rgba(250,204,21,0.2); color:#fde047; border:1px solid rgba(250,204,21,0.45);">E</span>` : ''}
+                        </div>
+                        <div style="font-size:11px; color:#93c5fd; margin-top:2px;">${statDesc}</div>
                       </div>
                     </div>
-                  `;
-                })
-                .join('');
-
-        const memberBaseHid = member.baseHeroId ?? gd.unitDex[member.uid]?.baseHeroId ?? member.uid;
-        const memberBaseLv = gd.heroes[memberBaseHid]?.level ?? 1;
-        const activeGrowth = gd.unitDex[member.uid]?.growth;
-        const activeLearnable = (activeGrowth?.learnableSpells ?? []).filter(
-          (ls) => member.uid >= 32 || ls.level > memberBaseLv
-        );
-        const knownSpellsHtml =
-          member.spells.length > 0
-            ? member.spells
-                .map((sid) => {
-                  const sp = gd.spells[sid];
-                  if (!sp) return '';
-                  const sName = getLocalizedSpellName(sid, sp.nameZh);
-                  return `<span style="display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:4px; background:rgba(212,175,55,0.12); border:1px solid var(--border-brass); font-size:11.5px; color:var(--gold-200);">${sName} <span style="color:var(--ink-400); font-size:10.5px;">(${sp.mpCost}MP)</span></span>`;
-                })
-                .join(' ')
-            : `<span style="color:var(--ink-400); font-size:12px;">${tr('尚未習得法術或必殺技', '尚未习得法术或必杀技', 'No spells or techniques learned yet')}</span>`;
-        const skillTreeHtml =
-          activeLearnable.length > 0
-            ? `<div style="margin-top:8px; font-size:11.5px; color:var(--ink-300);">${tr('本職業技能樹：', '本职业技能树：', 'Class Skill Tree: ')}${activeLearnable
-                .map((ls) => {
-                  const sp = gd.spells[ls.spellId];
-                  const sName = getLocalizedSpellName(ls.spellId, sp?.nameZh ?? ls.spellNameZh);
-                  const learned = member.spells.includes(ls.spellId) || ls.level <= member.level;
-                  return `<span style="color:${learned ? 'var(--gold-300)' : 'var(--ink-300)'};">Lv${ls.level}:${sName}${learned ? '✓' : ''}</span>`;
-                })
-                .join(' · ')}</div>`
-            : '';
-        const magicPanelHtml =
-          member.spells.length > 0 || activeLearnable.length > 0
-            ? `
-              <div class="panel-section">
-                <div class="panel-heading"><span>${tr('習得法術與職業技能樹', '习得法术与职业技能树', 'Magic & Class Skill Tree')}</span></div>
-                <div style="display:flex; flex-wrap:wrap; gap:6px;">${knownSpellsHtml}</div>
-                ${skillTreeHtml}
-              </div>
-            `
-            : '';
-
-        this.bodyEl.innerHTML = `
-          <div class="shop-layout">
-            <div style="display:flex; flex-direction:column; gap:8px;">
-              ${renderBackToMapBtn()}
-              <img class="camp-art pixel-crisp" src="${artSrc}" alt="Encampment" />
-              ${npcBannerHtml}
-              <div class="item-chip-list">${renderMemberSelector()}</div>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:12px;">
-              <div class="panel-section">
-                <div class="unit-card-header">
-                  <div class="portrait-frame">
-                    <img class="pixel-crisp" src="${this.assets.portraitToDataUrl(member.portraitId, 0)}" width="80" height="80" alt="" />
-                  </div>
-                  <div class="unit-meta">
-                    <div>
-                      ${this.renderGlyphWithSub(member.nameGlyphs, 'gold', 20, member.nameZh ?? '', 'font-size:14px; color:var(--ink-200); margin-left:6px;')}
-                    </div>
-                    <div style="color:var(--ink-200); font-size:12.5px;">Lv ${member.level} · ${clsLabel} · MV ${member.mv}</div>
-                    <div style="font-family:var(--font-mono); font-size:12px; color:var(--ink-400);">
-                      HP ${member.maxHp} · MP ${member.maxMp} · Base AP ${member.baseAp} · Base DP ${member.baseDp} · DX ${member.baseDx}
+                    <div style="display:flex; gap:5px; flex-shrink:0;">
+                      ${
+                        mode === 'equip' && isCampStatPotion
+                          ? `<button class="btn btn-gold btn-sm" data-camp-use="${slotIdx}" type="button">${tr('使用', '使用', 'Use')}</button>`
+                          : ''
+                      }
+                      ${
+                        mode === 'equip' && slotIdx > 0 && (it.category === 'weapon' || it.category === 'armor')
+                          ? `<button class="btn btn-gold btn-sm" data-equip="${slotIdx}" type="button">${tr('裝備', '装备', 'Equip')}</button>`
+                          : ''
+                      }
+                      ${
+                        mode === 'sell'
+                          ? `<button class="btn btn-gold btn-sm" data-sell="${slotIdx}" type="button">${tr('出售', '出售', 'Sell')} +${sellVal}G</button>`
+                          : ''
+                      }
                     </div>
                   </div>
-                </div>
-              </div>
-              <div class="panel-section">
-                <div class="panel-heading"><span>${tr('持有道具與裝備', '持有道具与装备', 'Hero Inventory')} (${member.items.length}/8)</span></div>
-                <div class="item-chip-list">${invHtml}</div>
-              </div>
-              ${magicPanelHtml}
-            </div>
+                `;
+              })
+              .join('')}
           </div>
         `;
+      };
 
-        bindBackToMapBtn();
-        bindMemberSelector();
+      const bindInventoryActions = () => {
         this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-camp-use]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const s = Number(btn.dataset.campUse);
@@ -1351,6 +1335,11 @@ export class ModalController {
             else if (it.useEffect === 17) member.maxHp += it.useVal || 20;
             else if (it.useEffect === 18) member.maxMp += it.useVal || 20;
             else if (it.useEffect === 19) member.mv = Math.min(12, member.mv + (it.useVal || 1));
+            roomFeedbackMsg = tr(
+              `✨ ${member.nameZh ?? ''} 使用了「${it.nameZh}」，能力永久提升！`,
+              `✨ ${member.nameZh ?? ''} 使用了「${it.nameZh}」，能力永久提升！`,
+              `✨ ${member.nameZh ?? ''} used ${it.nameZh} — stats permanently increased!`
+            );
             this.sound.playSfx('heal');
             renderAll();
           });
@@ -1359,7 +1348,13 @@ export class ModalController {
           btn.addEventListener('click', () => {
             const s = Number(btn.dataset.equip);
             const [picked] = member.items.splice(s, 1);
+            const it = gd.items[picked];
             member.items.unshift(picked);
+            roomFeedbackMsg = tr(
+              `⚔️ ${member.nameZh ?? ''} 已將「${it?.nameZh ?? ''}」設為主裝備！`,
+              `⚔️ ${member.nameZh ?? ''} 已将「${it?.nameZh ?? ''}」设为主装备！`,
+              `⚔️ ${member.nameZh ?? ''} equipped ${it?.nameZh ?? ''}!`
+            );
             this.sound.playSfx('confirm');
             renderBody();
           });
@@ -1369,15 +1364,129 @@ export class ModalController {
             const s = Number(btn.dataset.sell);
             const iid = member.items[s];
             const it = gd.items[iid];
+            const gain = Math.max(1, Math.floor((it?.price ?? 20) * 0.75));
             member.items.splice(s, 1);
-            setGold(getGold() + Math.max(1, Math.floor((it?.price ?? 20) * 0.75)));
+            setGold(getGold() + gain);
+            roomFeedbackMsg = tr(
+              `💰 已出售「${it?.nameZh ?? ''}」，獲得 ${gain} G！`,
+              `💰 已出售「${it?.nameZh ?? ''}」，获得 ${gain} G！`,
+              `💰 Sold ${it?.nameZh ?? ''} for +${gain} G!`
+            );
             this.sound.playSfx('chest');
             renderAll();
           });
         });
+      };
+
+      // =========================================================================
+      // ROOM 1: TAVERN / COMMAND TENT (`FDOTHER[13]`)
+      // =========================================================================
+      if (activeTab === 'party') {
+        const memberBaseHid = member.baseHeroId ?? gd.unitDex[member.uid]?.baseHeroId ?? member.uid;
+        const memberBaseLv = gd.heroes[memberBaseHid]?.level ?? 1;
+        const activeGrowth = gd.unitDex[member.uid]?.growth;
+        const activeLearnable = (activeGrowth?.learnableSpells ?? []).filter(
+          (ls) => member.uid >= 32 || ls.level > memberBaseLv
+        );
+        const knownSpellsHtml =
+          member.spells.length > 0
+            ? member.spells
+                .map((sid) => {
+                  const sp = gd.spells[sid];
+                  if (!sp) return '';
+                  const sName = getLocalizedSpellName(sid, sp.nameZh);
+                  return `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:5px; background:rgba(250,204,21,0.14); border:1px solid var(--border-brass); font-size:12px; color:#fef08a;">✨ ${sName} <span style="color:#93c5fd; font-size:10.5px;">(${sp.mpCost}MP)</span></span>`;
+                })
+                .join(' ')
+            : `<span style="color:#94a3b8; font-size:12px;">${tr('尚未習得法術或必殺技', '尚未习得法术或必杀技', 'No spells or techniques learned yet')}</span>`;
+        const skillTreeHtml =
+          activeLearnable.length > 0
+            ? `<div style="margin-top:8px; font-size:11.5px; color:#cbd5e1;">${tr('本職業技能樹：', '本职业技能树：', 'Class Skill Tree: ')}${activeLearnable
+                .map((ls) => {
+                  const sp = gd.spells[ls.spellId];
+                  const sName = getLocalizedSpellName(ls.spellId, sp?.nameZh ?? ls.spellNameZh);
+                  const learned = member.spells.includes(ls.spellId) || ls.level <= member.level;
+                  return `<span style="color:${learned ? '#fde047' : '#94a3b8'};">Lv${ls.level}:${sName}${learned ? '✓' : ''}</span>`;
+                })
+                .join(' · ')}</div>`
+            : '';
+
+        const iconBtnsHtml = `
+          <button class="room-icon-btn ${tavernSubMode === 'gear' ? 'active' : ''}" data-tavern-sub="gear" type="button">
+            <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('tavern', 0, tavernSubMode === 'gear' ? 1 : 0)}" alt="" />
+            <span>${tr('裝備整備', '装备整备', 'Gear')}</span>
+          </button>
+          <button class="room-icon-btn ${tavernSubMode === 'status' ? 'active' : ''}" data-tavern-sub="status" type="button">
+            <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('church', 0, tavernSubMode === 'status' ? 1 : 0)}" alt="" />
+            <span>${tr('能力法術', '能力法术', 'Status')}</span>
+          </button>
+          <button class="room-icon-btn" id="room-action-save" type="button">
+            <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('tavern', 1, 0)}" alt="" />
+            <span>${tr('記錄進度', '记录进度', 'Save')}</span>
+          </button>
+          <button class="room-icon-btn" id="room-action-exit" type="button">
+            <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('tavern', 3, 0)}" alt="" />
+            <span>${tr('離開酒店', '离开酒店', 'Leave')}</span>
+          </button>
+        `;
+
+        const panelInnerHtml =
+          tavernSubMode === 'gear'
+            ? `
+              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:4px 2px; border-bottom:1px solid rgba(148,174,230,0.25);">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <img class="pixel-crisp" src="${this.assets.spriteToDataUrl(member.spriteGroup, 0, 0, 28)}" width="28" height="28" alt="" />
+                  <span style="font-weight:700; color:#fde047;">${member.nameZh ?? ''} · Lv ${member.level} ${clsLabel}</span>
+                  <span style="font-family:var(--font-mono); font-size:11.5px; color:#cbd5e1;">HP ${member.maxHp} · MP ${member.maxMp} · AP ${member.baseAp} · DP ${member.baseDp} · DX ${member.baseDx} · MV ${member.mv}</span>
+                </div>
+                <span style="font-family:var(--font-mono); font-size:11.5px; color:#93c5fd;">🎒 ${member.items.length}/8</span>
+              </div>
+              ${buildInventoryCardsHtml('equip')}
+            `
+            : `
+              <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:8px 10px; border-radius:8px; background:rgba(10,18,46,0.85); border:1px solid rgba(148,174,230,0.3);">
+                <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(member.portraitId, 0)}" width="72" height="72" style="border-radius:6px; border:1.5px solid var(--border-brass);" alt="" />
+                <div style="flex:1; min-width:220px;">
+                  <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+                    ${this.renderGlyphWithSub(member.nameGlyphs, 'gold', 18, member.nameZh ?? '', 'font-size:14px; color:#fef08a;')}
+                    <span style="color:#cbd5e1; font-size:12.5px;">Lv ${member.level} · ${clsLabel} · MV ${member.mv}</span>
+                  </div>
+                  <div style="font-family:var(--font-mono); font-size:12px; color:#93c5fd; margin-bottom:8px;">
+                    HP ${member.maxHp} · MP ${member.maxMp} · Base AP ${member.baseAp} · Base DP ${member.baseDp} · DX ${member.baseDx}
+                  </div>
+                  <div style="display:flex; flex-wrap:wrap; gap:6px;">${knownSpellsHtml}</div>
+                  ${skillTreeHtml}
+                </div>
+              </div>
+            `;
+
+        this.bodyEl.innerHTML = renderRoomHeroShell(activeFacMeta.titleLabel, iconBtnsHtml, panelInnerHtml);
+        bindBackToMapBtn();
+        bindMemberSelector();
+        bindInventoryActions();
+        this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-tavern-sub]').forEach((b) => {
+          b.addEventListener('click', () => {
+            tavernSubMode = b.dataset.tavernSub as TavernSubMode;
+            this.sound.playSfx('cursor');
+            renderBody();
+          });
+        });
+        this.bodyEl.querySelector('#room-action-save')?.addEventListener('click', () => {
+          this.sound.playBgmBySourceIndex(11);
+          onSaveRequest();
+        });
+        this.bodyEl.querySelector('#room-action-exit')?.addEventListener('click', () => {
+          this.sound.playSfx('cancel');
+          activeTab = 'map';
+          syncTownTabBgm();
+          renderAll();
+        });
         return;
       }
 
+      // =========================================================================
+      // ROOM 2: WEAPON SHOP / ITEM SHOP / SECRET SHOP (`FDOTHER[29]`)
+      // =========================================================================
       if (activeTab === 'weapon' || activeTab === 'item' || activeTab === 'secret') {
         const rawStock =
           activeTab === 'secret'
@@ -1386,65 +1495,96 @@ export class ModalController {
               ? [...shopDef.weaponShop]
               : [...shopDef.itemShop, 192, 193, 196];
         const uniqueStock = Array.from(new Set(rawStock)).slice(0, 14);
-        const incompatNote = tr(' (此職業不可裝備)', ' (此职业不可装备)', ' (Class cannot equip)');
+        const incompatNote = tr(' (不可裝備)', ' (不可装备)', ' (Cannot equip)');
 
-        const stockHtml = uniqueStock
-          .map((iid) => {
-            const it = gd.items[iid];
-            if (!it) return '';
-            const compat =
-              it.category === 'weapon' || it.category === 'armor'
-                ? canUnitEquipItem(member, it, gd)
-                : true;
-            const canAfford = getGold() >= it.price && member.items.length < 8 && compat;
-            const desc =
-              it.category === 'weapon'
-                ? `${tr('武器', '武器', 'Weapon')} · AP +${it.ap} · HIT ${it.hit} · Rng ${it.minRange}-${it.maxRange}${compat ? '' : incompatNote}`
-                : it.category === 'armor'
-                  ? `${tr('防具', '防具', 'Armor')} · DP +${it.dp} · EV +${it.ev}${compat ? '' : incompatNote}`
-                  : tr('消耗品 / 寶物', '消耗品 / 宝物', 'Consumable / Relic');
-            return `
-              <div class="item-chip">
-                <div>
-                  ${this.renderGlyphWithSub(it.nameGlyphs, compat ? 'ivory' : 'crimson', 16, it.nameZh, 'font-size:12.5px; color:var(--ink-200); margin-left:6px;')}
-                  <div style="font-size:11px; color:var(--ink-400);">${desc}</div>
-                </div>
-                <button class="btn btn-sm ${canAfford ? 'btn-gold' : ''}" data-buy="${iid}" ${canAfford ? '' : 'disabled'} type="button">
-                  ${tr('購買', '购买', 'Buy')} (${it.price} G)
-                </button>
-              </div>
-            `;
-          })
-          .join('');
-
-        const shopHeading =
-          activeTab === 'secret'
-            ? tr('秘密商人珍品', '秘密商人珍品', 'Secret Merchant Wares')
-            : activeTab === 'weapon'
-              ? tr('武器店商品', '武器店商品', 'Chapter Armory')
-              : tr('道具店商品', '道具店商品', 'Item Shop');
-
-        this.bodyEl.innerHTML = `
-          <div class="shop-layout">
-            <div style="display:flex; flex-direction:column; gap:8px;">
-              ${renderBackToMapBtn()}
-              <img class="camp-art pixel-crisp" src="${artSrc}" alt="Camp Shop" />
-              ${npcBannerHtml}
-              <div style="font-size:12px; color:var(--ink-200);">${tr('選擇購買角色：', '选择购买角色：', 'Select buyer:')}</div>
-              <div class="item-chip-list">${renderMemberSelector()}</div>
-            </div>
-            <div class="panel-section">
-              <div class="panel-heading">
-                <span>${shopHeading}</span>
-                <span>${tr('購買至', '购买至', 'Buying for')} ${this.assets.glyphsToHtml(member.nameGlyphs, 'gold', 15, member.nameZh ?? '')} (${member.items.length}/8)</span>
-              </div>
-              <div class="item-chip-list">${stockHtml}</div>
-            </div>
+        const stockCardsHtml = `
+          <div class="room-cards-grid">
+            ${uniqueStock
+              .map((iid) => {
+                const it = gd.items[iid];
+                if (!it) return '';
+                const compat =
+                  it.category === 'weapon' || it.category === 'armor'
+                    ? canUnitEquipItem(member, it, gd)
+                    : true;
+                const canAfford = getGold() >= it.price && member.items.length < 8 && compat;
+                const desc =
+                  it.category === 'weapon'
+                    ? `AP +${it.ap} · HIT ${it.hit} · Rng ${it.minRange}-${it.maxRange}${compat ? '' : incompatNote}`
+                    : it.category === 'armor'
+                      ? `DP +${it.dp} · EV +${it.ev}${compat ? '' : incompatNote}`
+                      : it.useEffect === 5
+                        ? `HP +${it.useVal}`
+                        : tr('消耗品 / 寶物', '消耗品 / 宝物', 'Consumable / Relic');
+                return `
+                  <div class="room-item-card ${compat ? '' : 'incompatible'}">
+                    <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                      <div class="room-item-emblem">${getItemEmblem(it)}</div>
+                      <div style="min-width:0;">
+                        <div>${this.renderGlyphWithSub(it.nameGlyphs, compat ? 'ivory' : 'crimson', 15, it.nameZh, 'font-size:12px; color:#f8fafc;')}</div>
+                        <div style="font-size:11px; color:${compat ? '#93c5fd' : '#fca5a5'}; margin-top:2px;">${desc}</div>
+                      </div>
+                    </div>
+                    <button class="btn btn-sm ${canAfford ? 'btn-gold' : ''}" data-buy="${iid}" ${canAfford ? '' : 'disabled'} type="button" style="flex-shrink:0;">
+                      ${it.price} G
+                    </button>
+                  </div>
+                `;
+              })
+              .join('')}
           </div>
         `;
 
+        const iconBtnsHtml = `
+          <button class="room-icon-btn ${shopSubMode === 'buy' ? 'active' : ''}" data-shop-sub="buy" type="button">
+            <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('shop', 0, shopSubMode === 'buy' ? 1 : 0)}" alt="" />
+            <span>${tr('購買', '购买', 'Buy')}</span>
+          </button>
+          <button class="room-icon-btn ${shopSubMode === 'sell' ? 'active' : ''}" data-shop-sub="sell" type="button">
+            <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('shop', 1, shopSubMode === 'sell' ? 1 : 0)}" alt="" />
+            <span>${tr('出售', '出售', 'Sell')}</span>
+          </button>
+          <button class="room-icon-btn ${shopSubMode === 'equip' ? 'active' : ''}" data-shop-sub="equip" type="button">
+            <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('shop', 2, shopSubMode === 'equip' ? 1 : 0)}" alt="" />
+            <span>${tr('裝備', '装备', 'Equip')}</span>
+          </button>
+          <button class="room-icon-btn" id="room-action-exit" type="button">
+            <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('tavern', 3, 0)}" alt="" />
+            <span>${tr('離開商店', '离开商店', 'Leave')}</span>
+          </button>
+        `;
+
+        const subHeading =
+          shopSubMode === 'buy'
+            ? tr(`購買商品給 ${member.nameZh ?? ''} (${member.items.length}/8)`, `购买商品给 ${member.nameZh ?? ''} (${member.items.length}/8)`, `Buy for ${member.nameZh ?? ''} (${member.items.length}/8)`)
+            : shopSubMode === 'sell'
+              ? tr(`出售 ${member.nameZh ?? ''} 的持有物品`, `出售 ${member.nameZh ?? ''} 的持有物品`, `Sell from ${member.nameZh ?? ''}’s Bag`)
+              : tr(`整理 ${member.nameZh ?? ''} 的裝備`, `整理 ${member.nameZh ?? ''} 的装备`, `Equip ${member.nameZh ?? ''}’s Gear`);
+
+        const panelInnerHtml = `
+          <div style="font-size:12px; font-weight:700; color:#fde047; padding:2px 2px; border-bottom:1px solid rgba(148,174,230,0.25);">
+            ${subHeading}
+          </div>
+          ${shopSubMode === 'buy' ? stockCardsHtml : buildInventoryCardsHtml(shopSubMode)}
+        `;
+
+        this.bodyEl.innerHTML = renderRoomHeroShell(activeFacMeta.titleLabel, iconBtnsHtml, panelInnerHtml);
         bindBackToMapBtn();
         bindMemberSelector();
+        bindInventoryActions();
+        this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-shop-sub]').forEach((b) => {
+          b.addEventListener('click', () => {
+            shopSubMode = b.dataset.shopSub as ShopSubMode;
+            this.sound.playSfx('cursor');
+            renderBody();
+          });
+        });
+        this.bodyEl.querySelector('#room-action-exit')?.addEventListener('click', () => {
+          this.sound.playSfx('cancel');
+          activeTab = 'map';
+          syncTownTabBgm();
+          renderAll();
+        });
         this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const iid = Number(btn.dataset.buy);
@@ -1452,6 +1592,11 @@ export class ModalController {
             if (!it || getGold() < it.price || member.items.length >= 8) return;
             setGold(getGold() - it.price);
             member.items.push(iid);
+            roomFeedbackMsg = tr(
+              `「謝謝惠顧！${member.nameZh ?? ''} 獲得了『${it.nameZh}』！」`,
+              `“谢谢惠顾！${member.nameZh ?? ''} 获得了『${it.nameZh}』！”`,
+              `"Thank you! ${member.nameZh ?? ''} received ${it.nameZh}!"`
+            );
             this.sound.playSfx('chest');
             renderAll();
           });
@@ -1459,7 +1604,9 @@ export class ModalController {
         return;
       }
 
-      // Sanctuary: Authentic FD2 Tier 2 / Secret-Item Tier 3 Promotion!
+      // =========================================================================
+      // ROOM 3: CHURCH SANCTUARY (`FDOTHER[14]` — Class Promotion & Save)
+      // =========================================================================
       const baseHid = member.baseHeroId ?? gd.unitDex[member.uid]?.baseHeroId ?? member.uid;
       const heroDef = gd.heroes[baseHid];
       const availablePromos: HeroPromotionTier[] = (heroDef?.promotions ?? []).filter(
@@ -1468,7 +1615,7 @@ export class ModalController {
 
       const promoOptionsHtml =
         availablePromos.length === 0
-          ? `<div style="color:var(--ink-400); font-size:12.5px;">${tr(`此角色已完成高階轉職 (${clsLabel})。`, `此角色已完成高阶转职 (${clsLabel})。`, `This hero has already promoted to an advanced class (${clsLabel}).`)}</div>`
+          ? `<div style="color:#cbd5e1; font-size:13px; padding:8px 2px;">${tr(`✨ ${member.nameZh ?? ''} 已完成高階轉職 (${clsLabel})。`, `✨ ${member.nameZh ?? ''} 已完成高阶转职 (${clsLabel})。`, `✨ ${member.nameZh ?? ''} has already promoted to an advanced class (${clsLabel}).`)}</div>`
           : availablePromos
               .map((p, pidx) => {
                 const hasItem = p.reqItemId === null || member.items.includes(p.reqItemId);
@@ -1476,66 +1623,118 @@ export class ModalController {
                 const reqText =
                   p.reqItemId !== null
                     ? tr(
-                        `需達 Lv 20 + 持有「${p.reqItemNameZh}」${hasItem ? ' (已持有 ✓)' : ' (未持有)'}`,
-                        `需达 Lv 20 + 持有「${p.reqItemNameZh}」${hasItem ? ' (已持有 ✓)' : ' (未持有)'}`,
-                        `Requires Lv 20 + ${p.reqItemNameZh} ${hasItem ? '(In Bag ✓)' : '(Missing)'}`
+                        `需達 Lv 20 + 持有「${p.reqItemNameZh}」${hasItem ? ' ✓' : ' (未持有)'}`,
+                        `需达 Lv 20 + 持有「${p.reqItemNameZh}」${hasItem ? ' ✓' : ' (未持有)'}`,
+                        `Requires Lv 20 + ${p.reqItemNameZh} ${hasItem ? '✓' : '(Missing)'}`
                       )
                     : tr('需達 Lv 20 (一般教會轉職)', '需达 Lv 20 (一般教会转职)', 'Requires Lv 20 (Standard Promotion)');
                 const promoSpells = p.growth?.learnableSpells ?? [];
                 const promoTreeText =
                   promoSpells.length > 0
-                    ? `${tr('技能樹：', '技能树：', 'Skill Tree: ')}${promoSpells
+                    ? `${tr('技能樹：', '技能树：', 'Skills: ')}${promoSpells
                         .map((ls) => {
                           const sp = gd.spells[ls.spellId];
                           return `Lv${ls.level}:${getLocalizedSpellName(ls.spellId, sp?.nameZh ?? ls.spellNameZh)}`;
                         })
                         .join(' · ')}`
-                    : tr('技能樹：(物理專精，無新增法術)', '技能树：(物理专精，无新增法术)', 'Skill Tree: (Physical specialist, no new spells)');
+                    : tr('物理專精職業', '物理专精职业', 'Physical specialist class');
                 const mvText = p.mvBonus ? ` · MV +${p.mvBonus}` : '';
                 return `
-                  <div class="item-chip" style="padding:10px;">
-                    <div style="display:flex; align-items:center; gap:10px;">
-                      <img class="pixel-crisp" src="${this.assets.portraitToDataUrl(p.portraitId, 0)}" width="52" height="52" style="border-radius:4px; border:1px solid var(--border-brass);" alt="" />
-                      <div>
+                  <div class="room-promo-card">
+                    <div class="room-promo-visual">
+                      <div class="room-promo-unit">
+                        <img class="portrait ${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(member.portraitId, 0)}" alt="" />
+                        <img class="sprite pixel-crisp" src="${this.assets.spriteToDataUrl(member.spriteGroup, 0, 0, 28)}" alt="" />
+                      </div>
+                      <span style="font-size:22px; color:#facc15; font-weight:900;">➔</span>
+                      <div class="room-promo-unit">
+                        <img class="portrait ${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(p.portraitId, 0)}" alt="" />
+                        <img class="sprite pixel-crisp" src="${this.assets.spriteToDataUrl(p.spriteGroup, 0, 0, 28)}" alt="" />
+                      </div>
+                      <div style="margin-left:6px;">
                         <div>
-                          ${this.renderGlyphWithSub(p.classGlyphs, 'gold', 16, p.classNameZh, 'font-weight:700; margin-left:6px;')}
-                          <span style="font-size:11.5px; color:var(--gold-300); margin-left:4px;">(Tier ${p.tier}${mvText})</span>
+                          ${this.renderGlyphWithSub(p.classGlyphs, 'gold', 16, p.classNameZh, 'font-weight:700; color:#fef08a; margin-left:6px;')}
+                          <span style="font-size:11.5px; color:#fde047; margin-left:4px;">(Tier ${p.tier}${mvText})</span>
                         </div>
-                        <div style="font-size:11.5px; color:var(--ink-400);">${reqText}</div>
-                        <div style="font-size:11px; color:var(--gold-200); margin-top:2px;">${promoTreeText}</div>
+                        <div style="font-size:11.5px; color:${ready ? '#86efac' : '#cbd5e1'}; margin-top:3px;">${reqText}</div>
+                        <div style="font-size:11px; color:#93c5fd; margin-top:2px;">${promoTreeText}</div>
                       </div>
                     </div>
                     <button class="btn ${ready ? 'btn-gold' : ''}" data-promo-idx="${pidx}" ${ready ? '' : 'disabled'} type="button">
-                      ${tr('轉職 →', '转职 →', 'Promote →')}
+                      ✨ ${tr('舉行轉職儀式 →', '举行转职仪式 →', 'Promote →')}
                     </button>
                   </div>
                 `;
               })
               .join('');
 
-      this.bodyEl.innerHTML = `
-        <div class="shop-layout">
-          <div style="display:flex; flex-direction:column; gap:8px;">
-            ${renderBackToMapBtn()}
-            <img class="camp-art pixel-crisp" src="${artSrc}" alt="Sanctuary" />
-            ${npcBannerHtml}
-            <div class="item-chip-list">${renderMemberSelector()}</div>
-          </div>
-          <div class="panel-section" style="display:flex; flex-direction:column; gap:14px;">
-            <div class="panel-heading"><span>${tr('聖堂教會 · 英雄轉職', '圣堂教会 · 英雄转职', 'Sanctuary · Class Promotion')}</span></div>
-            <p style="color:var(--ink-200); font-size:13px;">
-              ${tr(
-                '等級達到 <strong>Lv 20</strong> 的夥伴可於教會進行轉職（若背包攜帶隱藏轉職道具則可轉職為隱藏三轉職業），解鎖全新肖像、地圖小人與戰鬥動畫！',
-                '等级达到 <strong>Lv 20</strong> 的伙伴可于教会进行转职（若背包携带隐藏转职道具则可转职为隐藏三转职业），解锁全新肖像、地图小人与战斗动画！',
-                'Heroes who reach <strong>Level 20</strong> may promote to Tier 2 (or secret Tier 3 if carrying a sacred promotion item), unlocking their promoted portrait, map sprite, and combat animation!'
-              )}
-            </p>
-            <div class="item-chip-list">${promoOptionsHtml}</div>
-          </div>
-        </div>
+      const churchIconsHtml = `
+        <button class="room-icon-btn ${churchSubMode === 'promote' ? 'active' : ''}" data-church-sub="promote" type="button">
+          <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('church', 3, churchSubMode === 'promote' ? 1 : 0)}" alt="" />
+          <span>${tr('英雄轉職', '英雄转职', 'Promote')}</span>
+        </button>
+        <button class="room-icon-btn ${churchSubMode === 'party' ? 'active' : ''}" data-church-sub="party" type="button">
+          <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('church', 0, churchSubMode === 'party' ? 1 : 0)}" alt="" />
+          <span>${tr('隊伍檢視', '队伍检视', 'Party')}</span>
+        </button>
+        <button class="room-icon-btn" id="room-action-save" type="button">
+          <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('tavern', 1, 0)}" alt="" />
+          <span>${tr('記錄進度', '记录进度', 'Save')}</span>
+        </button>
+        <button class="room-icon-btn" id="room-action-exit" type="button">
+          <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('tavern', 3, 0)}" alt="" />
+          <span>${tr('離開教會', '离开教会', 'Leave')}</span>
+        </button>
       `;
+
+      const churchPanelHtml =
+        churchSubMode === 'promote'
+          ? `<div style="display:flex; flex-direction:column; gap:10px;">${promoOptionsHtml}</div>`
+          : `
+            <div class="room-cards-grid">
+              ${party
+                .map((m) => {
+                  const mCls = m.classNameZh ?? getUnitClassLabel(m.uid, m.classId, gd);
+                  const canPromo = m.uid < 32 && m.level >= 20;
+                  return `
+                    <div class="room-item-card">
+                      <div style="display:flex; align-items:center; gap:9px;">
+                        <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(m.portraitId, 0)}" width="42" height="42" style="border-radius:5px; border:1px solid var(--border-brass);" alt="" />
+                        <div>
+                          <div style="font-weight:700; color:#fef08a;">${m.nameZh ?? ''} · Lv ${m.level}</div>
+                          <div style="font-size:11px; color:#cbd5e1;">${mCls} · HP ${m.maxHp} · MP ${m.maxMp}</div>
+                        </div>
+                      </div>
+                      <span style="font-size:11px; font-weight:700; color:${canPromo ? '#86efac' : '#94a3b8'};">
+                        ${m.uid >= 32 ? tr('已轉職', '已转职', 'Promoted') : canPromo ? tr('可轉職 ✓', '可转职 ✓', 'Ready ✓') : `Lv ${m.level}/20`}
+                      </span>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          `;
+
+      this.bodyEl.innerHTML = renderRoomHeroShell(activeFacMeta.titleLabel, churchIconsHtml, churchPanelHtml);
       bindBackToMapBtn();
       bindMemberSelector();
+      this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-church-sub]').forEach((b) => {
+        b.addEventListener('click', () => {
+          churchSubMode = b.dataset.churchSub as ChurchSubMode;
+          this.sound.playSfx('cursor');
+          renderBody();
+        });
+      });
+      this.bodyEl.querySelector('#room-action-save')?.addEventListener('click', () => {
+        this.sound.playBgmBySourceIndex(11);
+        onSaveRequest();
+      });
+      this.bodyEl.querySelector('#room-action-exit')?.addEventListener('click', () => {
+        this.sound.playSfx('cancel');
+        activeTab = 'map';
+        syncTownTabBgm();
+        renderAll();
+      });
       this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-promo-idx]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const picked = availablePromos[Number(btn.dataset.promoIdx)];
@@ -1555,8 +1754,6 @@ export class ModalController {
             picked.mvBonus !== undefined
               ? member.mv + picked.mvBonus
               : hc?.mv ?? Math.min(8, member.mv + 1);
-          // Exact FD2.EXE fn_136706 (L136860..L136950): Church Promotion immediately rolls 1 level
-          // of the new promoted class's stat growth (AP, DP, DX, HP, MP) before resetting Level=1, EXP=0!
           const pg = picked.growth ?? gd.unitDex[picked.unitId]?.growth;
           if (pg) {
             const roll = (pair: [number, number]) =>
@@ -1569,7 +1766,12 @@ export class ModalController {
           }
           member.level = 1;
           member.exp = 0;
-          this.sound.playBgmBySourceIndex(15); // `Obj1 + 119522: fn_88439(15, 0)` (Church Hero Promotion Ceremony BGM)
+          roomFeedbackMsg = tr(
+            `🌟 聖光降臨！${member.nameZh ?? ''} 已成功轉職為【${picked.classNameZh}】！`,
+            `🌟 圣光降临！${member.nameZh ?? ''} 已成功转职为【${picked.classNameZh}】！`,
+            `🌟 Blessed by the Light! ${member.nameZh ?? ''} promoted to ${picked.classNameZh}!`
+          );
+          this.sound.playBgmBySourceIndex(15);
           this.sound.playSfx('levelup');
           renderAll();
         });

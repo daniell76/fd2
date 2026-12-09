@@ -755,9 +755,8 @@ def main():
 
     screen_pals = {
         "camp": (11, pal),
-        "shop": (15, pal),
-        "church": (55, pal_57),
         "ending": (61, pal),
+        "town": (62, pal),
         "world": (75, pal_76),
         "gameover": (97, pal_99),
     }
@@ -771,6 +770,30 @@ def main():
             else:
                 ibuf, abuf = decode_fd_rle(ch[4:], w, h, opaque_bg=True)
             indices_to_rgba(ibuf, abuf, w, h, spal).save(OUT_DIR / "screens" / f"{sidx}.png", optimize=True)
+
+    # Authentic 320x200 Town Room Interiors & 24x20 animated menu icons from LMI1 banks:
+    # FDOTHER[13] = Tavern, FDOTHER[14] = Church Sanctuary, FDOTHER[29] = Shop (Armory / Item / Secret)
+    room_icons_atlas = Image.new("RGBA", (24 * 8, 20 * 3), (0, 0, 0, 0))
+    for r_row, (r_name, r_idx) in enumerate([("tavern", 13), ("church", 14), ("shop", 29)]):
+        rch = other_chunks[r_idx]
+        if rch[:4] == b"LMI1":
+            rcnt = struct.unpack_from("<H", rch, 4)[0]
+            roffs = list(struct.unpack_from(f"<{rcnt}I", rch, 6)) + [len(rch)]
+            s0 = rch[roffs[0] : roffs[1]]
+            rw, rh = struct.unpack_from("<HH", s0, 0)
+            ibuf, abuf = decode_fd_rle(s0[4:], rw, rh, opaque_bg=True)
+            indices_to_rgba(ibuf, abuf, rw, rh, pal).save(OUT_DIR / "screens" / f"{r_name}.png", optimize=True)
+            for col_i, si in enumerate(range(3, 11)):
+                if si < rcnt:
+                    sb = rch[roffs[si] : roffs[si + 1]]
+                    iw, ih = struct.unpack_from("<HH", sb, 0)
+                    if len(sb) == 4 + iw * ih:
+                        ib = bytearray(sb[4:])
+                        ab = bytearray(0xFF if b != 0 else 0x00 for b in ib)
+                    else:
+                        ib, ab = decode_fd_rle(sb[4:], iw, ih, opaque_bg=False)
+                    room_icons_atlas.paste(indices_to_rgba(ib, ab, iw, ih, pal), (col_i * 24, r_row * 20))
+    room_icons_atlas.save(OUT_DIR / "room_icons.png", optimize=True)
 
     # 2. FDICON.B24 -> 1,680 24x24 battlefield unit sprites (140 rows x 12 cols, 0-indexed!)
     fdicon_bytes = (FD2_DIR / "FDICON.B24").read_bytes()

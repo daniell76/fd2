@@ -324,6 +324,7 @@ export class AssetManager {
   public itemIcons!: HTMLImageElement;
   public battleHudAtlas!: HTMLImageElement;
   public crossIconsAtlas!: HTMLImageElement;
+  public roomIconsAtlas!: HTMLImageElement;
   public tacticalUiAtlas!: HTMLImageElement;
   public fxAtlas!: HTMLImageElement;
 
@@ -335,6 +336,7 @@ export class AssetManager {
   private portraitUrlCache = new Map<string, string>();
   private spriteUrlCache = new Map<string, string>();
   private chibiUrlCache = new Map<string, string>();
+  private roomIconUrlCache = new Map<string, string>();
   private chapterCache = new Map<number, { data: ChapterData; tileset: HTMLImageElement }>();
   private figaniStripCache = new Map<string, HTMLImageElement | null>();
   private hdRegionCache = new Map<string, HTMLCanvasElement>();
@@ -376,14 +378,15 @@ export class AssetManager {
     this.portraitUrlCache.clear();
     this.spriteUrlCache.clear();
     this.chibiUrlCache.clear();
+    this.roomIconUrlCache.clear();
     this.glyphUrlCache.clear();
   }
 
-  getScreenUrl(name: 'title_0' | 'shop' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover'): string {
+  getScreenUrl(name: 'title_0' | 'shop' | 'tavern' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover'): string {
     return this.editionMode === 'hd' ? `assets/hd_screens/${name}.png` : `assets/screens/${name}.png`;
   }
 
-  getScreenImage(key: 'title' | 'shop' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover'): HTMLImageElement {
+  getScreenImage(key: 'title' | 'shop' | 'tavern' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover'): HTMLImageElement {
     if (this.editionMode === 'hd' && this.hdScreens[key]) {
       return this.hdScreens[key];
     }
@@ -455,10 +458,12 @@ export class AssetManager {
       itemIcons,
       battleHudAtlas,
       crossIconsAtlas,
+      roomIconsAtlas,
       tacticalUiAtlas,
       fxAtlas,
       title0,
       shopBg,
+      tavernBg,
       campBg,
       townBg,
       churchBg,
@@ -481,10 +486,12 @@ export class AssetManager {
       loadImage('assets/item_icons.png'),
       loadImage('assets/battle_hud.png'),
       loadImage('assets/cross_icons.png'),
+      loadImage('assets/room_icons.png'),
       loadImage('assets/tactical_ui.png'),
       loadImage('assets/fx_atlas.png'),
       loadImage('assets/screens/title_0.png'),
       loadImage('assets/screens/shop.png'),
+      loadImage('assets/screens/tavern.png'),
       loadImage('assets/screens/camp.png'),
       loadImage('assets/screens/town.png'),
       loadImage('assets/screens/church.png'),
@@ -511,11 +518,13 @@ export class AssetManager {
     this.itemIcons = itemIcons;
     this.battleHudAtlas = battleHudAtlas;
     this.crossIconsAtlas = crossIconsAtlas;
+    this.roomIconsAtlas = roomIconsAtlas;
     this.tacticalUiAtlas = tacticalUiAtlas;
     this.fxAtlas = fxAtlas;
     this.screens = {
       title: title0,
       shop: shopBg,
+      tavern: tavernBg,
       camp: campBg,
       town: townBg,
       church: churchBg,
@@ -528,10 +537,11 @@ export class AssetManager {
       document.body.classList.toggle('edition-hd', this.editionMode === 'hd');
     }
 
-    // Asynchronously warm Nano Banana 2 (gempix2-flash) 1280x800 HD repainted screens
+    // Asynchronously warm 1280x800 HD repainted screens
     const hdScreenFiles: Array<[string, string]> = [
       ['title', 'assets/hd_screens/title_0.png'],
       ['shop', 'assets/hd_screens/shop.png'],
+      ['tavern', 'assets/hd_screens/tavern.png'],
       ['camp', 'assets/hd_screens/camp.png'],
       ['town', 'assets/hd_screens/town.png'],
       ['church', 'assets/hd_screens/church.png'],
@@ -992,6 +1002,30 @@ export class AssetManager {
     }
     const url = c.toDataURL();
     this.chibiUrlCache.set(key, url);
+    return url;
+  }
+
+  /**
+   * Draws an authentic 24x20 graphical room command icon from `room_icons.png`
+   * (extracted from `FDOTHER[13]` Tavern row 0, `FDOTHER[14]` Church row 1, `FDOTHER[29]` Shop row 2;
+   * `btnIdx` 0..3, `frame` 0..1).
+   */
+  roomIconToDataUrl(room: 'tavern' | 'church' | 'shop', btnIdx: number, frame: 0 | 1 = 0, scale = 2): string {
+    const row = room === 'tavern' ? 0 : room === 'church' ? 1 : 2;
+    const col = Math.max(0, Math.min(3, btnIdx)) * 2 + (frame ? 1 : 0);
+    const key = `${this.editionMode}:${row}:${col}:${scale}`;
+    const cached = this.roomIconUrlCache.get(key);
+    if (cached) return cached;
+    const c = document.createElement('canvas');
+    c.width = 24 * scale;
+    c.height = 20 * scale;
+    const ctx = c.getContext('2d')!;
+    if (this.roomIconsAtlas && this.roomIconsAtlas.complete && this.roomIconsAtlas.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.roomIconsAtlas, col * 24, row * 20, 24, 20, 0, 0, c.width, c.height);
+    }
+    const url = c.toDataURL();
+    this.roomIconUrlCache.set(key, url);
     return url;
   }
 
