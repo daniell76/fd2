@@ -1,5 +1,5 @@
 import type { SfxKind, SoundEngine } from '../audio/soundEngine';
-import type { AssetManager } from '../engine/assets';
+import { HD_ASSET_VERSION, resolveHdBattleBgId, type AssetManager } from '../engine/assets';
 import { getLocale, tr } from '../i18n';
 import type { FigAniStrip } from '../types';
 import {
@@ -191,7 +191,8 @@ export const HD_TERRAIN_PRESETS: HdTerrainPreset[] = [
 ];
 
 export function getTerrainPreset(bgId: number): HdTerrainPreset {
-  return HD_TERRAIN_PRESETS.find((p) => p.id === bgId) ?? HD_TERRAIN_PRESETS[0];
+  const resolved = resolveHdBattleBgId(bgId);
+  return HD_TERRAIN_PRESETS.find((p) => p.id === resolved) ?? HD_TERRAIN_PRESETS[0];
 }
 
 interface VfxLabAssets {
@@ -304,7 +305,7 @@ function loadImg(url: string): Promise<HTMLImageElement> {
   return p;
 }
 
-const VFX_ASSET_VERSION = '?v=138';
+const VFX_ASSET_VERSION = HD_ASSET_VERSION;
 
 function enrichUnitMetadataFromGameData(assets: AssetManager, entry: VfxManifestUnitEntry): VfxManifestUnitEntry {
   const dex = assets.gameData.unitDex?.[entry.uid];
@@ -450,21 +451,26 @@ export async function loadTerrainBgIntoVfxAssets(
   side: 'hero' | 'enemy',
   bgId: number
 ): Promise<HTMLImageElement | null> {
-  if (side === 'hero') target.heroBgId = bgId;
-  else target.enemyBgId = bgId;
+  const resolvedBgId = resolveHdBattleBgId(bgId);
+  if (side === 'hero') target.heroBgId = resolvedBgId;
+  else target.enemyBgId = resolvedBgId;
 
-  const cached = target.bgImages.get(bgId);
-  if (cached) return cached;
+  const cached = target.bgImages.get(resolvedBgId);
+  if (cached) {
+    target.bgImages.set(bgId, cached);
+    return cached;
+  }
 
   try {
-    const img = await loadImg(`assets/hd_bgs/bg_${bgId}.png`);
+    const img = await loadImg(`assets/hd_bgs/bg_${resolvedBgId}.png${HD_ASSET_VERSION}`);
+    target.bgImages.set(resolvedBgId, img);
     target.bgImages.set(bgId, img);
-    if (bgId === 4 && !target.forestBg) target.forestBg = img;
+    if (resolvedBgId === 4 && !target.forestBg) target.forestBg = img;
     return img;
   } catch {
     if (!target.forestBg) {
       try {
-        const fb = await loadImg('assets/hd_bgs/bg_4.png');
+        const fb = await loadImg(`assets/hd_bgs/bg_4.png${HD_ASSET_VERSION}`);
         target.forestBg = fb;
         target.bgImages.set(4, fb);
       } catch {

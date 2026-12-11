@@ -149,10 +149,38 @@ const GLYPH_HEX: Record<GlyphColor, string> = {
   hud_shadow: '#102465',
 };
 
-// Battle Stage Background IDs repainted in 4K HD by Nano Banana 2 (models/gempix2-flash)
+// Cache-busting version for HD Screens (`hd_screens/*.png`), HD Battle BGs (`hd_bgs/bg_*.png`), and HD VFX units
+export const HD_ASSET_VERSION = '?v=139';
+
+// Battle Stage Background IDs repainted in HD (`public/assets/hd_bgs/bg_*.png`)
 const HD_REPAINTED_BG_IDS = new Set<number>([
   4, 5, 6, 9, 10, 14, 16, 18, 19, 21, 25, 28, 29, 31, 33, 38, 40, 42, 44, 45, 48, 49, 50, 51, 52, 53, 55,
 ]);
+
+// Biome-matched fallback map for DOS bgIds (`0..55`) that share a terrain theme with one of the 27 HD battle BGs
+const HD_BG_FALLBACK_MAP: Record<number, number> = {
+  0: 4,   // Speed-lines / generic outdoor -> Village Meadow
+  7: 45,  // Wooden dock / water bridge -> Castle Stone Bridge
+  8: 9,   // Wooden canyon bridge -> Mountain Pass
+  17: 21, // Castle garden terrace -> Castle Battlement
+  22: 21, // Castle battlement magic circle -> Castle Battlement
+  27: 5,  // Dark blue-bark forest -> Deep Forest
+  30: 31, // Red cavern lava grate -> Lava Iron Grate
+  32: 33, // Ancient steel sanctuary grid -> Steel Sanctuary
+  34: 33, // Ancient fortress interior -> Steel Sanctuary
+  35: 29, // Floating sky marble platform -> Fortress Hallway
+  36: 33, // Ancient fortress interior -> Steel Sanctuary
+  37: 33, // Ancient fortress interior -> Steel Sanctuary
+  41: 42, // Snowy woods -> Frozen Coast / Snowfield
+  43: 6,  // Harbor stone pier -> Coastal Beach
+  47: 33, // Ancient metallic grid -> Steel Sanctuary
+};
+
+/** Resolves any 1995 DOS battle background ID (`0..55`) to an existing HD repainted `bg_*.png` ID (zero 404s). */
+export function resolveHdBattleBgId(bgId: number): number {
+  if (HD_REPAINTED_BG_IDS.has(bgId)) return bgId;
+  return HD_BG_FALLBACK_MAP[bgId] ?? 4;
+}
 
 /**
  * Replaces the 1995 DOS 1-pixel checkerboard ground shadow mesh (`(x+y)%2` alternating black & transparent pixels)
@@ -383,7 +411,7 @@ export class AssetManager {
   }
 
   getScreenUrl(name: 'title_0' | 'shop' | 'tavern' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover'): string {
-    return this.editionMode === 'hd' ? `assets/hd_screens/${name}.png` : `assets/screens/${name}.png`;
+    return this.editionMode === 'hd' ? `assets/hd_screens/${name}.png${HD_ASSET_VERSION}` : `assets/screens/${name}.png`;
   }
 
   getScreenImage(key: 'title' | 'shop' | 'tavern' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover'): HTMLImageElement {
@@ -539,15 +567,15 @@ export class AssetManager {
 
     // Asynchronously warm 1280x800 HD repainted screens
     const hdScreenFiles: Array<[string, string]> = [
-      ['title', 'assets/hd_screens/title_0.png'],
-      ['shop', 'assets/hd_screens/shop.png'],
-      ['tavern', 'assets/hd_screens/tavern.png'],
-      ['camp', 'assets/hd_screens/camp.png'],
-      ['town', 'assets/hd_screens/town.png'],
-      ['church', 'assets/hd_screens/church.png'],
-      ['world', 'assets/hd_screens/world.png'],
-      ['ending', 'assets/hd_screens/ending.png'],
-      ['gameover', 'assets/hd_screens/gameover.png'],
+      ['title', `assets/hd_screens/title_0.png${HD_ASSET_VERSION}`],
+      ['shop', `assets/hd_screens/shop.png${HD_ASSET_VERSION}`],
+      ['tavern', `assets/hd_screens/tavern.png${HD_ASSET_VERSION}`],
+      ['camp', `assets/hd_screens/camp.png${HD_ASSET_VERSION}`],
+      ['town', `assets/hd_screens/town.png${HD_ASSET_VERSION}`],
+      ['church', `assets/hd_screens/church.png${HD_ASSET_VERSION}`],
+      ['world', `assets/hd_screens/world.png${HD_ASSET_VERSION}`],
+      ['ending', `assets/hd_screens/ending.png${HD_ASSET_VERSION}`],
+      ['gameover', `assets/hd_screens/gameover.png${HD_ASSET_VERSION}`],
     ];
     for (const [k, url] of hdScreenFiles) {
       loadImage(url)
@@ -1038,23 +1066,22 @@ export class AssetManager {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      if (HD_REPAINTED_BG_IDS.has(bid)) {
-        const entry = this.hdBgImages.get(bid);
-        if (entry && entry !== 'loading' && entry !== 'none') {
-          ctx.drawImage(entry, 0, 0, entry.width, entry.height, dx, dy, dw, dh);
-          ctx.restore();
-          return;
-        }
-        if (!entry) {
-          this.hdBgImages.set(bid, 'loading');
-          loadImage(`assets/hd_bgs/bg_${bid}.png`)
-            .then((img) => {
-              this.hdBgImages.set(bid, img);
-            })
-            .catch(() => {
-              this.hdBgImages.set(bid, 'none');
-            });
-        }
+      const hdBid = resolveHdBattleBgId(bid);
+      const entry = this.hdBgImages.get(hdBid);
+      if (entry && entry !== 'loading' && entry !== 'none') {
+        ctx.drawImage(entry, 0, 0, entry.width, entry.height, dx, dy, dw, dh);
+        ctx.restore();
+        return;
+      }
+      if (!entry) {
+        this.hdBgImages.set(hdBid, 'loading');
+        loadImage(`assets/hd_bgs/bg_${hdBid}.png${HD_ASSET_VERSION}`)
+          .then((img) => {
+            this.hdBgImages.set(hdBid, img);
+          })
+          .catch(() => {
+            this.hdBgImages.set(hdBid, 'none');
+          });
       }
       const hdBg = this.getHdRegion4x(`bg:${bid}`, this.bgsAtlas, sx, sy, 320, 100);
       ctx.drawImage(hdBg, 0, 0, 1280, 400, dx, dy, dw, dh);
