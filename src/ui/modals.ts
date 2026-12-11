@@ -500,11 +500,12 @@ export class ModalController {
     type CampViewMode = 'map' | 'party' | 'weapon' | 'item' | 'church' | 'secret';
     type ShopSubMode = 'buy' | 'sell' | 'equip';
     type TavernSubMode = 'gear' | 'status';
-    type ChurchSubMode = 'promote' | 'party';
+    type ChurchSubMode = 'revive' | 'promote' | 'party';
     let activeTab: CampViewMode = 'map';
     let shopSubMode: ShopSubMode = 'buy';
     let tavernSubMode: TavernSubMode = 'gear';
     let churchSubMode: ChurchSubMode = 'promote';
+    let transferSlotIdx: number | null = null;
     let roomFeedbackMsg: string | null = null;
     let selectedMemberIdx = 0;
     let facilityIdx = 0; // 0..5 matching `Obj2 + 16683`
@@ -582,18 +583,26 @@ export class ModalController {
               ? tr('「出征前別忘了添購療傷藥草與解毒劑！」', '“出征前别忘了添购疗伤药草与解毒剂！”', '"Don’t forget to stock up on healing herbs and antidotes before marching out!"')
               : tr('（野戰行軍營地無道具店鋪）', '（野战行军营地无道具店铺）', '(No Item Shop available in this field camp.)'),
           };
-        case 4:
+        case 4: {
+          const fallenCnt = party.filter((m) => m.fallen).length;
           return {
             idx: 4,
             sysGlyphs,
             shortLabel: tr('教會', '教会', 'Sanctuary'),
-            titleLabel: tr('聖堂教會 (英雄轉職與記錄)', '圣堂教会 (英雄转职与记录)', 'Church Sanctuary (Class Promotion & Save)'),
+            titleLabel: tr('聖堂教會 (復活 · 轉職 · 記錄)', '圣堂教会 (复活 · 转职 · 记录)', 'Church Sanctuary (Resurrection · Promotion · Save)'),
             npcId: 131,
             enabled: !isCampOnlyChapter,
             greeting: !isCampOnlyChapter
-              ? tr('「願聖光庇佑諸位。等級達 Lv 20 的夥伴可在此進行轉職儀式。」', '“愿圣光庇佑诸位。等级达 Lv 20 的伙伴可在此进行转职仪式。”', '"May the Light bless your company. Heroes at Lv 20 may undergo class promotion here."')
+              ? fallenCnt > 0
+                ? tr(
+                    `「願聖光庇佑諸位。偵測到有 ${fallenCnt} 位夥伴在戰場倒下，請讓我為他們舉行復活祈禱。」`,
+                    `“愿圣光庇佑诸位。检测到有 ${fallenCnt} 位伙伴在战场倒下，请让我为他们举行复活祈祷。”`,
+                    `"May the Light bless you. ${fallenCnt} fallen hero(es) await resurrection here at the Sanctuary."`
+                  )
+                : tr('「願聖光庇佑諸位。您可在此復活陣亡夥伴、為 Lv 20 英雄舉行轉職儀式，或記錄旅程。」', '“愿圣光庇佑诸位。您可在此复活阵亡伙伴、为 Lv 20 英雄举行转职仪式，或记录旅程。”', '"May the Light bless your company. Resurrect fallen allies, promote Lv 20 heroes, or save your journey here."')
               : tr('（野戰行軍營地無聖堂教會）', '（野战行军营地无圣堂教会）', '(No Church Sanctuary available in this field camp.)'),
           };
+        }
         default:
           return {
             idx: 5,
@@ -659,6 +668,7 @@ export class ModalController {
       }
       this.sound.playSfx('confirm');
       roomFeedbackMsg = null;
+      transferSlotIdx = null;
       if (fIdx === 0) {
         activeTab = 'party';
         tavernSubMode = 'gear';
@@ -670,7 +680,7 @@ export class ModalController {
         shopSubMode = 'buy';
       } else if (fIdx === 4) {
         activeTab = 'church';
-        churchSubMode = 'promote';
+        churchSubMode = party.some((m) => m.fallen) ? 'revive' : 'promote';
       } else if (fIdx === 5) {
         activeTab = 'secret';
         shopSubMode = 'buy';
@@ -990,61 +1000,60 @@ export class ModalController {
     };
 
     const renderTabs = () => {
+      const fallenCount = party.filter((m) => m.fallen).length;
+      const aliveCount = party.length - fallenCount;
+      const activeLocLabel =
+        activeTab === 'map'
+          ? isCampOnlyChapter
+            ? tr('🏕️ 野戰行軍營地', '🏕️ 野战行军营地', '🏕️ Field Encampment')
+            : tr('🏘️ 城鎮廣場 (點擊建築進入房間)', '🏘️ 城镇广场 (点击建筑进入房间)', '🏘️ Town Square (Click any building to enter)')
+          : activeTab === 'party'
+            ? tr('🍺 酒店 · 隊伍整備', '🍺 酒店 · 队伍整备', '🍺 Tavern & Party Gear')
+            : activeTab === 'weapon'
+              ? tr('⚔️ 武器與防具店', '⚔️ 武器与防具店', '⚔️ Weapons & Armor')
+              : activeTab === 'item'
+                ? tr('🧪 道具與藥水店', '🧪 道具与药水店', '🧪 Item & Potion Shop')
+                : activeTab === 'church'
+                  ? tr('⛪ 聖堂教會', '⛪ 圣堂教会', '⛪ Church Sanctuary')
+                  : tr('🔮 秘密商人帳篷', '🔮 秘密商人帐篷', '🔮 Secret Merchant');
+
       this.tabsEl.innerHTML = `
-        <button class="btn ${activeTab === 'map' ? 'btn-gold' : ''}" id="camp-tab-map" type="button">🗺️ ${tr('營地地圖', '营地地图', 'Camp Map')}</button>
-        <button class="btn ${activeTab === 'party' ? 'btn-gold' : ''}" id="camp-tab-party" type="button">${tr('1. 酒店整備', '1. 酒店整备', '1. Tavern & Gear')}</button>
-        <button class="btn ${activeTab === 'weapon' ? 'btn-gold' : ''}" id="camp-tab-weapon" ${hasShopStock ? '' : 'disabled'} type="button">${tr('2. 武器店', '2. 武器店', '2. Armory')}</button>
-        <button class="btn ${activeTab === 'item' ? 'btn-gold' : ''}" id="camp-tab-item" ${hasShopStock ? '' : 'disabled'} type="button">${tr('4. 道具店', '4. 道具店', '4. Item Shop')}</button>
-        <button class="btn ${activeTab === 'church' ? 'btn-gold' : ''}" id="camp-tab-church" ${isCampOnlyChapter ? 'disabled' : ''} type="button">${tr('5. 教會轉職', '5. 教会转职', '5. Sanctuary')}</button>
-        ${
-          hasSecretStock
-            ? `<button class="btn ${activeTab === 'secret' ? 'btn-gold' : ''}" id="camp-tab-secret" type="button">${tr('6. 秘密商店', '6. 秘密商店', '6. Secret Shop')}</button>`
-            : ''
-        }
-        <div style="flex:1; min-width:8px;"></div>
-        <span style="align-self:center; font-family:var(--font-mono); color:var(--gold-200); margin-right:6px; white-space:nowrap;">${tr('資金', '资金', 'Gold')}: ${getGold()} G</span>
-        <button class="btn" id="camp-save-btn" type="button">${tr('記錄進度', '记录进度', 'Save')}</button>
-        <button class="btn btn-gold" id="camp-deploy-btn" type="button">${tr(`3. 出擊第 ${nextChapterNumber} 章 →`, `3. 出击第 ${nextChapterNumber} 章 →`, `3. March to Ch.${nextChapterNumber} →`)}</button>
+        <div class="town-status-bar">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            ${
+              activeTab !== 'map'
+                ? `<button class="btn btn-sm" id="camp-tab-map" type="button">← ${tr('返回小鎮', '返回小镇', 'Town Map')}</button>`
+                : ''
+            }
+            <span class="town-loc-pill">${activeLocLabel}</span>
+            <span class="town-roster-pill">⚔️ ${tr(`出戰 ${aliveCount} 位`, `出战 ${aliveCount} 位`, `Active: ${aliveCount}`)}</span>
+            ${
+              fallenCount > 0 && !isCampOnlyChapter
+                ? `<button class="town-fallen-alert-btn" id="camp-tab-church" type="button">💀 ${tr(`陣亡 ${fallenCount} 位 · 前往教會復活`, `阵亡 ${fallenCount} 位 · 前往教会复活`, `${fallenCount} Fallen · Visit Church`)}</button>`
+                : ''
+            }
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="town-gold-pill">💰 ${getGold().toLocaleString()} G</span>
+            <button class="btn btn-sm" id="camp-save-btn" type="button">💾 ${tr('記錄進度', '记录进度', 'Save')}</button>
+            <button class="btn btn-sm btn-gold" id="camp-deploy-btn" type="button">🚩 ${tr(`出擊第 ${nextChapterNumber} 章 →`, `出击第 ${nextChapterNumber} 章 →`, `March Ch.${nextChapterNumber} →`)}</button>
+          </div>
+        </div>
       `;
 
       this.tabsEl.querySelector('#camp-tab-map')?.addEventListener('click', () => {
         activeTab = 'map';
-        this.sound.playSfx('cursor');
-        syncTownTabBgm();
-        renderAll();
-      });
-      this.tabsEl.querySelector('#camp-tab-party')?.addEventListener('click', () => {
-        facilityIdx = 0;
-        activeTab = 'party';
-        this.sound.playSfx('cursor');
-        syncTownTabBgm();
-        renderAll();
-      });
-      this.tabsEl.querySelector('#camp-tab-weapon')?.addEventListener('click', () => {
-        facilityIdx = 1;
-        activeTab = 'weapon';
-        this.sound.playSfx('cursor');
-        syncTownTabBgm();
-        renderAll();
-      });
-      this.tabsEl.querySelector('#camp-tab-item')?.addEventListener('click', () => {
-        facilityIdx = 3;
-        activeTab = 'item';
-        this.sound.playSfx('cursor');
+        transferSlotIdx = null;
+        this.sound.playSfx('cancel');
         syncTownTabBgm();
         renderAll();
       });
       this.tabsEl.querySelector('#camp-tab-church')?.addEventListener('click', () => {
         facilityIdx = 4;
         activeTab = 'church';
-        this.sound.playSfx('cursor');
-        syncTownTabBgm();
-        renderAll();
-      });
-      this.tabsEl.querySelector('#camp-tab-secret')?.addEventListener('click', () => {
-        facilityIdx = 5;
-        activeTab = 'secret';
-        this.sound.playSfx('cursor');
+        churchSubMode = 'revive';
+        transferSlotIdx = null;
+        this.sound.playSfx('confirm');
         syncTownTabBgm();
         renderAll();
       });
@@ -1068,6 +1077,7 @@ export class ModalController {
       this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-midx]').forEach((b) => {
         b.addEventListener('click', () => {
           selectedMemberIdx = Number(b.dataset.midx);
+          transferSlotIdx = null;
           this.sound.playSfx('cursor');
           renderBody();
         });
@@ -1194,6 +1204,52 @@ export class ModalController {
         return '🧪';
       };
 
+      const getMemberEquipped = (m: PartyMemberSave) => {
+        let eqWSlot = -1;
+        let eqASlot = -1;
+        for (let i = 0; i < m.items.length; i++) {
+          const it = gd.items[m.items[i]];
+          if (!it) continue;
+          if (eqWSlot < 0 && it.category === 'weapon' && canUnitEquipItem(m, it, gd)) eqWSlot = i;
+          if (eqASlot < 0 && it.category === 'armor' && canUnitEquipItem(m, it, gd)) eqASlot = i;
+        }
+        const eqW = eqWSlot >= 0 ? gd.items[m.items[eqWSlot]] ?? null : null;
+        const eqA = eqASlot >= 0 ? gd.items[m.items[eqASlot]] ?? null : null;
+        return {
+          eqWSlot,
+          eqASlot,
+          eqW,
+          eqA,
+          effAp: m.baseAp + (eqW ? Math.max(0, eqW.ap) : 0),
+          effDp: m.baseDp + (eqA ? Math.max(0, eqA.dp) : 0) + (eqW ? Math.max(0, eqW.dp) : 0),
+          effDx: m.baseDx + (eqW ? Math.max(0, eqW.hit) : 0),
+        };
+      };
+
+      const renderHeroStatBars = (m: PartyMemberSave) => {
+        const eq = getMemberEquipped(m);
+        const bar = (label: string, val: number, maxRef: number, cls: string, extra = '') => {
+          const pct = Math.max(6, Math.min(100, Math.round((val / maxRef) * 100)));
+          return `
+            <div class="room-stat-row">
+              <span class="room-stat-lbl">${label}</span>
+              <div class="room-stat-track"><div class="room-stat-fill ${cls}" style="width:${pct}%;"></div></div>
+              <span class="room-stat-num">${val}${extra}</span>
+            </div>
+          `;
+        };
+        return `
+          <div class="room-stat-bars">
+            ${bar('HP', m.maxHp, 360, 'hp')}
+            ${bar('MP', m.maxMp, 180, 'mp')}
+            ${bar('AP', eq.effAp, 180, 'ap', eq.eqW ? ` (+${eq.eqW.ap})` : '')}
+            ${bar('DP', eq.effDp, 140, 'dp', eq.eqA ? ` (+${eq.eqA.dp})` : '')}
+            ${bar('DX', m.baseDx, 120, 'dx')}
+            ${bar('MV', m.mv, 12, 'mv')}
+          </div>
+        `;
+      };
+
       const renderHeroDock = () => `
         <div class="room-hero-dock">
           ${party
@@ -1201,12 +1257,15 @@ export class ModalController {
               const mCls = m.classNameZh ?? getUnitClassLabel(m.uid, m.classId, gd);
               const active = idx === selectedMemberIdx;
               return `
-                <button class="room-hero-chip ${active ? 'active' : ''}" data-midx="${idx}" type="button">
+                <button class="room-hero-chip ${active ? 'active' : ''} ${m.fallen ? 'fallen' : ''}" data-midx="${idx}" type="button">
                   <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(m.portraitId, 0)}" alt="${m.nameZh ?? ''}" />
                   <div style="text-align:left; line-height:1.25;">
-                    <div>${this.assets.glyphsToHtml(m.nameGlyphs, active ? 'gold' : 'ivory', 14, m.nameZh ?? '')}</div>
+                    <div style="display:flex; align-items:center; gap:4px;">
+                      ${this.assets.glyphsToHtml(m.nameGlyphs, m.fallen ? 'crimson' : active ? 'gold' : 'ivory', 14, m.nameZh ?? '')}
+                      ${m.fallen ? `<span style="font-size:10px; color:#fca5a5;">💀</span>` : ''}
+                    </div>
                     <div style="font-family:var(--font-mono); font-size:10.5px; color:#cbd5e1;">Lv${m.level} ${mCls}</div>
-                    <div style="font-family:var(--font-mono); font-size:10px; color:#93c5fd;">🎒 ${m.items.length}/8</div>
+                    <div style="font-family:var(--font-mono); font-size:10px; color:${m.fallen ? '#fca5a5' : '#93c5fd'};">${m.fallen ? tr('陣亡待復活', '阵亡待复活', 'Fallen') : `🎒 ${m.items.length}/8`}</div>
                   </div>
                 </button>
               `;
@@ -1220,7 +1279,7 @@ export class ModalController {
         iconBtnsHtml: string,
         panelInnerHtml: string
       ) => `
-        <div class="room-stage-shell">
+        <div class="room-stage-shell ${isHd ? 'hd-room-mode' : 'classic-room-mode'}">
           <div class="room-scene-hero">
             <img class="room-scene-bg ${isHd ? '' : 'pixel-crisp'}" src="${artSrc}" alt="${roomTitle}" />
             <div class="room-scene-vignette"></div>
@@ -1248,12 +1307,47 @@ export class ModalController {
         </div>
       `;
 
-      const buildInventoryCardsHtml = (mode: 'equip' | 'sell') => {
+      const buildInventoryCardsHtml = (mode: 'equip' | 'sell', allowTransfer = false) => {
         const permLabel = tr('永久', '永久', 'Permanent');
+        const eq = getMemberEquipped(member);
         if (member.items.length === 0) {
           return `<div style="color:#cbd5e1; font-size:13px; padding:10px 4px;">${tr('道具袋為空，可前往武器店或道具店添購裝備。', '道具袋为空，可前往武器店或道具店添购装备。', 'Inventory is empty. Visit the Armory or Item Shop to purchase gear.')}</div>`;
         }
+        const transferBarHtml =
+          allowTransfer && transferSlotIdx !== null && member.items[transferSlotIdx] !== undefined
+            ? (() => {
+                const tIt = gd.items[member.items[transferSlotIdx!]];
+                const receivers = party
+                  .map((m, idx) => ({ m, idx }))
+                  .filter(({ m, idx }) => idx !== selectedMemberIdx && m.items.length < 8);
+                return `
+                  <div class="room-transfer-bar">
+                    <div style="font-size:12px; color:#fde047; font-weight:700;">
+                      📦 ${tr(`將「${tIt?.nameZh ?? ''}」傳遞給哪位隊友？`, `将「${tIt?.nameZh ?? ''}」传递给哪位队友？`, `Transfer "${tIt?.nameZh ?? ''}" to which ally?`)}
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                      ${
+                        receivers.length > 0
+                          ? receivers
+                              .map(
+                                ({ m, idx }) => `
+                                <button class="btn btn-sm btn-gold" data-transfer-to="${idx}" type="button" style="display:inline-flex; align-items:center; gap:5px;">
+                                  <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(m.portraitId, 0)}" width="20" height="20" style="border-radius:3px;" alt="" />
+                                  ${m.nameZh ?? ''} (${m.items.length}/8)
+                                </button>
+                              `
+                              )
+                              .join('')
+                          : `<span style="font-size:12px; color:#fca5a5;">${tr('其他隊友道具袋已滿', '其他队友道具袋已满', 'All other allies have full bags')}</span>`
+                      }
+                      <button class="btn btn-sm" id="room-cancel-transfer" type="button">${tr('取消', '取消', 'Cancel')}</button>
+                    </div>
+                  </div>
+                `;
+              })()
+            : '';
         return `
+          ${transferBarHtml}
           <div class="room-cards-grid">
             ${member.items
               .map((iid, slotIdx) => {
@@ -1261,7 +1355,11 @@ export class ModalController {
                 if (!it) return '';
                 const sellVal = Math.max(1, Math.floor(it.price * 0.75));
                 const isCampStatPotion = [8, 9, 10, 17, 18, 19].includes(it.useEffect);
-                const isEquippedPrimary = slotIdx === 0 && (it.category === 'weapon' || it.category === 'armor');
+                const isEquippedPrimary = slotIdx === eq.eqWSlot || slotIdx === eq.eqASlot;
+                const canEquipNow =
+                  (it.category === 'weapon' || it.category === 'armor') &&
+                  canUnitEquipItem(member, it, gd) &&
+                  !isEquippedPrimary;
                 const statDesc =
                   it.category === 'weapon'
                     ? `AP +${it.ap} · HIT ${it.hit} · Rng ${it.minRange}-${it.maxRange}`
@@ -1285,13 +1383,13 @@ export class ModalController {
                                       ? `MV +${it.useVal} (${permLabel})`
                                       : tr('消耗品', '消耗品', 'Consumable');
                 return `
-                  <div class="room-item-card">
+                  <div class="room-item-card ${isEquippedPrimary ? 'equipped' : ''} ${transferSlotIdx === slotIdx ? 'transfer-selected' : ''}">
                     <div style="display:flex; align-items:center; gap:9px; min-width:0;">
                       <div class="room-item-emblem">${getItemEmblem(it)}</div>
                       <div style="min-width:0;">
                         <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                           ${this.renderGlyphWithSub(it.nameGlyphs, isEquippedPrimary ? 'gold' : 'ivory', 15, it.nameZh, 'font-size:12px; color:#f8fafc;')}
-                          ${isEquippedPrimary ? `<span style="font-size:10px; padding:1px 5px; border-radius:4px; background:rgba(250,204,21,0.2); color:#fde047; border:1px solid rgba(250,204,21,0.45);">E</span>` : ''}
+                          ${isEquippedPrimary ? `<span class="room-eq-badge">E</span>` : ''}
                         </div>
                         <div style="font-size:11px; color:#93c5fd; margin-top:2px;">${statDesc}</div>
                       </div>
@@ -1303,8 +1401,13 @@ export class ModalController {
                           : ''
                       }
                       ${
-                        mode === 'equip' && slotIdx > 0 && (it.category === 'weapon' || it.category === 'armor')
+                        mode === 'equip' && canEquipNow
                           ? `<button class="btn btn-gold btn-sm" data-equip="${slotIdx}" type="button">${tr('裝備', '装备', 'Equip')}</button>`
+                          : ''
+                      }
+                      ${
+                        mode === 'equip' && allowTransfer && party.length > 1
+                          ? `<button class="btn btn-sm" data-transfer-pick="${slotIdx}" type="button">${tr('傳遞', '传递', 'Give')}</button>`
                           : ''
                       }
                       ${
@@ -1357,6 +1460,38 @@ export class ModalController {
             );
             this.sound.playSfx('confirm');
             renderBody();
+          });
+        });
+        this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-transfer-pick]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const s = Number(btn.dataset.transferPick);
+            transferSlotIdx = transferSlotIdx === s ? null : s;
+            this.sound.playSfx('cursor');
+            renderBody();
+          });
+        });
+        this.bodyEl.querySelector('#room-cancel-transfer')?.addEventListener('click', () => {
+          transferSlotIdx = null;
+          this.sound.playSfx('cancel');
+          renderBody();
+        });
+        this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-transfer-to]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (transferSlotIdx === null) return;
+            const targetIdx = Number(btn.dataset.transferTo);
+            const target = party[targetIdx];
+            if (!target || target.items.length >= 8 || member.items[transferSlotIdx] === undefined) return;
+            const [iid] = member.items.splice(transferSlotIdx, 1);
+            const it = gd.items[iid];
+            target.items.push(iid);
+            transferSlotIdx = null;
+            roomFeedbackMsg = tr(
+              `📦 ${member.nameZh ?? ''} 已將「${it?.nameZh ?? ''}」交給 ${target.nameZh ?? ''}！`,
+              `📦 ${member.nameZh ?? ''} 已将「${it?.nameZh ?? ''}」交给 ${target.nameZh ?? ''}！`,
+              `📦 ${member.nameZh ?? ''} passed ${it?.nameZh ?? ''} to ${target.nameZh ?? ''}!`
+            );
+            this.sound.playSfx('confirm');
+            renderAll();
           });
         });
         this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-sell]').forEach((btn) => {
@@ -1430,33 +1565,46 @@ export class ModalController {
           </button>
         `;
 
+        const eq = getMemberEquipped(member);
         const panelInnerHtml =
           tavernSubMode === 'gear'
             ? `
-              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:4px 2px; border-bottom:1px solid rgba(148,174,230,0.25);">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <img class="pixel-crisp" src="${this.assets.spriteToDataUrl(member.spriteGroup, 0, 0, 28)}" width="28" height="28" alt="" />
-                  <span style="font-weight:700; color:#fde047;">${member.nameZh ?? ''} · Lv ${member.level} ${clsLabel}</span>
-                  <span style="font-family:var(--font-mono); font-size:11.5px; color:#cbd5e1;">HP ${member.maxHp} · MP ${member.maxMp} · AP ${member.baseAp} · DP ${member.baseDp} · DX ${member.baseDx} · MV ${member.mv}</span>
+              <div class="room-loadout-header">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <div class="room-loadout-avatar">
+                    <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(member.portraitId, 0)}" width="62" height="62" alt="" />
+                    <img class="pixel-crisp room-loadout-sprite" src="${this.assets.spriteToDataUrl(member.spriteGroup, 0, 0, 28)}" width="28" height="28" alt="" />
+                  </div>
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <span style="font-weight:700; font-size:15px; color:#fde047;">${member.nameZh ?? ''}</span>
+                      <span style="font-family:var(--font-mono); font-size:12px; color:#cbd5e1;">Lv ${member.level} · ${clsLabel}</span>
+                      <span style="font-family:var(--font-mono); font-size:11px; color:#93c5fd;">🎒 ${member.items.length}/8</span>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                      <span class="room-eq-pill">⚔️ ${eq.eqW ? eq.eqW.nameZh : tr('無武器', '无武器', 'No Weapon')}</span>
+                      <span class="room-eq-pill">🛡️ ${eq.eqA ? eq.eqA.nameZh : tr('無防具', '无防具', 'No Armor')}</span>
+                    </div>
+                  </div>
                 </div>
-                <span style="font-family:var(--font-mono); font-size:11.5px; color:#93c5fd;">🎒 ${member.items.length}/8</span>
+                ${renderHeroStatBars(member)}
               </div>
-              ${buildInventoryCardsHtml('equip')}
+              ${buildInventoryCardsHtml('equip', true)}
             `
             : `
-              <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:8px 10px; border-radius:8px; background:rgba(10,18,46,0.85); border:1px solid rgba(148,174,230,0.3);">
-                <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(member.portraitId, 0)}" width="72" height="72" style="border-radius:6px; border:1.5px solid var(--border-brass);" alt="" />
-                <div style="flex:1; min-width:220px;">
-                  <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-                    ${this.renderGlyphWithSub(member.nameGlyphs, 'gold', 18, member.nameZh ?? '', 'font-size:14px; color:#fef08a;')}
-                    <span style="color:#cbd5e1; font-size:12.5px;">Lv ${member.level} · ${clsLabel} · MV ${member.mv}</span>
+              <div class="room-loadout-header" style="align-items:flex-start;">
+                <div style="display:flex; align-items:flex-start; gap:14px; flex:1; min-width:240px;">
+                  <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(member.portraitId, 0)}" width="76" height="76" style="border-radius:8px; border:2px solid var(--border-brass); flex-shrink:0;" alt="" />
+                  <div style="flex:1; min-width:180px;">
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+                      ${this.renderGlyphWithSub(member.nameGlyphs, 'gold', 18, member.nameZh ?? '', 'font-size:15px; color:#fef08a;')}
+                      <span style="color:#cbd5e1; font-size:12.5px;">Lv ${member.level} · ${clsLabel}</span>
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px;">${knownSpellsHtml}</div>
+                    ${skillTreeHtml}
                   </div>
-                  <div style="font-family:var(--font-mono); font-size:12px; color:#93c5fd; margin-bottom:8px;">
-                    HP ${member.maxHp} · MP ${member.maxMp} · Base AP ${member.baseAp} · Base DP ${member.baseDp} · DX ${member.baseDx}
-                  </div>
-                  <div style="display:flex; flex-wrap:wrap; gap:6px;">${knownSpellsHtml}</div>
-                  ${skillTreeHtml}
                 </div>
+                ${renderHeroStatBars(member)}
               </div>
             `;
 
@@ -1496,6 +1644,13 @@ export class ModalController {
               : [...shopDef.itemShop, 192, 193, 196];
         const uniqueStock = Array.from(new Set(rawStock)).slice(0, 14);
         const incompatNote = tr(' (不可裝備)', ' (不可装备)', ' (Cannot equip)');
+        const eqNow = getMemberEquipped(member);
+
+        const formatDeltaBadge = (label: string, delta: number): string => {
+          if (delta === 0) return `<span class="room-delta-pill neutral">${label} ±0</span>`;
+          if (delta > 0) return `<span class="room-delta-pill up">${label} +${delta} ▲</span>`;
+          return `<span class="room-delta-pill down">${label} ${delta} ▼</span>`;
+        };
 
         const stockCardsHtml = `
           <div class="room-cards-grid">
@@ -1503,10 +1658,8 @@ export class ModalController {
               .map((iid) => {
                 const it = gd.items[iid];
                 if (!it) return '';
-                const compat =
-                  it.category === 'weapon' || it.category === 'armor'
-                    ? canUnitEquipItem(member, it, gd)
-                    : true;
+                const isGear = it.category === 'weapon' || it.category === 'armor';
+                const compat = isGear ? canUnitEquipItem(member, it, gd) : true;
                 const canAfford = getGold() >= it.price && member.items.length < 8 && compat;
                 const desc =
                   it.category === 'weapon'
@@ -1516,18 +1669,34 @@ export class ModalController {
                       : it.useEffect === 5
                         ? `HP +${it.useVal}`
                         : tr('消耗品 / 寶物', '消耗品 / 宝物', 'Consumable / Relic');
+                const deltaHtml =
+                  compat && it.category === 'weapon'
+                    ? formatDeltaBadge('AP', Math.max(0, it.ap) - (eqNow.eqW ? Math.max(0, eqNow.eqW.ap) : 0))
+                    : compat && it.category === 'armor'
+                      ? formatDeltaBadge('DP', Math.max(0, it.dp) - (eqNow.eqA ? Math.max(0, eqNow.eqA.dp) : 0))
+                      : '';
                 return `
                   <div class="room-item-card ${compat ? '' : 'incompatible'}">
                     <div style="display:flex; align-items:center; gap:9px; min-width:0;">
                       <div class="room-item-emblem">${getItemEmblem(it)}</div>
                       <div style="min-width:0;">
-                        <div>${this.renderGlyphWithSub(it.nameGlyphs, compat ? 'ivory' : 'crimson', 15, it.nameZh, 'font-size:12px; color:#f8fafc;')}</div>
+                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                          ${this.renderGlyphWithSub(it.nameGlyphs, compat ? 'ivory' : 'crimson', 15, it.nameZh, 'font-size:12px; color:#f8fafc;')}
+                          ${deltaHtml}
+                        </div>
                         <div style="font-size:11px; color:${compat ? '#93c5fd' : '#fca5a5'}; margin-top:2px;">${desc}</div>
                       </div>
                     </div>
-                    <button class="btn btn-sm ${canAfford ? 'btn-gold' : ''}" data-buy="${iid}" ${canAfford ? '' : 'disabled'} type="button" style="flex-shrink:0;">
-                      ${it.price} G
-                    </button>
+                    <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end; flex-shrink:0;">
+                      <button class="btn btn-sm ${canAfford ? 'btn-gold' : ''}" data-buy="${iid}" ${canAfford ? '' : 'disabled'} type="button">
+                        ${it.price} G
+                      </button>
+                      ${
+                        isGear && canAfford
+                          ? `<button class="btn btn-sm room-buy-eq-btn" data-buy-equip="${iid}" type="button">${tr('買並裝備', '买并装备', 'Buy+Eq')}</button>`
+                          : ''
+                      }
+                    </div>
                   </div>
                 `;
               })
@@ -1601,12 +1770,72 @@ export class ModalController {
             renderAll();
           });
         });
+        this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-buy-equip]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const iid = Number(btn.dataset.buyEquip);
+            const it = gd.items[iid];
+            if (!it || getGold() < it.price || member.items.length >= 8) return;
+            setGold(getGold() - it.price);
+            member.items.unshift(iid);
+            roomFeedbackMsg = tr(
+              `「好眼光！${member.nameZh ?? ''} 已買下並裝備『${it.nameZh}』！」`,
+              `“好眼光！${member.nameZh ?? ''} 已买下并装备『${it.nameZh}』！”`,
+              `"Fine choice! ${member.nameZh ?? ''} purchased and equipped ${it.nameZh}!"`
+            );
+            this.sound.playSfx('chest');
+            renderAll();
+          });
+        });
         return;
       }
 
       // =========================================================================
-      // ROOM 3: CHURCH SANCTUARY (`FDOTHER[14]` — Class Promotion & Save)
+      // ROOM 3: CHURCH SANCTUARY (`FDOTHER[14]` — Resurrection, Promotion & Save)
       // =========================================================================
+      const fallenMembers = party
+        .map((m, idx) => ({ m, idx }))
+        .filter(({ m }) => Boolean(m.fallen));
+      const getReviveCost = (m: PartyMemberSave): number =>
+        (m.uid >= 32 ? m.level + 20 : m.level) * 50;
+
+      const revivePanelHtml =
+        fallenMembers.length === 0
+          ? `
+            <div class="room-sanctuary-peace">
+              <div style="font-size:24px;">🕊️</div>
+              <div>
+                <div style="font-weight:700; color:#fef08a; font-size:14px;">${tr('聖光庇佑 · 全員安好', '圣光庇佑 · 全员安好', 'Blessed by the Light · All Heroes Standing')}</div>
+                <div style="font-size:12.5px; color:#cbd5e1; margin-top:3px;">${tr('目前隊伍中沒有在戰場上陣亡的夥伴。若未來有人不幸倒下，可隨時回到教會祈禱復活。', '目前队伍中没有在战场上阵亡的伙伴。若未来有人不幸倒下，可随时回到教会祈祷复活。', 'No heroes are currently fallen. Return to the Sanctuary whenever an ally falls in battle to restore them.')}</div>
+              </div>
+            </div>
+          `
+          : `
+            <div class="room-cards-grid">
+              ${fallenMembers
+                .map(({ m, idx }) => {
+                  const mCls = m.classNameZh ?? getUnitClassLabel(m.uid, m.classId, gd);
+                  const cost = getReviveCost(m);
+                  const canAfford = getGold() >= cost;
+                  return `
+                    <div class="room-item-card room-fallen-card">
+                      <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                        <img class="fallen-portrait ${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(m.portraitId, 0)}" width="50" height="50" alt="${m.nameZh ?? ''}" />
+                        <div style="min-width:0;">
+                          <div style="font-weight:700; color:#fca5a5;">💀 ${m.nameZh ?? ''} · Lv ${m.level}</div>
+                          <div style="font-size:11.5px; color:#cbd5e1; margin-top:2px;">${mCls} · HP ${m.maxHp} · MP ${m.maxMp}</div>
+                          <div style="font-size:11px; color:#fde047; margin-top:2px;">${tr(`復活奉獻：${cost} G`, `复活奉献：${cost} G`, `Resurrection Offering: ${cost} G`)}</div>
+                        </div>
+                      </div>
+                      <button class="btn btn-sm ${canAfford ? 'btn-gold' : ''}" data-revive-idx="${idx}" ${canAfford ? '' : 'disabled'} type="button" style="flex-shrink:0;">
+                        ✨ ${tr('祈禱復活', '祈祷复活', 'Revive')}
+                      </button>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          `;
+
       const baseHid = member.baseHeroId ?? gd.unitDex[member.uid]?.baseHeroId ?? member.uid;
       const heroDef = gd.heroes[baseHid];
       const availablePromos: HeroPromotionTier[] = (heroDef?.promotions ?? []).filter(
@@ -1669,16 +1898,17 @@ export class ModalController {
               .join('');
 
       const churchIconsHtml = `
+        <button class="room-icon-btn ${churchSubMode === 'revive' ? 'active' : ''}" data-church-sub="revive" type="button" style="position:relative;">
+          <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('church', 2, churchSubMode === 'revive' ? 0 : 1)}" alt="" />
+          <span>${tr('復活祈禱', '复活祈祷', 'Revive')}</span>
+          ${fallenMembers.length > 0 ? `<span class="room-icon-badge">${fallenMembers.length}</span>` : ''}
+        </button>
         <button class="room-icon-btn ${churchSubMode === 'promote' ? 'active' : ''}" data-church-sub="promote" type="button">
           <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('church', 3, churchSubMode === 'promote' ? 1 : 0)}" alt="" />
           <span>${tr('英雄轉職', '英雄转职', 'Promote')}</span>
         </button>
-        <button class="room-icon-btn ${churchSubMode === 'party' ? 'active' : ''}" data-church-sub="party" type="button">
-          <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('church', 0, churchSubMode === 'party' ? 1 : 0)}" alt="" />
-          <span>${tr('隊伍檢視', '队伍检视', 'Party')}</span>
-        </button>
         <button class="room-icon-btn" id="room-action-save" type="button">
-          <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('tavern', 1, 0)}" alt="" />
+          <img class="pixel-crisp" src="${this.assets.roomIconToDataUrl('church', 1, 0)}" alt="" />
           <span>${tr('記錄進度', '记录进度', 'Save')}</span>
         </button>
         <button class="room-icon-btn" id="room-action-exit" type="button">
@@ -1688,9 +1918,11 @@ export class ModalController {
       `;
 
       const churchPanelHtml =
-        churchSubMode === 'promote'
-          ? `<div style="display:flex; flex-direction:column; gap:10px;">${promoOptionsHtml}</div>`
-          : `
+        churchSubMode === 'revive'
+          ? revivePanelHtml
+          : churchSubMode === 'promote'
+            ? `<div style="display:flex; flex-direction:column; gap:10px;">${promoOptionsHtml}</div>`
+            : `
             <div class="room-cards-grid">
               ${party
                 .map((m) => {
@@ -1734,6 +1966,24 @@ export class ModalController {
         activeTab = 'map';
         syncTownTabBgm();
         renderAll();
+      });
+      this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-revive-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.reviveIdx);
+          const target = party[idx];
+          if (!target || !target.fallen) return;
+          const cost = getReviveCost(target);
+          if (getGold() < cost) return;
+          setGold(getGold() - cost);
+          target.fallen = false;
+          roomFeedbackMsg = tr(
+            `🕊️ 聖光降臨！${target.nameZh ?? ''} 已恢復生機，重返炎龍騎士團的行列！`,
+            `🕊️ 圣光降临！${target.nameZh ?? ''} 已恢复生机，重返炎龙骑士团的行列！`,
+            `🕊️ Blessed light restores ${target.nameZh ?? ''} to the party!`
+          );
+          this.sound.playSfx('heal');
+          renderAll();
+        });
       });
       this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-promo-idx]').forEach((btn) => {
         btn.addEventListener('click', () => {

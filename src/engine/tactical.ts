@@ -613,7 +613,15 @@ export function initChapterSlots(
         continue;
       }
     }
-    const member = party[partyIdx++];
+    // Skip fallen heroes (`member.fallen`) — they stay in roster until resurrected at Church Sanctuary!
+    let member: PartyMemberSave | undefined;
+    while (partyIdx < party.length) {
+      const cand = party[partyIdx++];
+      if (cand && (!cand.fallen || (cand.baseHeroId ?? cand.uid) === 0)) {
+        member = cand;
+        break;
+      }
+    }
     if (!member) {
       slots[s] = null;
       continue;

@@ -1439,6 +1439,7 @@ class FlameDragonWebApp {
           mv: u.mv,
           items: [...u.items].slice(0, 8),
           spells: [...u.spells],
+          fallen: u.hp <= 0 && baseHid !== 0,
         });
       }
     }

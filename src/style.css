@@ -1224,6 +1224,340 @@ body.edition-hd img.pixel-crisp {
   height: 28px;
 }
 
+/* Town Status Header Bar */
+.town-status-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.town-loc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 6px;
+  background: rgba(34, 48, 86, 0.72);
+  border: 1px solid rgba(212, 175, 85, 0.55);
+  color: #fef08a;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.town-roster-pill {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #cbd5e1;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 174, 230, 0.25);
+}
+
+.town-gold-pill {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #fde047;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(24, 34, 68, 0.85);
+  border: 1px solid rgba(234, 179, 8, 0.55);
+}
+
+.town-fallen-alert-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(127, 29, 29, 0.85);
+  border: 1px solid #f87171;
+  color: #fecaca;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 110ms ease, background 110ms ease;
+}
+
+.town-fallen-alert-btn:hover {
+  background: rgba(153, 27, 27, 0.95);
+  transform: translateY(-1px);
+}
+
+/* Graphical Hero Loadout & Stat Bars */
+.room-loadout-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(9, 16, 40, 0.86);
+  border: 1.5px solid rgba(212, 175, 85, 0.42);
+}
+
+.room-loadout-avatar {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+}
+
+.room-loadout-avatar > img:first-child {
+  width: 62px;
+  height: 62px;
+  border-radius: 8px;
+  border: 2px solid var(--border-brass);
+  object-fit: cover;
+  display: block;
+}
+
+.room-loadout-sprite {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  background: rgba(10, 16, 36, 0.92);
+  border: 1.5px solid #e5c158;
+  border-radius: 5px;
+  padding: 1px;
+}
+
+.room-eq-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(30, 50, 110, 0.72);
+  border: 1px solid rgba(148, 174, 230, 0.35);
+  font-size: 11.5px;
+  color: #e2e8f0;
+}
+
+.room-eq-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(250, 204, 21, 0.22);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.55);
+}
+
+.room-stat-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  gap: 5px 14px;
+  min-width: 310px;
+  flex: 0 1 360px;
+}
+
+.room-stat-row {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.room-stat-lbl {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+.room-stat-track {
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 174, 230, 0.25);
+  overflow: hidden;
+}
+
+.room-stat-fill {
+  height: 100%;
+  border-radius: 3px;
+}
+
+.room-stat-fill.hp { background: linear-gradient(90deg, #16a34a, #4ade80); }
+.room-stat-fill.mp { background: linear-gradient(90deg, #2563eb, #60a5fa); }
+.room-stat-fill.ap { background: linear-gradient(90deg, #dc2626, #f87171); }
+.room-stat-fill.dp { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.room-stat-fill.dx { background: linear-gradient(90deg, #7c3aed, #c084fc); }
+.room-stat-fill.mv { background: linear-gradient(90deg, #0891b2, #22d3ee); }
+
+.room-stat-num {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+/* Shop Delta Badges & Buy+Equip */
+.room-delta-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.room-delta-pill.up {
+  background: rgba(22, 163, 74, 0.24);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.5);
+}
+
+.room-delta-pill.down {
+  background: rgba(220, 38, 38, 0.22);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.room-delta-pill.neutral {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.room-buy-eq-btn {
+  font-size: 10.5px !important;
+  padding: 2px 7px !important;
+  background: rgba(30, 64, 175, 0.72) !important;
+  border-color: #93c5fd !important;
+  color: #dbeafe !important;
+}
+
+.room-buy-eq-btn:hover {
+  background: rgba(37, 99, 235, 0.9) !important;
+  border-color: #fde047 !important;
+  color: #fef08a !important;
+}
+
+.room-item-card.equipped {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(24, 38, 86, 0.9);
+}
+
+.room-item-card.transfer-selected {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.5);
+}
+
+.room-transfer-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(12, 34, 68, 0.94);
+  border: 1.5px solid #38bdf8;
+}
+
+/* Church Resurrection Styling */
+.room-sanctuary-peace {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 9px;
+  background: rgba(14, 26, 62, 0.85);
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+}
+
+.room-fallen-card {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(48, 14, 28, 0.78);
+}
+
+.fallen-portrait {
+  border-radius: 6px;
+  border: 1.5px solid #f87171;
+  filter: grayscale(0.85) contrast(1.08);
+  object-fit: cover;
+}
+
+.room-hero-chip.fallen {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(58, 16, 30, 0.72);
+}
+
+.room-hero-chip.fallen img {
+  filter: grayscale(0.85);
+}
+
+.room-icon-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #dc2626;
+  border: 1.5px solid #fef2f2;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+/* HD Vanillaware Ornate Room Aesthetic */
+.room-stage-shell.hd-room-mode .room-scene-hero {
+  border: 2px solid #d4af57;
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(253, 224, 71, 0.25) inset;
+}
+
+.room-stage-shell.hd-room-mode .room-speech-box {
+  background: linear-gradient(180deg, rgba(24, 20, 38, 0.92) 0%, rgba(14, 12, 24, 0.96) 100%);
+  border: 1.5px solid #d4af57;
+  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.2), 0 8px 22px rgba(0, 0, 0, 0.72);
+}
+
+.room-stage-shell.hd-room-mode .room-icon-btn {
+  background: linear-gradient(180deg, rgba(36, 28, 52, 0.94) 0%, rgba(18, 14, 30, 0.96) 100%);
+  border: 1.5px solid #c59d46;
+}
+
+.room-stage-shell.hd-room-mode .room-icon-btn.active {
+  background: linear-gradient(180deg, rgba(96, 68, 28, 0.95) 0%, rgba(52, 36, 16, 0.98) 100%);
+  border-color: #fde047;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.35);
+}
+
+.room-stage-shell.hd-room-mode .room-blue-panel {
+  background: linear-gradient(180deg, rgba(24, 20, 38, 0.94) 0%, rgba(14, 12, 24, 0.97) 100%);
+  border: 1.5px solid rgba(212, 175, 85, 0.65);
+  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.14), 0 14px 32px rgba(0, 0, 0, 0.65);
+}
+
+.room-stage-shell.hd-room-mode .room-item-card,
+.room-stage-shell.hd-room-mode .room-loadout-header,
+.room-stage-shell.hd-room-mode .room-promo-card,
+.room-stage-shell.hd-room-mode .room-sanctuary-peace {
+  background: linear-gradient(180deg, rgba(32, 26, 48, 0.88) 0%, rgba(18, 15, 30, 0.92) 100%);
+  border-color: rgba(212, 175, 85, 0.38);
+}
+
+.room-stage-shell.hd-room-mode .room-hero-chip {
+  background: rgba(28, 22, 42, 0.86);
+  border-color: rgba(212, 175, 85, 0.32);
+}
+
+.room-stage-shell.hd-room-mode .room-hero-chip.active {
+  background: linear-gradient(180deg, rgba(84, 58, 24, 0.92), rgba(44, 30, 14, 0.95));
+  border-color: #fde047;
+}
+
 .turn-banner {
   position: fixed;
   top: 46%;

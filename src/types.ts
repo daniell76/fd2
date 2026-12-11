@@ -576,6 +576,8 @@ export interface PartyMemberSave {
   mv: number;
   items: number[];
   spells: number[];
+  /** Authentic FD2 fallen-in-battle state: hero awaits Resurrection (`復活`) at the Town Church Sanctuary. */
+  fallen?: boolean;
 }
 
 export interface SaveSlotData {
