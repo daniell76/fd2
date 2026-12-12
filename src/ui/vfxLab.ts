@@ -705,6 +705,9 @@ export class Modern25DCombatRenderer {
   private strikeIsHit = true;
   private strikeActorSide: 'right' | 'left' = 'right';
   private strikeExpectedTargetHp: number | null = null;
+  private magicCasterSide: 'right' | 'left' = 'right';
+  private magicPhaseMode: 'full' | 'chant_only' | 'target_only' = 'full';
+  private magicMpCost = 4;
 
   // Reusable offscreen scratch canvas so hit-flash & afterimage tinting only affects
   // the character sprite's own alpha silhouette (never painting a square over the background).
@@ -801,6 +804,9 @@ export class Modern25DCombatRenderer {
     this.showStageBadge = true;
     this.strikeIsHit = true;
     this.strikeExpectedTargetHp = null;
+    this.magicCasterSide = 'right';
+    this.magicPhaseMode = 'full';
+    this.magicMpCost = 4;
     this.activeStageBadge = '';
   }
 
@@ -849,6 +855,67 @@ export class Modern25DCombatRenderer {
     this.activeStageBadge = '';
   }
 
+  /**
+   * Configures a live tactical-campaign magic/skill cutaway (`full`, `chant_only`, or `target_only`)
+   * with real unit stats, HP/MP bars, and full 2.5D HD character + HD spell VFX rendering!
+   */
+  public startCampaignSpell(opts: {
+    casterSide: 'right' | 'left';
+    phase: 'full' | 'chant_only' | 'target_only';
+    spellId: number;
+    mpCost: number;
+    damage: number;
+    targetHpAfter: number;
+    rightName: string;
+    rightLevel: number;
+    rightMaxHp: number;
+    rightHp: number;
+    rightMaxMp: number;
+    rightMp: number;
+    leftName: string;
+    leftLevel: number;
+    leftMaxHp: number;
+    leftHp: number;
+    leftMaxMp: number;
+    leftMp: number;
+  }): void {
+    this.scenario = 'hero_magic';
+    this.magicCasterSide = opts.casterSide;
+    this.magicPhaseMode = opts.phase;
+    this.magicMpCost = Math.max(0, opts.mpCost);
+    this.previewSpellId = opts.spellId;
+    this.elapsedMs = 0;
+    this.hitStopRemainingMs = 0;
+    this.triggeredEvents.clear();
+    this.sparks = [];
+    this.dust = [];
+
+    this.thorMaxHp = Math.max(1, opts.rightMaxHp);
+    this.thorTargetHp = Math.max(0, opts.rightHp);
+    this.thorDisplayedHp = Math.max(0, opts.rightHp);
+    this.thorMaxMp = Math.max(0, opts.rightMaxMp);
+    this.thorMp = Math.max(0, opts.rightMp);
+    this.thorLevel = Math.max(1, opts.rightLevel);
+    this.thorNameOverride = opts.rightName;
+
+    this.banditMaxHp = Math.max(1, opts.leftMaxHp);
+    this.banditTargetHp = Math.max(0, opts.leftHp);
+    this.banditDisplayedHp = Math.max(0, opts.leftHp);
+    this.banditMaxMp = Math.max(0, opts.leftMaxMp);
+    this.banditMp = Math.max(0, opts.leftMp);
+    this.banditLevel = Math.max(1, opts.leftLevel);
+    this.banditNameOverride = opts.leftName;
+
+    this.config.enableAnimeCutIn = opts.phase !== 'target_only';
+    this.showStageBadge = false;
+    this.strikeIsHit = true;
+    this.strikeActorSide = opts.casterSide;
+    this.strikeExpectedTargetHp = Math.max(0, opts.targetHpAfter);
+    this.thorStrikeDmg = opts.casterSide === 'right' ? Math.max(0, opts.damage) : 0;
+    this.banditStrikeDmg = opts.casterSide === 'left' ? Math.max(0, opts.damage) : 0;
+    this.activeStageBadge = '';
+  }
+
   /** Ensures exact target HP reconciliation after multi-hit weight rounding at the end of a strike. */
   public snapCampaignTargetHp(): void {
     if (this.strikeExpectedTargetHp === null) return;
@@ -869,11 +936,13 @@ export class Modern25DCombatRenderer {
 
   public getTotalDurationMs(): number {
     if (this.scenario === 'hero_magic') {
-      const caster = this.vfxAssets.rightUnit;
+      if (this.magicPhaseMode === 'chant_only') return 1380;
+      const caster = this.magicCasterSide === 'right' ? this.vfxAssets.rightUnit : this.vfxAssets.leftUnit;
       const el = caster.magicElement ?? 'fire';
       const sid = this.previewSpellId ?? defaultSpellIdForUnit(caster.uid, el, caster.magicNameZh);
       const sp = getHdSpellEntry(sid);
-      return sp ? 1380 + sp.durationMs + 340 : 3150;
+      const stage2Dur = sp ? sp.durationMs + 340 : 1770;
+      return this.magicPhaseMode === 'target_only' ? stage2Dur : 1380 + stage2Dur;
     }
     if (this.scenario === 'hero_skill') {
       const sk = this.vfxAssets.rightUnit.rangedSkill;
@@ -6390,13 +6459,16 @@ export class Modern25DCombatRenderer {
   private renderModernMagicScene(ctx: CanvasRenderingContext2D, W: number, H: number, startMs: number): void {
     const isEn = getLocale() === 'en';
     const localT = Math.max(0, this.elapsedMs - startMs);
-    const stage1End = 1380;
+    const stage1End = this.magicPhaseMode === 'target_only' ? 0 : 1380;
+    const isRightCaster = this.magicCasterSide === 'right';
     const heroBgId = this.vfxAssets.heroBgId;
     const enemyBgId = this.vfxAssets.enemyBgId;
-    const heroTerrain = getTerrainPreset(heroBgId);
-    const enemyTerrain = getTerrainPreset(enemyBgId);
-    const caster = this.vfxAssets.rightUnit;
-    const target = this.vfxAssets.leftUnit;
+    const casterBgId = isRightCaster ? heroBgId : enemyBgId;
+    const targetBgId = isRightCaster ? enemyBgId : heroBgId;
+    const casterTerrain = getTerrainPreset(casterBgId);
+    const targetTerrain = getTerrainPreset(targetBgId);
+    const caster = isRightCaster ? this.vfxAssets.rightUnit : this.vfxAssets.leftUnit;
+    const target = isRightCaster ? this.vfxAssets.leftUnit : this.vfxAssets.rightUnit;
     const baseElement = caster.magicElement ?? 'fire';
     const activeSpellId =
       this.previewSpellId ?? defaultSpellIdForUnit(caster.uid, baseElement, caster.magicNameZh);
@@ -6411,8 +6483,9 @@ export class Modern25DCombatRenderer {
           : (caster.magicNameZh ?? (element === 'holy' ? '聖光審判' : element === 'fire' ? '炎龍術' : '星辰秘法')));
 
     const srcMode = this.config.animSource;
-    const useDedicatedChant = this.vfxAssets.thorChantPoses.length >= 6;
+    const useDedicatedChant = isRightCaster && this.vfxAssets.thorChantPoses.length >= 6;
     const useHeroChantStrip =
+      isRightCaster &&
       !useDedicatedChant &&
       caster.rangedSkill?.mode === 'hero_chant' &&
       this.vfxAssets.thorRangedPoses.length >= 6;
@@ -6420,21 +6493,21 @@ export class Modern25DCombatRenderer {
       ? this.vfxAssets.thorChantPoses
       : useHeroChantStrip
         ? this.vfxAssets.thorRangedPoses
-        : this.getActivePoseList('thor');
-    const targetPoses = this.getActivePoseList('bandit');
+        : this.getActivePoseList(isRightCaster ? 'thor' : 'bandit');
+    const targetPoses = this.getActivePoseList(isRightCaster ? 'bandit' : 'thor');
     const casterMaxIdx = Math.max(1, casterPoses.length - 1);
 
     // -------------------------------------------------------------------------
-    // STAGE 1: Caster Solo Screen (`heroBgId`) + Rotating 3D Magic Circle + MP Drain
+    // STAGE 1: Caster Solo Screen (`casterBgId`) + Rotating 3D Magic Circle + MP Drain
     // -------------------------------------------------------------------------
-    if (localT < stage1End) {
-      const p = Math.min(1, localT / stage1End);
+    if (localT < stage1End || this.magicPhaseMode === 'chant_only') {
+      const p = Math.min(1, localT / Math.max(1, stage1End || 1380));
       this.activeStageBadge = isEn
-        ? `[1/2 Spell Chant: ${spellName}] ${caster.nameEn} Solo · ${heroTerrain.en} (#${heroTerrain.id})`
-        : `[1/2 法術詠唱：${spellName}] ${caster.nameZh} 獨屏 · ${heroTerrain.zh} (#${heroTerrain.id})`;
+        ? `[1/2 Spell Chant: ${spellName}] ${caster.nameEn} Solo · ${casterTerrain.en} (#${casterTerrain.id})`
+        : `[1/2 法術詠唱：${spellName}] ${caster.nameZh} 獨屏 · ${casterTerrain.zh} (#${casterTerrain.id})`;
 
-      const casterHomeX = W * 0.63;
-      const casterHomeY = H * 0.89;
+      const casterHomeX = isRightCaster ? W * 0.63 : W * 0.37;
+      const casterHomeY = isRightCaster ? H * 0.89 : H * 0.78;
       const casterSpec: PoseRenderSpec = {
         primaryIdx: 0,
         x: casterHomeX,
@@ -6444,7 +6517,7 @@ export class Modern25DCombatRenderer {
         rot: 0,
         flashWhite: 0,
         afterimages: 0,
-        dashDirX: -1,
+        dashDirX: isRightCaster ? -1 : 1,
         dashDirY: 0,
       };
 
@@ -6464,9 +6537,13 @@ export class Modern25DCombatRenderer {
             ? (`bank:${spellEntry.sfxBank}:0` as SfxKind)
             : (caster.sfxProfile?.magicChantSfx ?? 'bank:83:0');
           this.sound.playSfx(chantSfx);
-          this.thorMp = Math.max(0, this.thorMp - 4);
+          if (isRightCaster) {
+            this.thorMp = Math.max(0, this.thorMp - this.magicMpCost);
+          } else {
+            this.banditMp = Math.max(0, this.banditMp - this.magicMpCost);
+          }
           this.spawnImpactSparks(
-            casterHomeX - 45,
+            casterHomeX + (isRightCaster ? -45 : 45),
             casterHomeY - 310,
             casterHomeY,
             32,
@@ -6487,7 +6564,7 @@ export class Modern25DCombatRenderer {
       }
 
       const camZoom = 1.02 + Math.sin(Math.min(1, p * 1.1) * Math.PI * 0.5) * 0.12;
-      const camX = W * 0.04 * p;
+      const camX = (isRightCaster ? W * 0.04 : -W * 0.04) * p;
       const camY = H * 0.02 * p;
 
       ctx.save();
@@ -6497,7 +6574,7 @@ export class Modern25DCombatRenderer {
       ctx.scale(camZoom, camZoom);
       ctx.translate(-W * 0.5 - camX, -H * 0.5 - camY);
 
-      this.drawTerrainBackdrop(ctx, W, H, heroBgId, camX, camY, casterHomeY);
+      this.drawTerrainBackdrop(ctx, W, H, casterBgId, camX, camY, casterHomeY);
 
       // Rotating 3D Perspective Arcane/Holy/Fire Magic Circle beneath Caster!
       this.drawMagicCastCircle(ctx, casterHomeX, casterHomeY - 12, p, element);
@@ -6508,7 +6585,7 @@ export class Modern25DCombatRenderer {
         casterPoses,
         casterSpec,
         element === 'holy' ? '#fde047' : '#f97316',
-        Math.round(720 * (caster.displayScale ?? 1))
+        Math.round((isRightCaster ? 720 : 620) * (caster.displayScale ?? 1))
       );
 
       // Luminous mana convergence pillar around caster at chant peak
@@ -6516,24 +6593,25 @@ export class Modern25DCombatRenderer {
         const gp = Math.sin(Math.min(1, (p - 0.44) / 0.5) * Math.PI);
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
-        const grad = ctx.createRadialGradient(casterHomeX - 40, casterHomeY - 260, 12, casterHomeX - 40, casterHomeY - 260, 290);
+        const orbX = casterHomeX + (isRightCaster ? -40 : 40);
+        const grad = ctx.createRadialGradient(orbX, casterHomeY - 260, 12, orbX, casterHomeY - 260, 290);
         const coreCol = element === 'holy' ? '254, 240, 138' : element === 'fire' ? '251, 146, 60' : '168, 85, 247';
         grad.addColorStop(0, `rgba(255, 255, 255, ${0.75 * gp})`);
         grad.addColorStop(0.45, `rgba(${coreCol}, ${0.52 * gp})`);
         grad.addColorStop(1, `rgba(${coreCol}, 0)`);
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(casterHomeX - 40, casterHomeY - 260, 290, 0, Math.PI * 2);
+        ctx.arc(orbX, casterHomeY - 260, 290, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
       this.drawDustAndSparks(ctx);
-      this.drawForegroundLeaves(ctx, heroBgId);
+      this.drawForegroundLeaves(ctx, casterBgId);
       ctx.restore();
 
       // Luminous screen flash transition into Target Screen at end of Stage 1
-      if (p > 0.88) {
+      if (this.magicPhaseMode !== 'chant_only' && p > 0.88) {
         const wp = (p - 0.88) / 0.12;
         ctx.save();
         ctx.fillStyle =
@@ -6547,25 +6625,25 @@ export class Modern25DCombatRenderer {
       }
 
       if (cutInProgress >= 0 && cutInProgress <= 1) {
-        this.drawAnimeCutInBanner(ctx, W, H, cutInProgress, 'thor');
+        this.drawAnimeCutInBanner(ctx, W, H, cutInProgress, isRightCaster ? 'thor' : 'bandit');
       }
       this.drawModernDualHud(ctx, W, H);
       return;
     }
 
     // -------------------------------------------------------------------------
-    // STAGE 2: Target Solo Screen (`enemyBgId`) + Slide-In + Elemental HD Spell Barrage!
+    // STAGE 2: Target Solo Screen (`targetBgId`) + Slide-In + Elemental HD Spell Barrage!
     // -------------------------------------------------------------------------
     const s2 = localT - stage1End;
     this.activeStageBadge = isEn
-      ? `[2/2 ${spellName} Impact] ${target.nameEn} Solo · ${enemyTerrain.en} (#${enemyTerrain.id})`
-      : `[2/2 ${spellName} 轟擊] ${target.nameZh} 獨屏 · ${enemyTerrain.zh} (#${enemyTerrain.id})`;
+      ? `[2/2 ${spellName} Impact] ${target.nameEn} Solo · ${targetTerrain.en} (#${targetTerrain.id})`
+      : `[2/2 ${spellName} 轟擊] ${target.nameZh} 獨屏 · ${targetTerrain.zh} (#${targetTerrain.id})`;
 
-    const targetHomeX = W * 0.42;
-    const targetHomeY = H * 0.75;
+    const targetHomeX = isRightCaster ? W * 0.42 : W * 0.60;
+    const targetHomeY = isRightCaster ? H * 0.75 : H * 0.88;
     const slideP = Math.min(1, s2 / 190);
     const slideEase = 1 - Math.pow(1 - slideP, 3);
-    const slideOffsetX = -260 * (1 - slideEase);
+    const slideOffsetX = (isRightCaster ? -260 : 260) * (1 - slideEase);
 
     const targetSpec: PoseRenderSpec = {
       primaryIdx: 0,
@@ -6576,11 +6654,12 @@ export class Modern25DCombatRenderer {
       rot: 0,
       flashWhite: 0,
       afterimages: 0,
-      dashDirX: -1,
+      dashDirX: isRightCaster ? -1 : 1,
       dashDirY: 0,
     };
 
     const hitTimes = spellEntry?.hitTimesMs ?? (element === 'holy' ? [420, 760] : [340, 580, 820]);
+    const totalSpellDmg = isRightCaster ? this.thorStrikeDmg : this.banditStrikeDmg;
     let activeRecoil = 0;
     let activeFlash = 0;
     let camShake = 0;
@@ -6608,12 +6687,19 @@ export class Modern25DCombatRenderer {
                   : spellEntry?.element === 'fire'
                     ? ['#ffffff', '#fde047', '#f97316', '#ef4444']
                     : ['#ffffff', '#e879f9', '#38bdf8', '#fde047'];
-          this.spawnImpactSparks(targetHomeX, targetHomeY - 190, targetHomeY, isLast ? 75 : 36, pal, -0.3, -0.65);
-          this.spawnDustPlume(targetHomeX, targetHomeY, -0.5, -0.3, isLast ? 16 : 8);
-          const dmgPart = isLast
-            ? Math.max(1, this.thorStrikeDmg - Math.floor(this.thorStrikeDmg / hitTimes.length) * (hitTimes.length - 1))
-            : Math.max(1, Math.floor(this.thorStrikeDmg / hitTimes.length));
-          this.banditTargetHp = Math.max(0, this.banditTargetHp - dmgPart);
+          this.spawnImpactSparks(targetHomeX, targetHomeY - 190, targetHomeY, isLast ? 75 : 36, pal, isRightCaster ? -0.3 : 0.3, -0.65);
+          this.spawnDustPlume(targetHomeX, targetHomeY, isRightCaster ? -0.5 : 0.5, -0.3, isLast ? 16 : 8);
+          const dmgPart =
+            totalSpellDmg <= 0
+              ? 0
+              : isLast
+                ? Math.max(1, totalSpellDmg - Math.floor(totalSpellDmg / hitTimes.length) * (hitTimes.length - 1))
+                : Math.max(1, Math.floor(totalSpellDmg / hitTimes.length));
+          if (isRightCaster) {
+            this.banditTargetHp = Math.max(0, this.banditTargetHp - dmgPart);
+          } else {
+            this.thorTargetHp = Math.max(0, this.thorTargetHp - dmgPart);
+          }
         });
         const span = isLast ? 420 : 210;
         const delta = s2 - ht;
@@ -6627,9 +6713,9 @@ export class Modern25DCombatRenderer {
       }
     }
 
-    targetSpec.x = targetHomeX + slideOffsetX - activeRecoil * 48;
+    targetSpec.x = targetHomeX + slideOffsetX + (isRightCaster ? -1 : 1) * activeRecoil * 48;
     targetSpec.y = targetHomeY - activeRecoil * 20;
-    targetSpec.rot = -activeRecoil * 0.09;
+    targetSpec.rot = (isRightCaster ? -1 : 1) * activeRecoil * 0.09;
     targetSpec.scaleX = 1.0 - activeRecoil * 0.07;
     targetSpec.scaleY = 1.0 + activeRecoil * 0.06;
     targetSpec.flashWhite = activeFlash;
@@ -6651,7 +6737,7 @@ export class Modern25DCombatRenderer {
     ctx.scale(camZoom, camZoom);
     ctx.translate(-W * 0.5, -H * 0.5);
 
-    this.drawTerrainBackdrop(ctx, W, H, enemyBgId, 0, 0, targetHomeY);
+    this.drawTerrainBackdrop(ctx, W, H, targetBgId, 0, 0, targetHomeY);
     this.drawGroundShadow(ctx, targetSpec.x, targetSpec.y, 210);
 
     // Back-layer magic seal beneath Target
@@ -6664,7 +6750,7 @@ export class Modern25DCombatRenderer {
 
     // Back-layer Phase B HD spell pillars / orbiting spheres wrapping BEHIND Target (3D depth layering!)
     if (spellP >= 0 && spellEntry) {
-      drawHdSpellEffect(ctx, W, H, spellEntry.id, targetHomeX, targetHomeY, spellP, false, getLoadedHdSpellAssets(), 'behind');
+      drawHdSpellEffect(ctx, W, H, spellEntry.id, targetHomeX, targetHomeY, spellP, !isRightCaster, getLoadedHdSpellAssets(), 'behind');
     }
 
     this.renderCombatantWithBlend(
@@ -6672,20 +6758,20 @@ export class Modern25DCombatRenderer {
       targetPoses,
       targetSpec,
       '#ef4444',
-      Math.round(620 * (target.displayScale ?? 1))
+      Math.round((isRightCaster ? 620 : 720) * (target.displayScale ?? 1))
     );
 
     // Front-layer Phase B HD elemental spell / summon cutaway VFX (all 25 FDOTHER.DAT strips)!
     if (spellP >= 0) {
       if (spellEntry) {
-        drawHdSpellEffect(ctx, W, H, spellEntry.id, targetHomeX, targetHomeY, spellP, false, getLoadedHdSpellAssets(), 'front');
+        drawHdSpellEffect(ctx, W, H, spellEntry.id, targetHomeX, targetHomeY, spellP, !isRightCaster, getLoadedHdSpellAssets(), 'front');
       } else {
         this.drawModernSpellEffect(ctx, targetHomeX, targetHomeY, spellP, element);
       }
     }
 
     this.drawDustAndSparks(ctx);
-    this.drawForegroundLeaves(ctx, enemyBgId);
+    this.drawForegroundLeaves(ctx, targetBgId);
     ctx.restore();
 
     // Soft transition fade-in from Stage 1 flash

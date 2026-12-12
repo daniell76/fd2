@@ -436,6 +436,16 @@ export class CutscenePlayer {
     }
 
     if (this.assets.isHdMode()) {
+      const playedHd = await this.playHd25DMagicCutscene(
+        caster,
+        spell,
+        affected,
+        chapter,
+        backdropEl,
+        canvas,
+        skipBtn
+      );
+      if (playedHd) return;
       await ensureHdSpellAssets(HD_SPELL_ASSET_VERSION);
     }
 
@@ -543,6 +553,20 @@ export class CutscenePlayer {
   ): Promise<void> {
     if (this.speedMode === 0) return;
 
+    if (this.assets.isHdMode()) {
+      const playedHd = await this.playHd25DCasterChantCutscene(
+        caster,
+        spell,
+        sampleTarget,
+        chapter,
+        backdropEl,
+        canvas,
+        skipBtn,
+        skipMpDeduct
+      );
+      if (playedHd) return;
+    }
+
     const casterTerrain = getTerrainInfo(chapter, caster.x, caster.y);
     const caps = getUnitMoveCapabilities(caster.uid, this.assets.gameData, caster.faction !== 'enemy');
     const castSlot = caps.magicCastSlot ?? 'attack';
@@ -597,6 +621,275 @@ export class CutscenePlayer {
       skipMpDeduct,
     });
     await this.runTimelineOnCanvas(steps, casterTerrain.bgId, backdropEl, canvas, skipBtn);
+  }
+
+  /**
+   * Plays live campaign cutaway attack magic & summons (`#0..#9`, `#24`, `#28..#30`, `#32`)
+   * using the 121/121 2.5D HD Combat Renderer (`Modern25DCombatRenderer`) + 14/14 HD Spell VFX!
+   */
+  private async playHd25DMagicCutscene(
+    caster: BattleUnit,
+    spell: SpellDef,
+    affected: { unit: BattleUnit; amount: number; isHeal: boolean; preHp: number }[],
+    chapter: ChapterData,
+    backdropEl: HTMLElement,
+    canvas: HTMLCanvasElement,
+    skipBtn: HTMLButtonElement
+  ): Promise<boolean> {
+    if (affected.length === 0) return false;
+    const casterIsHeroSide = caster.faction !== 'enemy';
+    const casterSide: 'right' | 'left' = casterIsHeroSide ? 'right' : 'left';
+    const casterSlotSide: 'player' | 'enemy' = casterIsHeroSide ? 'player' : 'enemy';
+
+    let vfxAssets;
+    try {
+      [vfxAssets] = await Promise.all([
+        ensureVfxManifestLoaded(this.assets),
+        ensureHdSpellAssets(HD_SPELL_ASSET_VERSION),
+      ]);
+    } catch {
+      return false;
+    }
+
+    const casterEntry =
+      vfxAssets.manifestUnits.find((u) => u.uid === caster.uid && u.side === casterSlotSide) ??
+      vfxAssets.manifestUnits.find((u) => u.uid === caster.uid);
+    if (!casterEntry) return false;
+
+    const targetSlotSide: 'player' | 'enemy' = casterIsHeroSide ? 'enemy' : 'player';
+    const targetPairs = affected.map((aff) => {
+      const entry =
+        vfxAssets.manifestUnits.find((u) => u.uid === aff.unit.uid && u.side === targetSlotSide) ??
+        vfxAssets.manifestUnits.find((u) => u.uid === aff.unit.uid);
+      return { aff, entry };
+    });
+    if (targetPairs.some((tp) => !tp.entry)) return false;
+
+    const casterBgId = getTerrainInfo(chapter, caster.x, caster.y).bgId || 4;
+    try {
+      await Promise.all([
+        loadUnitSlotIntoVfxAssets(this.assets, vfxAssets, casterSlotSide, casterEntry),
+        loadTerrainBgIntoVfxAssets(vfxAssets, casterIsHeroSide ? 'hero' : 'enemy', casterBgId),
+      ]);
+    } catch {
+      return false;
+    }
+
+    const isBossMagic = Boolean(caster.isBoss || affected.some((a) => a.unit.isBoss));
+    const prevSourceIdx = this.sound.getCurrentSourceIndex();
+    const prevLoop = this.sound.isCurrentLooping();
+    if (isBossMagic && prevSourceIdx !== 18) {
+      this.sound.playBgmBySourceIndex(18);
+    }
+
+    const windowEl = canvas.closest('.cutscene-window');
+    canvas.classList.add('hd-25d-stage');
+    windowEl?.classList.add('hd-25d-stage');
+    canvas.width = 1600;
+    canvas.height = 900;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    backdropEl.classList.remove('hidden');
+
+    let skipped = false;
+    const onSkip = () => {
+      skipped = true;
+    };
+    skipBtn.addEventListener('click', onSkip, { once: true });
+
+    const renderer = new Modern25DCombatRenderer(vfxAssets, this.sound);
+    const speedScale = this.speedMode === 2 ? 2.0 : 1.0;
+    const casterPreMp = Math.min(caster.maxMp, caster.mp + Math.max(0, spell.mpCost ?? 0));
+
+    try {
+      for (let i = 0; i < targetPairs.length; i++) {
+        if (skipped) break;
+        const { aff, entry } = targetPairs[i];
+        const tUnit = aff.unit;
+        const tBgId = getTerrainInfo(chapter, tUnit.x, tUnit.y).bgId || 4;
+        await Promise.all([
+          loadUnitSlotIntoVfxAssets(this.assets, vfxAssets, targetSlotSide, entry!),
+          loadTerrainBgIntoVfxAssets(vfxAssets, casterIsHeroSide ? 'enemy' : 'hero', tBgId),
+        ]);
+
+        const rightUnit = casterIsHeroSide ? caster : tUnit;
+        const leftUnit = casterIsHeroSide ? tUnit : caster;
+        const rightHp = casterIsHeroSide ? caster.hp : aff.preHp;
+        const leftHp = casterIsHeroSide ? aff.preHp : caster.hp;
+        const rightMp = casterIsHeroSide ? (i === 0 ? casterPreMp : caster.mp) : tUnit.mp;
+        const leftMp = casterIsHeroSide ? tUnit.mp : (i === 0 ? casterPreMp : caster.mp);
+        const targetHpAfter = aff.isHeal
+          ? Math.min(tUnit.maxHp, aff.preHp + aff.amount)
+          : Math.max(0, aff.preHp - aff.amount);
+
+        renderer.startCampaignSpell({
+          casterSide,
+          phase: i === 0 ? 'full' : 'target_only',
+          spellId: spell.id,
+          mpCost: i === 0 ? Math.max(0, spell.mpCost ?? 0) : 0,
+          damage: aff.isHeal ? 0 : Math.max(0, aff.amount),
+          targetHpAfter,
+          rightName: rightUnit.nameZh,
+          rightLevel: rightUnit.level,
+          rightMaxHp: rightUnit.maxHp,
+          rightHp,
+          rightMaxMp: rightUnit.maxMp,
+          rightMp,
+          leftName: leftUnit.nameZh,
+          leftLevel: leftUnit.level,
+          leftMaxHp: leftUnit.maxHp,
+          leftHp,
+          leftMaxMp: leftUnit.maxMp,
+          leftMp,
+        });
+
+        await new Promise<void>((resolve) => {
+          let lastMs: number | null = null;
+          renderer.stepAndRender(ctx, 0, false);
+          const tick = (now: number) => {
+            if (skipped) {
+              resolve();
+              return;
+            }
+            const rawDt = lastMs === null ? 16 : Math.max(0, now - lastMs);
+            lastMs = now;
+            renderer.stepAndRender(ctx, rawDt * speedScale, false);
+            if (renderer.isFinished()) {
+              renderer.snapCampaignTargetHp();
+              renderer.stepAndRender(ctx, 0, false);
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+      }
+    } finally {
+      skipBtn.removeEventListener('click', onSkip);
+      canvas.classList.remove('hd-25d-stage');
+      windowEl?.classList.remove('hd-25d-stage');
+      backdropEl.classList.add('hidden');
+      if (isBossMagic && prevSourceIdx > 0 && prevSourceIdx !== 18) {
+        this.sound.playBgmBySourceIndex(prevSourceIdx, prevLoop);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Plays Stage 1 (Caster Chant Solo Screen) on the 2.5D HD Combat Stage for map-only spells
+   * (heals, buffs, earth AoE, teleport, debuffs) in HD Remastered Edition.
+   */
+  private async playHd25DCasterChantCutscene(
+    caster: BattleUnit,
+    spell: SpellDef,
+    sampleTarget: { unit: BattleUnit; preHp: number } | null,
+    chapter: ChapterData,
+    backdropEl: HTMLElement,
+    canvas: HTMLCanvasElement,
+    skipBtn: HTMLButtonElement,
+    skipMpDeduct: boolean
+  ): Promise<boolean> {
+    const casterIsHeroSide = caster.faction !== 'enemy';
+    const casterSide: 'right' | 'left' = casterIsHeroSide ? 'right' : 'left';
+    const casterSlotSide: 'player' | 'enemy' = casterIsHeroSide ? 'player' : 'enemy';
+
+    let vfxAssets;
+    try {
+      [vfxAssets] = await Promise.all([
+        ensureVfxManifestLoaded(this.assets),
+        ensureHdSpellAssets(HD_SPELL_ASSET_VERSION),
+      ]);
+    } catch {
+      return false;
+    }
+
+    const casterEntry =
+      vfxAssets.manifestUnits.find((u) => u.uid === caster.uid && u.side === casterSlotSide) ??
+      vfxAssets.manifestUnits.find((u) => u.uid === caster.uid);
+    if (!casterEntry) return false;
+
+    const casterBgId = getTerrainInfo(chapter, caster.x, caster.y).bgId || 4;
+    try {
+      await Promise.all([
+        loadUnitSlotIntoVfxAssets(this.assets, vfxAssets, casterSlotSide, casterEntry),
+        loadTerrainBgIntoVfxAssets(vfxAssets, casterIsHeroSide ? 'hero' : 'enemy', casterBgId),
+      ]);
+    } catch {
+      return false;
+    }
+
+    const windowEl = canvas.closest('.cutscene-window');
+    canvas.classList.add('hd-25d-stage');
+    windowEl?.classList.add('hd-25d-stage');
+    canvas.width = 1600;
+    canvas.height = 900;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    backdropEl.classList.remove('hidden');
+
+    let skipped = false;
+    const onSkip = () => {
+      skipped = true;
+    };
+    skipBtn.addEventListener('click', onSkip, { once: true });
+
+    const renderer = new Modern25DCombatRenderer(vfxAssets, this.sound);
+    const speedScale = this.speedMode === 2 ? 2.0 : 1.0;
+    const casterPreMp = skipMpDeduct
+      ? caster.mp
+      : Math.min(caster.maxMp, caster.mp + Math.max(0, spell.mpCost ?? 0));
+    const other = sampleTarget?.unit ?? caster;
+
+    renderer.startCampaignSpell({
+      casterSide,
+      phase: 'chant_only',
+      spellId: spell.id,
+      mpCost: skipMpDeduct ? 0 : Math.max(0, spell.mpCost ?? 0),
+      damage: 0,
+      targetHpAfter: sampleTarget?.preHp ?? other.hp,
+      rightName: casterIsHeroSide ? caster.nameZh : other.nameZh,
+      rightLevel: casterIsHeroSide ? caster.level : other.level,
+      rightMaxHp: casterIsHeroSide ? caster.maxHp : other.maxHp,
+      rightHp: casterIsHeroSide ? caster.hp : (sampleTarget?.preHp ?? other.hp),
+      rightMaxMp: casterIsHeroSide ? caster.maxMp : other.maxMp,
+      rightMp: casterIsHeroSide ? casterPreMp : other.mp,
+      leftName: casterIsHeroSide ? other.nameZh : caster.nameZh,
+      leftLevel: casterIsHeroSide ? other.level : caster.level,
+      leftMaxHp: casterIsHeroSide ? other.maxHp : caster.maxHp,
+      leftHp: casterIsHeroSide ? (sampleTarget?.preHp ?? other.hp) : caster.hp,
+      leftMaxMp: casterIsHeroSide ? other.maxMp : caster.maxMp,
+      leftMp: casterIsHeroSide ? other.mp : casterPreMp,
+    });
+
+    try {
+      await new Promise<void>((resolve) => {
+        let lastMs: number | null = null;
+        renderer.stepAndRender(ctx, 0, false);
+        const tick = (now: number) => {
+          if (skipped) {
+            resolve();
+            return;
+          }
+          const rawDt = lastMs === null ? 16 : Math.max(0, now - lastMs);
+          lastMs = now;
+          renderer.stepAndRender(ctx, rawDt * speedScale, false);
+          if (renderer.isFinished()) {
+            resolve();
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+    } finally {
+      skipBtn.removeEventListener('click', onSkip);
+      canvas.classList.remove('hd-25d-stage');
+      windowEl?.classList.remove('hd-25d-stage');
+      backdropEl.classList.add('hidden');
+    }
+    return true;
   }
 
   async playDialogueSequence(

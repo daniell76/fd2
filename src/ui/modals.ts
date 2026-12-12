@@ -1186,8 +1186,16 @@ export class ModalController {
       const gd = this.assets.gameData;
       const clsLabel = member.classNameZh ?? getUnitClassLabel(member.uid, member.classId, gd);
       const isHd = this.assets.isHdMode();
-      const roomScreenKey: 'tavern' | 'church' | 'shop' =
-        activeTab === 'church' ? 'church' : activeTab === 'party' ? 'tavern' : 'shop';
+      const roomScreenKey: 'tavern' | 'church' | 'shop' | 'weapon_shop' | 'secret_shop' =
+        activeTab === 'church'
+          ? 'church'
+          : activeTab === 'party'
+            ? 'tavern'
+            : activeTab === 'weapon'
+              ? 'weapon_shop'
+              : activeTab === 'secret'
+                ? 'secret_shop'
+                : 'shop';
       const artSrc = this.assets.getScreenUrl(roomScreenKey);
       const activeFacMeta = getFacilityMeta(
         activeTab === 'party' ? 0 : activeTab === 'weapon' ? 1 : activeTab === 'item' ? 3 : activeTab === 'church' ? 4 : 5
@@ -1254,19 +1262,16 @@ export class ModalController {
         <div class="room-hero-dock">
           ${party
             .map((m, idx) => {
-              const mCls = m.classNameZh ?? getUnitClassLabel(m.uid, m.classId, gd);
               const active = idx === selectedMemberIdx;
+              const heroName = getLocalizedUnitName(m.uid, m.nameZh ?? '');
               return `
                 <button class="room-hero-chip ${active ? 'active' : ''} ${m.fallen ? 'fallen' : ''}" data-midx="${idx}" type="button">
-                  <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(m.portraitId, 0)}" alt="${m.nameZh ?? ''}" />
-                  <div style="text-align:left; line-height:1.25;">
-                    <div style="display:flex; align-items:center; gap:4px;">
-                      ${this.assets.glyphsToHtml(m.nameGlyphs, m.fallen ? 'crimson' : active ? 'gold' : 'ivory', 14, m.nameZh ?? '')}
-                      ${m.fallen ? `<span style="font-size:10px; color:#fca5a5;">💀</span>` : ''}
-                    </div>
-                    <div style="font-family:var(--font-mono); font-size:10.5px; color:#cbd5e1;">Lv${m.level} ${mCls}</div>
-                    <div style="font-family:var(--font-mono); font-size:10px; color:${m.fallen ? '#fca5a5' : '#93c5fd'};">${m.fallen ? tr('陣亡待復活', '阵亡待复活', 'Fallen') : `🎒 ${m.items.length}/8`}</div>
+                  <div class="room-hero-avatar-wrap">
+                    <img class="${isHd ? '' : 'pixel-crisp'}" src="${this.assets.portraitToDataUrl(m.portraitId, 0)}" alt="${heroName}" />
+                    ${m.fallen ? `<span class="room-hero-fallen-tag">💀</span>` : `<span class="room-hero-lv-tag">Lv${m.level}</span>`}
                   </div>
+                  <div class="room-hero-name" style="color:${m.fallen ? '#fca5a5' : active ? '#fde047' : '#f8fafc'};">${heroName}</div>
+                  <div class="room-hero-sub" style="color:${m.fallen ? '#fca5a5' : '#93c5fd'};">${m.fallen ? tr('陣亡', '阵亡', 'Fallen') : `🎒 ${m.items.length}/8`}</div>
                 </button>
               `;
             })

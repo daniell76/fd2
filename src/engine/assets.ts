@@ -150,7 +150,7 @@ const GLYPH_HEX: Record<GlyphColor, string> = {
 };
 
 // Cache-busting version for HD Screens (`hd_screens/*.png`), HD Battle BGs (`hd_bgs/bg_*.png`), and HD VFX units
-export const HD_ASSET_VERSION = '?v=139';
+export const HD_ASSET_VERSION = '?v=140';
 
 // Battle Stage Background IDs repainted in HD (`public/assets/hd_bgs/bg_*.png`)
 const HD_REPAINTED_BG_IDS = new Set<number>([
@@ -410,8 +410,25 @@ export class AssetManager {
     this.glyphUrlCache.clear();
   }
 
-  getScreenUrl(name: 'title_0' | 'shop' | 'tavern' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover'): string {
-    return this.editionMode === 'hd' ? `assets/hd_screens/${name}.png${HD_ASSET_VERSION}` : `assets/screens/${name}.png`;
+  getScreenUrl(
+    name:
+      | 'title_0'
+      | 'shop'
+      | 'weapon_shop'
+      | 'secret_shop'
+      | 'tavern'
+      | 'camp'
+      | 'town'
+      | 'church'
+      | 'world'
+      | 'ending'
+      | 'gameover'
+  ): string {
+    if (this.editionMode === 'hd') {
+      return `assets/hd_screens/${name}.png${HD_ASSET_VERSION}`;
+    }
+    const classicName = name === 'weapon_shop' || name === 'secret_shop' ? 'shop' : name;
+    return `assets/screens/${classicName}.png`;
   }
 
   getScreenImage(key: 'title' | 'shop' | 'tavern' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover'): HTMLImageElement {
@@ -569,6 +586,8 @@ export class AssetManager {
     const hdScreenFiles: Array<[string, string]> = [
       ['title', `assets/hd_screens/title_0.png${HD_ASSET_VERSION}`],
       ['shop', `assets/hd_screens/shop.png${HD_ASSET_VERSION}`],
+      ['weapon_shop', `assets/hd_screens/weapon_shop.png${HD_ASSET_VERSION}`],
+      ['secret_shop', `assets/hd_screens/secret_shop.png${HD_ASSET_VERSION}`],
       ['tavern', `assets/hd_screens/tavern.png${HD_ASSET_VERSION}`],
       ['camp', `assets/hd_screens/camp.png${HD_ASSET_VERSION}`],
       ['town', `assets/hd_screens/town.png${HD_ASSET_VERSION}`],
