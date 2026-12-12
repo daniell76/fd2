@@ -20,6 +20,7 @@ import {
   getAttackableCoordinates,
   getEquippedStats,
   getItemEquivalentSpellId,
+  getLevelUpGrowthMode,
   getSpellBlastTiles,
   getSpellCastCoordinates,
   getTerrainInfo,
@@ -36,6 +37,7 @@ import {
   resolveAreaItemUse,
   resolveCombat,
   resolveSpellCast,
+  setLevelUpGrowthMode,
   syncUnitEquipmentIndices,
   useConsumable,
   type MoveNode,
@@ -192,6 +194,8 @@ class FlameDragonWebApp {
             ${langButtonsHtml}
             <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-edition-label">版本 / Edition:</span>
             <button class="btn btn-sm btn-gold" id="btn-edition-title" type="button" style="padding:3px 10px; font-size:11.5px;">✨ HD 重製版</button>
+            <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-growth-label">升級成長 / Growth:</span>
+            <button class="btn btn-sm" id="btn-growth-title" type="button" style="padding:3px 10px; font-size:11.5px;">🎲 原版隨機</button>
           </div>
         </div>
 
@@ -229,6 +233,7 @@ class FlameDragonWebApp {
           <button class="btn btn-sm" id="btn-situation-top" type="button" title="開啟戰況一覽">戰況</button>
           <button class="btn btn-sm btn-gold" id="btn-end-turn" type="button" title="結束回合 (E)">回合結束</button>
           <button class="btn btn-sm btn-gold" id="btn-edition-top" type="button" title="即時切換 1995 DOS 原版 / HD 高畫質交響重製版">✨ HD 重製</button>
+          <button class="btn btn-sm" id="btn-growth-top" type="button" title="切換升級能力成長：原版隨機 / 固定 (最大值 - 1)">🎲 隨機成長</button>
           <button class="btn btn-sm" id="btn-anim-speed" type="button">動畫: 1x</button>
           <button class="btn btn-sm" id="btn-bgm-toggle" type="button">音樂: 開</button>
           <button class="btn btn-sm" id="btn-save-load" type="button">存取進度</button>
@@ -463,6 +468,23 @@ class FlameDragonWebApp {
     document.getElementById('btn-edition-title')?.classList.toggle('btn-gold', isHd);
     document.getElementById('btn-edition-top')?.classList.toggle('btn-gold', isHd);
 
+    const isFixedGrowth = getLevelUpGrowthMode() === 'fixed_max_minus_1';
+    setTxt('title-growth-label', tr('升級成長 / Growth:', '升级成长 / Growth:', 'Level-Up Growth:'));
+    setTxt(
+      'btn-growth-title',
+      isFixedGrowth
+        ? tr('📈 固定成長 (Max - 1，停用隨機)', '📈 固定成长 (Max - 1，停用随机)', '📈 Fixed Growth (Max - 1, No RNG)')
+        : tr('🎲 原版隨機成長 (點擊切換固定 Max - 1)', '🎲 原版随机成长 (点击切换固定 Max - 1)', '🎲 Classic Random (Click for Fixed Max - 1)')
+    );
+    setTxt(
+      'btn-growth-top',
+      isFixedGrowth
+        ? tr('📈 固定 Max-1', '📈 固定 Max-1', '📈 Fixed Max-1')
+        : tr('🎲 隨機成長', '🎲 随机成长', '🎲 Random LvUp')
+    );
+    document.getElementById('btn-growth-title')?.classList.toggle('btn-gold', isFixedGrowth);
+    document.getElementById('btn-growth-top')?.classList.toggle('btn-gold', isFixedGrowth);
+
     setTxt('btn-new-game', tr('新的傳奇 · New Legend', '新的传奇 · New Legend', 'New Legend (New Game)'));
     setTxt('btn-continue-game', tr('再續前緣 · Continue', '再续前缘 · Continue', 'Continue / Load Save'));
     setTxt('btn-chapter-select', tr('戰場回憶 · Chapter Select', '战场回忆 · Chapter Select', 'Chapter Select'));
@@ -560,10 +582,36 @@ class FlameDragonWebApp {
     }
   }
 
+  private toggleLevelUpGrowthMode(): void {
+    const nextMode = getLevelUpGrowthMode() === 'fixed_max_minus_1' ? 'random' : 'fixed_max_minus_1';
+    setLevelUpGrowthMode(nextMode);
+    this.playUiSfx('confirm');
+    this.refreshLocaleUi();
+    if (this.chapter) {
+      this.logMessage(
+        nextMode === 'fixed_max_minus_1'
+          ? tr(
+              '📈 已啟用 <strong>固定升級成長（每項能力固定獲得 Max - 1）</strong>，停用升級與轉職亂數波動。',
+              '📈 已启用 <strong>固定升级成长（每项能力固定获得 Max - 1）</strong>，停用升级与转职乱数波动。',
+              '📈 Enabled <strong>Deterministic Level-Up Growth (Fixed Max - 1 per stat)</strong> — RNG disabled for level-ups & promotions.'
+            )
+          : tr(
+              '🎲 已切回 <strong>原版隨機升級成長（[Min..Max] 亂數區間）</strong>。',
+              '🎲 已切回 <strong>原版随机升级成长（[Min..Max] 乱数区间）</strong>。',
+              '🎲 Restored <strong>Classic Random Level-Up Growth ([Min..Max] RNG)</strong>.'
+            )
+      );
+    }
+  }
+
   private bindUiEvents(): void {
     // Edition Switcher Buttons (Title Screen & Top Toolbar)
     document.getElementById('btn-edition-title')?.addEventListener('click', () => this.toggleEditionMode());
     document.getElementById('btn-edition-top')?.addEventListener('click', () => this.toggleEditionMode());
+
+    // Level-Up Growth Mode Switcher Buttons (Title Screen & Top Toolbar)
+    document.getElementById('btn-growth-title')?.addEventListener('click', () => this.toggleLevelUpGrowthMode());
+    document.getElementById('btn-growth-top')?.addEventListener('click', () => this.toggleLevelUpGrowthMode());
 
     // Language Switcher Buttons (Title Screen & Top Toolbar)
     document.querySelectorAll<HTMLButtonElement>('[data-set-locale]').forEach((btn) => {

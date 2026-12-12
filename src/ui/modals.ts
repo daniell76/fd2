@@ -1,6 +1,6 @@
 import type { SoundEngine } from '../audio/soundEngine';
 import type { AssetManager } from '../engine/assets';
-import { canUnitEquipItem, getEquippedStats, getUnitClassLabel, isUnitActiveOnMap } from '../engine/tactical';
+import { canUnitEquipItem, getEquippedStats, getUnitClassLabel, isUnitActiveOnMap, rollLevelUpGrowth } from '../engine/tactical';
 import {
   getLocalizedChapterLose,
   getLocalizedChapterTitle,
@@ -2011,8 +2011,7 @@ export class ModalController {
               : hc?.mv ?? Math.min(8, member.mv + 1);
           const pg = picked.growth ?? gd.unitDex[picked.unitId]?.growth;
           if (pg) {
-            const roll = (pair: [number, number]) =>
-              pair[0] + Math.floor(Math.random() * Math.max(1, pair[1] - pair[0] + 1));
+            const roll = (pair: [number, number]) => rollLevelUpGrowth(pair[0], pair[1]);
             member.baseAp += roll(pg.ap);
             member.baseDp += roll(pg.dp);
             member.baseDx += roll(pg.dx);

@@ -1229,6 +1229,39 @@ export function computeEnemyCombatExp(
   return Math.max(1, Math.floor((fullKillExp * clampedDmg) / Math.max(1, enemyTarget.maxHp)));
 }
 
+export type LevelUpGrowthMode = 'random' | 'fixed_max_minus_1';
+const GROWTH_MODE_STORAGE_KEY = 'fd2_levelup_growth_mode';
+
+export function getLevelUpGrowthMode(): LevelUpGrowthMode {
+  try {
+    return localStorage.getItem(GROWTH_MODE_STORAGE_KEY) === 'fixed_max_minus_1'
+      ? 'fixed_max_minus_1'
+      : 'random';
+  } catch {
+    return 'random';
+  }
+}
+
+export function setLevelUpGrowthMode(mode: LevelUpGrowthMode): void {
+  try {
+    localStorage.setItem(GROWTH_MODE_STORAGE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Resolves a single stat growth increment for `[minVal, maxVal]`:
+ *  - `'random'` (Authentic 1995 DOS): uniform integer in `[minVal, maxVal]`.
+ *  - `'fixed_max_minus_1'` (No-RNG Setup Option): deterministic `Math.max(minVal, maxVal - 1)`.
+ */
+export function rollLevelUpGrowth(minVal: number, maxVal: number): number {
+  if (getLevelUpGrowthMode() === 'fixed_max_minus_1') {
+    return Math.max(minVal, maxVal - 1);
+  }
+  return randInclusive(minVal, maxVal);
+}
+
 /** Uses the clean unhacked [min..max] FD2.EXE growth table & spell-learning table for level-ups (`fn_58002`)! */
 export function applyExpAndCheckLevelUp(unit: BattleUnit, expGain: number, gd: GameData): LevelUpGain | null {
   const lvCap = unit.uid === 30 || unit.uid === 31 ? 99 : 40;
@@ -1246,11 +1279,11 @@ export function applyExpAndCheckLevelUp(unit: BattleUnit, expGain: number, gd: G
 
   const dexEntry = gd.unitDex[unit.uid];
   const g = dexEntry?.growth;
-  const hpGain = g ? randInclusive(g.hp[0], g.hp[1]) : randInclusive(5, 8);
-  const mpGain = g ? randInclusive(g.mp[0], g.mp[1]) : unit.maxMp > 0 ? randInclusive(3, 6) : 0;
-  const apGain = g ? randInclusive(g.ap[0], g.ap[1]) : randInclusive(2, 5);
-  const dpGain = g ? randInclusive(g.dp[0], g.dp[1]) : randInclusive(1, 3);
-  const dxGain = g ? randInclusive(g.dx[0], g.dx[1]) : randInclusive(4, 8);
+  const hpGain = g ? rollLevelUpGrowth(g.hp[0], g.hp[1]) : rollLevelUpGrowth(5, 8);
+  const mpGain = g ? rollLevelUpGrowth(g.mp[0], g.mp[1]) : unit.maxMp > 0 ? rollLevelUpGrowth(3, 6) : 0;
+  const apGain = g ? rollLevelUpGrowth(g.ap[0], g.ap[1]) : rollLevelUpGrowth(2, 5);
+  const dpGain = g ? rollLevelUpGrowth(g.dp[0], g.dp[1]) : rollLevelUpGrowth(1, 3);
+  const dxGain = g ? rollLevelUpGrowth(g.dx[0], g.dx[1]) : rollLevelUpGrowth(4, 8);
 
   unit.maxHp += hpGain;
   unit.hp = Math.min(unit.maxHp, unit.hp + hpGain);
