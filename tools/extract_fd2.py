@@ -2006,7 +2006,7 @@ def main():
         return list(exe[OBJ2_BASE + off : OBJ2_BASE + off + length])
 
     post_formations = {
-        "2":  {"start": 0, "end": 6,  "xs": read_obj2_bytes(8385, 7),  "ys": read_obj2_bytes(8392, 7),  "dirs": read_obj2_bytes(8378, 7),  "cam": [0, 2],   "extra": [6, 2, 0, 2]},
+        "2":  {"start": 0, "end": 6,  "xs": read_obj2_bytes(8378, 7),  "ys": read_obj2_bytes(8385, 7),  "dirs": read_obj2_bytes(8392, 7),  "cam": [0, 2],   "extra": None},
         "4":  {"start": 0, "end": 6,  "xs": read_obj2_bytes(8399, 7),  "ys": read_obj2_bytes(8406, 7),  "dirs": read_obj2_bytes(8413, 7),  "cam": [4, 6],   "extra": [41, 12, 8, 0]},
         "6":  {"start": 0, "end": 8,  "xs": read_obj2_bytes(8420, 9),  "ys": read_obj2_bytes(8429, 9),  "dirs": read_obj2_bytes(8438, 9),  "cam": [2, 6],   "extra": [43, 12, 7, 2]},
         "7":  {"start": 0, "end": 9,  "xs": read_obj2_bytes(8447, 10), "ys": read_obj2_bytes(8457, 10), "dirs": 2,                         "cam": [14, 8],  "extra": [28, 14, 16, 0]},
