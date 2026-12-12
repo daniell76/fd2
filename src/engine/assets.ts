@@ -150,7 +150,7 @@ const GLYPH_HEX: Record<GlyphColor, string> = {
 };
 
 // Cache-busting version for HD Screens (`hd_screens/*.png`), HD Battle BGs (`hd_bgs/bg_*.png`), and HD VFX units
-export const HD_ASSET_VERSION = '?v=140';
+export const HD_ASSET_VERSION = '?v=141';
 
 // Battle Stage Background IDs repainted in HD (`public/assets/hd_bgs/bg_*.png`)
 const HD_REPAINTED_BG_IDS = new Set<number>([
@@ -1088,7 +1088,21 @@ export class AssetManager {
       const hdBid = resolveHdBattleBgId(bid);
       const entry = this.hdBgImages.get(hdBid);
       if (entry && entry !== 'loading' && entry !== 'none') {
-        ctx.drawImage(entry, 0, 0, entry.width, entry.height, dx, dy, dw, dh);
+        // Aspect-preserving `cover` crop so native 16:9 (`1600x900`) HD backgrounds never squash into `320x100` strips!
+        const dstRatio = dw / Math.max(1, dh);
+        const srcRatio = entry.width / Math.max(1, entry.height);
+        let srcX = 0;
+        let srcY = 0;
+        let srcW = entry.width;
+        let srcH = entry.height;
+        if (srcRatio < dstRatio) {
+          srcH = entry.width / dstRatio;
+          srcY = Math.max(0, (entry.height - srcH) * 0.55);
+        } else if (srcRatio > dstRatio) {
+          srcW = entry.height * dstRatio;
+          srcX = Math.max(0, (entry.width - srcW) * 0.5);
+        }
+        ctx.drawImage(entry, srcX, srcY, srcW, srcH, dx, dy, dw, dh);
         ctx.restore();
         return;
       }

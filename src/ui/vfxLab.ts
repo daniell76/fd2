@@ -7017,7 +7017,21 @@ export class Modern25DCombatRenderer {
 
     const bgImg = this.vfxAssets.bgImages.get(bgId) ?? this.vfxAssets.forestBg;
     if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-      ctx.drawImage(bgImg, bgX, bgY, bgW, bgH);
+      // Aspect-preserving `cover` framing so native 16:9 (`1600x900`) HD battle BGs render at 1:1 natural scale!
+      const dstRatio = bgW / Math.max(1, bgH);
+      const srcRatio = bgImg.naturalWidth / Math.max(1, bgImg.naturalHeight);
+      let sx = 0;
+      let sy = 0;
+      let sw = bgImg.naturalWidth;
+      let sh = bgImg.naturalHeight;
+      if (srcRatio > dstRatio) {
+        sw = bgImg.naturalHeight * dstRatio;
+        sx = (bgImg.naturalWidth - sw) * 0.5;
+      } else if (srcRatio < dstRatio) {
+        sh = bgImg.naturalWidth / dstRatio;
+        sy = (bgImg.naturalHeight - sh) * 0.5;
+      }
+      ctx.drawImage(bgImg, sx, sy, sw, sh, bgX, bgY, bgW, bgH);
     } else {
       const sky = ctx.createLinearGradient(0, 0, 0, H);
       sky.addColorStop(0, '#0f291e');
