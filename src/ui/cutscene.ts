@@ -657,13 +657,17 @@ export class CutscenePlayer {
     if (!casterEntry) return false;
 
     const targetSlotSide: 'player' | 'enemy' = casterIsHeroSide ? 'enemy' : 'player';
-    const targetPairs = affected.map((aff) => {
-      const entry =
-        vfxAssets.manifestUnits.find((u) => u.uid === aff.unit.uid && u.side === targetSlotSide) ??
-        vfxAssets.manifestUnits.find((u) => u.uid === aff.unit.uid);
-      return { aff, entry };
-    });
-    if (targetPairs.some((tp) => !tp.entry)) return false;
+    const targetPairs = affected
+      .map((aff) => {
+        const entry =
+          vfxAssets.manifestUnits.find((u) => u.uid === aff.unit.uid && u.side === targetSlotSide) ??
+          vfxAssets.manifestUnits.find((u) => u.uid === aff.unit.uid);
+        return { aff, entry };
+      })
+      .filter((tp): tp is { aff: { unit: BattleUnit; amount: number; isHeal: boolean; preHp: number }; entry: NonNullable<typeof tp.entry> } =>
+        Boolean(tp.entry)
+      );
+    if (targetPairs.length === 0) return false;
 
     const casterBgId = getTerrainInfo(chapter, caster.x, caster.y).bgId || 4;
     try {
@@ -888,6 +892,163 @@ export class CutscenePlayer {
       canvas.classList.remove('hd-25d-stage');
       windowEl?.classList.remove('hd-25d-stage');
       backdropEl.classList.add('hidden');
+    }
+    return true;
+  }
+
+  /**
+   * Plays live campaign Special Combat Techniques (`#24 破龍擊`, `#28 淒煌斬`, `#29 熾炎刀`, `#30 音速刃`)
+   * using the dedicated 2.5D HD `hero_skill` renderer (`Modern25DCombatRenderer.startCampaignSkill`) in HD Mode!
+   * Falls back cleanly to `playCasterChantOnlyCutscene` in Classic 1995 DOS Mode or if units aren't in the HD manifest.
+   */
+  async playSpecialSkillCutscene(
+    caster: BattleUnit,
+    spell: SpellDef,
+    affected: { unit: BattleUnit; amount: number; isHeal: boolean; preHp: number }[],
+    chapter: ChapterData,
+    backdropEl: HTMLElement,
+    canvas: HTMLCanvasElement,
+    skipBtn: HTMLButtonElement
+  ): Promise<boolean> {
+    if (this.speedMode === 0 || affected.length === 0) return false;
+    if (!this.assets.isHdMode() || caster.faction === 'enemy') {
+      const first = affected[0];
+      await this.playCasterChantOnlyCutscene(
+        caster,
+        spell,
+        first ? { unit: first.unit, preHp: first.preHp } : null,
+        chapter,
+        backdropEl,
+        canvas,
+        skipBtn
+      );
+      return false;
+    }
+
+    let vfxAssets;
+    try {
+      [vfxAssets] = await Promise.all([
+        ensureVfxManifestLoaded(this.assets),
+        ensureHdSpellAssets(HD_SPELL_ASSET_VERSION),
+      ]);
+    } catch {
+      return false;
+    }
+
+    const casterEntry =
+      vfxAssets.manifestUnits.find((u) => u.uid === caster.uid && u.side === 'player') ??
+      vfxAssets.manifestUnits.find((u) => u.uid === caster.uid);
+    if (!casterEntry) return false;
+
+    const targetPairs = affected
+      .map((aff) => {
+        const entry =
+          vfxAssets.manifestUnits.find((u) => u.uid === aff.unit.uid && u.side === 'enemy') ??
+          vfxAssets.manifestUnits.find((u) => u.uid === aff.unit.uid);
+        return { aff, entry };
+      })
+      .filter((tp): tp is { aff: { unit: BattleUnit; amount: number; isHeal: boolean; preHp: number }; entry: NonNullable<typeof tp.entry> } =>
+        Boolean(tp.entry)
+      );
+    if (targetPairs.length === 0) return false;
+
+    const casterBgId = getTerrainInfo(chapter, caster.x, caster.y).bgId || 4;
+    try {
+      await Promise.all([
+        loadUnitSlotIntoVfxAssets(this.assets, vfxAssets, 'player', casterEntry),
+        loadTerrainBgIntoVfxAssets(vfxAssets, 'hero', casterBgId),
+      ]);
+    } catch {
+      return false;
+    }
+
+    const isBossSkill = Boolean(caster.isBoss || affected.some((a) => a.unit.isBoss));
+    const prevSourceIdx = this.sound.getCurrentSourceIndex();
+    const prevLoop = this.sound.isCurrentLooping();
+    if (isBossSkill && prevSourceIdx !== 18) {
+      this.sound.playBgmBySourceIndex(18);
+    }
+
+    const windowEl = canvas.closest('.cutscene-window');
+    canvas.classList.add('hd-25d-stage');
+    windowEl?.classList.add('hd-25d-stage');
+    canvas.width = 1600;
+    canvas.height = 900;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    backdropEl.classList.remove('hidden');
+
+    let skipped = false;
+    const onSkip = () => {
+      skipped = true;
+    };
+    skipBtn.addEventListener('click', onSkip, { once: true });
+
+    const renderer = new Modern25DCombatRenderer(vfxAssets, this.sound);
+    const speedScale = this.speedMode === 2 ? 2.0 : 1.0;
+    const casterPreMp = Math.min(caster.maxMp, caster.mp + Math.max(0, spell.mpCost ?? 0));
+
+    try {
+      for (let i = 0; i < targetPairs.length; i++) {
+        if (skipped) break;
+        const { aff, entry } = targetPairs[i];
+        const tUnit = aff.unit;
+        const tBgId = getTerrainInfo(chapter, tUnit.x, tUnit.y).bgId || 4;
+        await Promise.all([
+          loadUnitSlotIntoVfxAssets(this.assets, vfxAssets, 'enemy', entry),
+          loadTerrainBgIntoVfxAssets(vfxAssets, 'enemy', tBgId),
+        ]);
+
+        const targetHpAfter = Math.max(0, aff.preHp - aff.amount);
+        renderer.startCampaignSkill({
+          spellId: spell.id,
+          mpCost: i === 0 ? Math.max(0, spell.mpCost ?? 0) : 0,
+          damage: Math.max(0, aff.amount),
+          targetHpAfter,
+          rightName: caster.nameZh,
+          rightLevel: caster.level,
+          rightMaxHp: caster.maxHp,
+          rightHp: caster.hp,
+          rightMaxMp: caster.maxMp,
+          rightMp: i === 0 ? casterPreMp : caster.mp,
+          leftName: tUnit.nameZh,
+          leftLevel: tUnit.level,
+          leftMaxHp: tUnit.maxHp,
+          leftHp: aff.preHp,
+          leftMaxMp: tUnit.maxMp,
+          leftMp: tUnit.mp,
+        });
+
+        await new Promise<void>((resolve) => {
+          let lastMs: number | null = null;
+          renderer.stepAndRender(ctx, 0, false);
+          const tick = (now: number) => {
+            if (skipped) {
+              resolve();
+              return;
+            }
+            const rawDt = lastMs === null ? 16 : Math.max(0, now - lastMs);
+            lastMs = now;
+            renderer.stepAndRender(ctx, rawDt * speedScale, false);
+            if (renderer.isFinished()) {
+              renderer.snapCampaignTargetHp();
+              renderer.stepAndRender(ctx, 0, false);
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+      }
+    } finally {
+      skipBtn.removeEventListener('click', onSkip);
+      canvas.classList.remove('hd-25d-stage');
+      windowEl?.classList.remove('hd-25d-stage');
+      backdropEl.classList.add('hidden');
+      if (isBossSkill && prevSourceIdx > 0 && prevSourceIdx !== 18) {
+        this.sound.playBgmBySourceIndex(prevSourceIdx, prevLoop);
+      }
     }
     return true;
   }

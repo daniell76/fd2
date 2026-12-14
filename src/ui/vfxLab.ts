@@ -916,6 +916,67 @@ export class Modern25DCombatRenderer {
     this.activeStageBadge = '';
   }
 
+  /**
+   * Configures a live tactical-campaign special combat technique (`#24 破龍擊`, `#28 淒煌斬`, `#29 熾炎刀`, `#30 音速刃`)
+   * using the dedicated 2.5D HD `hero_skill` renderer (`renderHeroSkillScene`) with real unit stats & damage!
+   */
+  public startCampaignSkill(opts: {
+    spellId: number;
+    mpCost: number;
+    damage: number;
+    targetHpAfter: number;
+    rightName: string;
+    rightLevel: number;
+    rightMaxHp: number;
+    rightHp: number;
+    rightMaxMp: number;
+    rightMp: number;
+    leftName: string;
+    leftLevel: number;
+    leftMaxHp: number;
+    leftHp: number;
+    leftMaxMp: number;
+    leftMp: number;
+  }): void {
+    const sk = this.vfxAssets.rightUnit.rangedSkill;
+    const hasDedicatedSkill = Boolean(sk && sk.mode !== 'hero_chant' && this.vfxAssets.thorRangedPoses.length >= 6);
+    this.scenario = hasDedicatedSkill ? 'hero_skill' : 'thor_crit';
+    this.magicCasterSide = 'right';
+    this.magicPhaseMode = 'full';
+    this.magicMpCost = Math.max(0, opts.mpCost);
+    this.previewSpellId = opts.spellId;
+    this.elapsedMs = 0;
+    this.hitStopRemainingMs = 0;
+    this.triggeredEvents.clear();
+    this.sparks = [];
+    this.dust = [];
+
+    this.thorMaxHp = Math.max(1, opts.rightMaxHp);
+    this.thorTargetHp = Math.max(0, opts.rightHp);
+    this.thorDisplayedHp = Math.max(0, opts.rightHp);
+    this.thorMaxMp = Math.max(0, opts.rightMaxMp);
+    this.thorMp = Math.max(0, opts.rightMp - Math.max(0, opts.mpCost));
+    this.thorLevel = Math.max(1, opts.rightLevel);
+    this.thorNameOverride = opts.rightName;
+
+    this.banditMaxHp = Math.max(1, opts.leftMaxHp);
+    this.banditTargetHp = Math.max(0, opts.leftHp);
+    this.banditDisplayedHp = Math.max(0, opts.leftHp);
+    this.banditMaxMp = Math.max(0, opts.leftMaxMp);
+    this.banditMp = Math.max(0, opts.leftMp);
+    this.banditLevel = Math.max(1, opts.leftLevel);
+    this.banditNameOverride = opts.leftName;
+
+    this.config.enableAnimeCutIn = true;
+    this.showStageBadge = false;
+    this.strikeIsHit = true;
+    this.strikeActorSide = 'right';
+    this.strikeExpectedTargetHp = Math.max(0, opts.targetHpAfter);
+    this.thorStrikeDmg = Math.max(0, opts.damage);
+    this.banditStrikeDmg = 0;
+    this.activeStageBadge = '';
+  }
+
   /** Ensures exact target HP reconciliation after multi-hit weight rounding at the end of a strike. */
   public snapCampaignTargetHp(): void {
     if (this.strikeExpectedTargetHp === null) return;
@@ -5745,7 +5806,7 @@ export class Modern25DCombatRenderer {
               -1,
               -0.32
             );
-            this.banditTargetHp = Math.max(0, this.banditTargetHp - 7);
+            this.banditTargetHp = Math.max(0, this.banditTargetHp - Math.max(1, Math.round(this.thorStrikeDmg / 4)));
           });
         } else {
           const ep = (p - 0.82) / 0.18;
@@ -5786,7 +5847,7 @@ export class Modern25DCombatRenderer {
             this.sound.playSfx('crit');
             this.hitStopRemainingMs = 70;
             this.spawnImpactSparks(banditHomeX + 20, banditHomeY - 190, banditHomeY, 48, ['#ffffff', '#e0f2fe', '#38bdf8', '#22d3ee'], -1, -0.15);
-            this.banditTargetHp = Math.max(0, this.banditTargetHp - 28);
+            this.banditTargetHp = Math.max(0, this.banditTargetHp - Math.max(1, this.thorStrikeDmg));
           });
         } else if (p < 0.78) {
           heroSpec.primaryIdx = 4;
@@ -6319,7 +6380,7 @@ export class Modern25DCombatRenderer {
           -0.25
         );
         this.spawnDustPlume(tx, ty, -1, -0.2, 16);
-        this.banditTargetHp = Math.max(0, this.banditTargetHp - 28);
+        this.banditTargetHp = Math.max(0, this.banditTargetHp - Math.max(1, this.thorStrikeDmg));
       });
     }
     const shake = p3 >= hitAt && hp < 0.65 ? (1 - hp / 0.65) * 18 : 0;

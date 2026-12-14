@@ -3398,13 +3398,32 @@ class FlameDragonWebApp {
     //   to execute the authentic original map effect (`earthquake shake` / `FDOTHER[6]` sprite + bouncing numbers)!
     const instant = this.cutscene.isInstantMode();
     const isAttackCutaway = spell.id >= 0 && spell.id <= 9;
+    const isSpecialSkill = spell.id === 24 || (spell.id >= 28 && spell.id <= 30);
     const isSeraphSummon = spell.id === 32;
     const isSupportSummon = spell.id >= 33 && spell.id <= 35;
     const backdropEl = document.getElementById('cutscene-backdrop')!;
     const stageCanvas = document.getElementById('cutscene-canvas') as HTMLCanvasElement;
     const skipBtn = document.getElementById('btn-skip-cutscene') as HTMLButtonElement;
 
-    if (!instant && res.affected.length > 0 && (isAttackCutaway || isSeraphSummon)) {
+    if (!instant && res.affected.length > 0 && isSpecialSkill) {
+      const playedSkillHd = await this.cutscene.playSpecialSkillCutscene(
+        caster,
+        spell,
+        res.affected.map((entry) => ({
+          unit: entry.unit,
+          amount: entry.amount,
+          isHeal: entry.isHeal,
+          preHp: preHpById.get(entry.unit.runtimeId) ?? entry.unit.hp,
+        })),
+        this.chapter,
+        backdropEl,
+        stageCanvas,
+        skipBtn
+      );
+      if (!playedSkillHd) {
+        await this.playOnMapSpellAndNumbersAnim(spell, res.affected);
+      }
+    } else if (!instant && res.affected.length > 0 && (isAttackCutaway || isSeraphSummon)) {
       await this.cutscene.playMagicCutscene(
         caster,
         spell,
