@@ -93,6 +93,7 @@ class FlameDragonWebApp {
 
   // Persistent Campaign State (`FD2.EXE` New Game starts with `0 G` and `[#0 索爾, #9 悠妮, #4 亞雷斯, #30 蓋亞]`)
   private currentChapterId = 0;
+  private chapterEndHandled = false;
   private gold = 0;
   private party: PartyMemberSave[] = [];
 
@@ -1278,6 +1279,7 @@ class FlameDragonWebApp {
   }
 
   private async beginChapterBattle(chapterId: number, runPreDirecting: boolean): Promise<void> {
+    this.chapterEndHandled = false;
     this.uiState = 'busy';
     this.crossMenu.close();
     this.hideSubPopupAndForecast();
@@ -1376,6 +1378,7 @@ class FlameDragonWebApp {
   }
 
   private async loadFromSaveData(save: SaveSlotData): Promise<void> {
+    this.chapterEndHandled = false;
     this.gold = save.gold;
     this.party = save.party.map((m) => {
       const copy = { ...m, items: [...m.items], spells: [...m.spells] };
@@ -3899,12 +3902,15 @@ class FlameDragonWebApp {
 
   private checkBattleEndConditions(): boolean {
     if (!this.chapter) return false;
+    if (this.chapterEndHandled) return true;
     const status = evaluateChapterBattleStatus(this.chapter, this.slots, this.turn, this.director.getFlags());
     if (status === 'victory') {
+      this.chapterEndHandled = true;
       void this.handleChapterVictory();
       return true;
     }
     if (status === 'defeat') {
+      this.chapterEndHandled = true;
       this.handleChapterDefeat();
       return true;
     }
