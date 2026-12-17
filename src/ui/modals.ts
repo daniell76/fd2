@@ -482,12 +482,12 @@ export class ModalController {
       [26, 144, 163, 150, 31, 20],
     ];
 
-    const shopIdx = Math.min(this.assets.gameData.shops.length - 1, Math.max(0, nextChapterId));
+    // Authentic `FD2.EXE` shop indexing: `shops[0]` is the Town after Ch 1 (before Ch 2, `nextChapterId === 1`),
+    // `shops[1]` is after Ch 2 (before Ch 3, `nextChapterId === 2`), ..., `shops[k]` is before Ch `k + 2`!
+    const shopIdx = Math.min(this.assets.gameData.shops.length - 1, Math.max(0, nextChapterId - 1));
     const shopDef = this.assets.gameData.shops[shopIdx] ?? this.assets.gameData.shops[0];
-    // FD2.EXE `GLOBAL_2_9913`: Chapters 22, 23, 24, 27, 28, 29, 30 are Camp-Only intermissions (no town shops/church)
-    const isCampOnlyChapter = Boolean(
-      shopDef?.isCampOnly || [22, 23, 24, 27, 28, 29, 30].includes(nextChapterNumber)
-    );
+    // FD2.EXE `GLOBAL_2_9913` (`shopDef.isCampOnly`): Camp-Only intermissions (no town shops/church)
+    const isCampOnlyChapter = Boolean(shopDef?.isCampOnly);
     const hasShopStock = !isCampOnlyChapter && (shopDef?.weaponShop.length > 0 || shopDef?.itemShop.length > 0);
     const hasSecretStock = !isCampOnlyChapter && (shopDef?.secretShop?.length ?? 0) > 0;
 
@@ -1646,7 +1646,7 @@ export class ModalController {
             ? [...(shopDef.secretShop ?? [])]
             : activeTab === 'weapon'
               ? [...shopDef.weaponShop]
-              : [...shopDef.itemShop, 192, 193, 196];
+              : [...shopDef.itemShop];
         const uniqueStock = Array.from(new Set(rawStock)).slice(0, 14);
         const incompatNote = tr(' (不可裝備)', ' (不可装备)', ' (Cannot equip)');
         const eqNow = getMemberEquipped(member);

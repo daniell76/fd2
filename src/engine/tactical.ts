@@ -844,10 +844,24 @@ export function buildPartyForChapter(chapterId: number, gd: GameData): PartyMemb
   }
 
   const effCh = chapterId === 30 ? 29 : chapterId;
-  const targetLv = Math.min(35, Math.max(1, Math.round(effCh * 1.15 + 1)));
-  const shopIdx = Math.min(gd.shops.length - 1, Math.max(0, effCh));
-  const shopWeapons = gd.shops[shopIdx]?.weaponShop.filter((id) => gd.items[id]?.category === 'weapon') ?? [];
-  const shopArmors = gd.shops[shopIdx]?.weaponShop.filter((id) => gd.items[id]?.category === 'armor') ?? [];
+  const stageNum = effCh + 1; // 1..30
+  const avg = (pair: [number, number] | undefined, fb: number) => (pair ? (pair[0] + pair[1]) * 0.5 : fb);
+
+  // Collect all normal-shop weapons & armors purchasable before `stageNum` (`shops[0]` = before Stage 2, ..., `shops[effCh - 1]` = before Stage `stageNum`)
+  const maxShopIdx = Math.min(gd.shops.length - 1, Math.max(-1, effCh - 1));
+  const shopWeaponSet = new Set<number>();
+  const shopArmorSet = new Set<number>();
+  for (let si = 0; si <= maxShopIdx; si++) {
+    const sh = gd.shops[si];
+    if (!sh || sh.isCampOnly) continue;
+    for (const iid of sh.weaponShop) {
+      const it = gd.items[iid];
+      if (it?.category === 'weapon') shopWeaponSet.add(iid);
+      else if (it?.category === 'armor') shopArmorSet.add(iid);
+    }
+  }
+  const shopWeapons = Array.from(shopWeaponSet);
+  const shopArmors = Array.from(shopArmorSet);
 
   const MAP_RECRUITED_DEFAULT_GEAR: Record<number, number[]> = {
     1: [32, 128],        // #1 哈諾 (Ch 1 urec: 手斧 + 布衣)
@@ -864,37 +878,116 @@ export function buildPartyForChapter(chapterId: number, gd: GameData): PartyMemb
     31: [75, 181],       // #31 渥德 (Ch 26 urec: 衝擊手臂 + 特殊裝甲)
   };
 
+  // Stage-scaled level progression for Chapter Select (`戰場回憶`):
+  //  - Stages 1..15: Lv 1, 2, 4, 6, ..., 28 (`stage === 1 ? 1 : (stage - 1) * 2`)
+  //  - Stages 16..30:
+  //      * Promotable base heroes: leveled to Lv 30 in base class -> promoted to standard (no-item) class
+  //        (including 1 promotion stat increment) -> Promoted Lv 1, 2, 4, 6, ..., 28 (`stage === 16 ? 1 : (stage - 16) * 2`)
+  //      * Unpromotable mechs (#30/#31, cap 99): Lv 30, 32, 34, ..., 58 (`(stage - 1) * 2`)
+  //      * Pre-promoted heroes (cap 40): Lv 1, 2, 4, 6, ..., 28 (never below their canonical join level)
+  const totalStageLv = stageNum === 1 ? 1 : (stageNum - 1) * 2;
+  const promoStageLv = stageNum === 16 ? 1 : Math.max(1, (stageNum - 16) * 2);
+
   const party: PartyMemberSave[] = [];
   for (const [reqCh, hid] of CANONICAL_RECRUIT_SCHEDULE) {
     if (effCh < reqCh) continue;
     const h = gd.heroes[hid];
     if (!h) continue;
-    const member = createPartyMemberFromHeroDef(h, gd, targetLv);
+
+    const stdPromo =
+      (h.promotions ?? []).find((p) => p.tier >= 2 && p.reqItemId === null && p.unitId !== h.id) ?? null;
+    const isMech = hid === 30 || hid === 31;
+
+    let member: PartyMemberSave;
+    if (stageNum >= 16 && stdPromo) {
+      // 1. Base class average growth from join level up to Lv 30
+      member = createPartyMemberFromHeroDef(h, gd, 30);
+      // 2. Standard (no-item) Promotion + 1 promotion increment + (promoStageLv - 1) promoted level-ups
+      const hc = gd.heroClasses.find((c) => c.id === stdPromo.heroClassId);
+      const pg = stdPromo.growth ?? gd.unitDex[stdPromo.unitId]?.growth;
+      const promoRolls = 1 + Math.max(0, promoStageLv - 1);
+      member.uid = stdPromo.unitId;
+      member.portraitId = stdPromo.portraitId;
+      member.spriteGroup = stdPromo.spriteGroup;
+      member.classId = stdPromo.heroClassId;
+      member.classNameZh = stdPromo.classNameZh;
+      member.moveMode = hc?.moveMode ?? member.moveMode;
+      member.mv =
+        stdPromo.mvBonus !== undefined
+          ? member.mv + stdPromo.mvBonus
+          : hc?.mv ?? Math.min(8, member.mv + 1);
+      member.level = promoStageLv;
+      member.exp = 0;
+      member.maxHp += Math.round(promoRolls * avg(pg?.hp, 10));
+      member.maxMp += Math.round(promoRolls * avg(pg?.mp, 0));
+      member.baseAp += Math.round(promoRolls * avg(pg?.ap, 8));
+      member.baseDp += Math.round(promoRolls * avg(pg?.dp, 6));
+      member.baseDx += Math.round(promoRolls * avg(pg?.dx, 3));
+      if (pg?.learnableSpells) {
+        for (const ls of pg.learnableSpells) {
+          if (ls.level <= promoStageLv && !member.spells.includes(ls.spellId)) {
+            member.spells.push(ls.spellId);
+          }
+        }
+      }
+    } else if (stageNum >= 16 && isMech) {
+      // Unpromotable mechs (#30/#31): Lv 30..58
+      member = createPartyMemberFromHeroDef(h, gd, totalStageLv);
+    } else if (stageNum >= 16) {
+      // Already-promoted heroes (#7, #16, #18..#29): match promoted Lv 1..28 (never below join level)
+      member = createPartyMemberFromHeroDef(h, gd, Math.min(40, promoStageLv));
+    } else {
+      // Stages 1..15: Lv 1, 2, 4, ..., 28 (never below join level)
+      member = createPartyMemberFromHeroDef(h, gd, Math.min(40, totalStageLv));
+    }
+
     if (MAP_RECRUITED_DEFAULT_GEAR[hid]) {
       member.items = [...MAP_RECRUITED_DEFAULT_GEAR[hid]];
     }
 
-    // Upgrade gear appropriately for Chapter Replay (`戰場回憶`)
-    if (effCh >= 2) {
-      const compatWeapon = [...shopWeapons].reverse().find((wid) => {
+    // Equip best normal-shop weapon & armor available up to this stage (only upgrade if strictly better than starting gear!)
+    if (effCh >= 1) {
+      const curWeaponId = member.items.find((iid) => gd.items[iid]?.category === 'weapon');
+      const curWeaponAp = curWeaponId !== undefined ? (gd.items[curWeaponId]?.ap ?? -1) : -1;
+      let bestWeaponId: number | undefined;
+      let bestWeaponAp = curWeaponAp;
+      let bestWeaponPrice = -1;
+      for (const wid of shopWeapons) {
         const it = gd.items[wid];
-        return it && canUnitEquipItem(member, it, gd);
-      });
-      const compatArmor = [...shopArmors].reverse().find((aid) => {
+        if (!it || !canUnitEquipItem(member, it, gd)) continue;
+        if (it.ap > bestWeaponAp || (it.ap === bestWeaponAp && it.ap > curWeaponAp && it.price > bestWeaponPrice)) {
+          bestWeaponId = wid;
+          bestWeaponAp = it.ap;
+          bestWeaponPrice = it.price;
+        }
+      }
+
+      const curArmorId = member.items.find((iid) => gd.items[iid]?.category === 'armor');
+      const curArmorDp = curArmorId !== undefined ? (gd.items[curArmorId]?.dp ?? -1) : -1;
+      let bestArmorId: number | undefined;
+      let bestArmorDp = curArmorDp;
+      let bestArmorPrice = -1;
+      for (const aid of shopArmors) {
         const it = gd.items[aid];
-        return it && canUnitEquipItem(member, it, gd);
-      });
-      if (compatWeapon !== undefined) {
+        if (!it || !canUnitEquipItem(member, it, gd)) continue;
+        if (it.dp > bestArmorDp || (it.dp === bestArmorDp && it.dp > curArmorDp && it.price > bestArmorPrice)) {
+          bestArmorId = aid;
+          bestArmorDp = it.dp;
+          bestArmorPrice = it.price;
+        }
+      }
+
+      if (bestWeaponId !== undefined) {
         const wPos = member.items.findIndex((iid) => gd.items[iid]?.category === 'weapon');
-        if (wPos >= 0) member.items[wPos] = compatWeapon;
-        else if (member.items.length < 8) member.items.unshift(compatWeapon);
+        if (wPos >= 0) member.items[wPos] = bestWeaponId;
+        else if (member.items.length < 8) member.items.unshift(bestWeaponId);
       }
-      if (compatArmor !== undefined) {
+      if (bestArmorId !== undefined) {
         const aPos = member.items.findIndex((iid) => gd.items[iid]?.category === 'armor');
-        if (aPos >= 0) member.items[aPos] = compatArmor;
-        else if (member.items.length < 8) member.items.push(compatArmor);
+        if (aPos >= 0) member.items[aPos] = bestArmorId;
+        else if (member.items.length < 8) member.items.push(bestArmorId);
       }
-      const healHerb = effCh >= 14 ? 194 : 192;
+      const healHerb = stageNum >= 15 ? 194 : stageNum >= 6 ? 193 : 192;
       if (!member.items.includes(healHerb) && member.items.length < 8) {
         member.items.push(healHerb);
       }
