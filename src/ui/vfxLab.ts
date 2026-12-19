@@ -1496,7 +1496,7 @@ export class Modern25DCombatRenderer {
       this.vfxAssets.leftUnit.uid === 105 ||
       this.vfxAssets.leftUnit.uid === 127;
     const banditHomeX = isLeftColossalDragon ? W * 0.28 : W * 0.25;
-    const banditHomeY = isLeftColossalDragon ? H * 0.83 : H * 0.67;
+    const banditHomeY = isLeftColossalDragon ? H * 0.84 : H * 0.74;
     const thorHomeX = W * 0.71;
     const thorHomeY = H * 0.91;
 
@@ -4560,7 +4560,7 @@ export class Modern25DCombatRenderer {
     const bridgeEnd = 1460;
 
     const banditHomeX = W * 0.29;
-    const banditHomeY = H * 0.70;
+    const banditHomeY = H * 0.74;
     const thorHomeX = W * 0.67;
     const thorHomeY = H * 0.89;
 
@@ -5699,7 +5699,7 @@ export class Modern25DCombatRenderer {
       const totalDur = isRadiantCone ? 2780 : 2350;
       const p = Math.min(1, localT / totalDur);
       const banditHomeX = W * 0.27;
-      const banditHomeY = H * 0.68;
+      const banditHomeY = H * 0.74;
       const heroHomeX = W * 0.70;
       const heroHomeY = H * 0.90;
       this.activeStageBadge = isEn
@@ -7072,7 +7072,7 @@ export class Modern25DCombatRenderer {
     const preset = getTerrainPreset(bgId);
     const pFactor = this.config.enableParallaxAndGodRays ? 0.35 : 0;
     const bgX = -W * 0.11 + camX * pFactor;
-    const bgY = -H * 0.14 + camY * pFactor;
+    const bgY = -H * 0.20 + camY * pFactor;
     const bgW = W * 1.22;
     const bgH = H * 1.26;
 
