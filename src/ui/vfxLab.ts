@@ -922,6 +922,7 @@ export class Modern25DCombatRenderer {
    */
   public startCampaignSkill(opts: {
     spellId: number;
+    phase?: 'full' | 'target_only';
     mpCost: number;
     damage: number;
     targetHpAfter: number;
@@ -940,9 +941,10 @@ export class Modern25DCombatRenderer {
   }): void {
     const sk = this.vfxAssets.rightUnit.rangedSkill;
     const hasDedicatedSkill = Boolean(sk && sk.mode !== 'hero_chant' && this.vfxAssets.thorRangedPoses.length >= 6);
+    const phase = opts.phase ?? 'full';
     this.scenario = hasDedicatedSkill ? 'hero_skill' : 'thor_crit';
     this.magicCasterSide = 'right';
-    this.magicPhaseMode = 'full';
+    this.magicPhaseMode = phase;
     this.magicMpCost = Math.max(0, opts.mpCost);
     this.previewSpellId = opts.spellId;
     this.elapsedMs = 0;
@@ -967,7 +969,7 @@ export class Modern25DCombatRenderer {
     this.banditLevel = Math.max(1, opts.leftLevel);
     this.banditNameOverride = opts.leftName;
 
-    this.config.enableAnimeCutIn = true;
+    this.config.enableAnimeCutIn = phase !== 'target_only';
     this.showStageBadge = false;
     this.strikeIsHit = true;
     this.strikeActorSide = 'right';
@@ -1009,6 +1011,7 @@ export class Modern25DCombatRenderer {
       const sk = this.vfxAssets.rightUnit.rangedSkill;
       if (sk?.mode === 'hero_chant') return 3150;
       if (sk?.mode === 'radiant_blade_cone') return 2950;
+      if (sk?.isRemote && this.magicPhaseMode === 'target_only') return 1430;
       return sk?.isRemote ? 2950 : 2550;
     }
     const heroFlyExtra = this.hasLongFlyPrelude(this.vfxAssets.rightUnit)
@@ -6120,10 +6123,13 @@ export class Modern25DCombatRenderer {
 
     // -------------------------------------------------------------------------
     // B. 3-STAGE REMOTE SWORD-SAINT SKILLS (#018 Midi, #032 Thor SS, #034 Teno SS)
+    //    Multi-target AoE plays Stage 1 (Hero launch) + Stage 2 (transit) ONCE on target 0,
+    //    then cuts directly to Stage 3 (missile arriving & impacting) for targets 1..N-1!
     // -------------------------------------------------------------------------
-    const s1End = 1180;
-    const s2End = 1520;
-    const totalDur = 2780;
+    const isTargetOnly = this.magicPhaseMode === 'target_only';
+    const s1End = isTargetOnly ? 0 : 1180;
+    const s2End = isTargetOnly ? 0 : 1520;
+    const totalDur = isTargetOnly ? 1260 : 2780;
 
     if (localT < s1End) {
       // STAGE 1: Hero Solo Cast/Launch Screen

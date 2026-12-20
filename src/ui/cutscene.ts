@@ -1002,6 +1002,7 @@ export class CutscenePlayer {
         const targetHpAfter = Math.max(0, aff.preHp - aff.amount);
         renderer.startCampaignSkill({
           spellId: spell.id,
+          phase: i === 0 ? 'full' : 'target_only',
           mpCost: i === 0 ? Math.max(0, spell.mpCost ?? 0) : 0,
           damage: Math.max(0, aff.amount),
           targetHpAfter,
