@@ -34,10 +34,10 @@
   --shadow-panel: 0 14px 36px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 238, 196, 0.08);
   --shadow-elevated: 0 24px 64px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 238, 196, 0.14);
 
-  /* Typography */
-  --font-display: 'Cinzel', 'Noto Serif TC', Georgia, serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Noto Sans TC', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Typography (100% local system fonts — zero external CDN / Google Fonts requests) */
+  --font-display: Georgia, 'Palatino Linotype', 'Songti TC', 'Songti SC', 'PMingLiU', 'SimSun', 'Noto Serif CJK TC', serif;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'PingFang TC', 'PingFang SC', 'Microsoft JhengHei', 'Microsoft YaHei', 'Noto Sans CJK TC', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
 }
 
 *,

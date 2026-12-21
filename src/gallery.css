@@ -24,9 +24,9 @@
   --border-brass: hsla(40, 58%, 58%, 0.38);
   --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 238, 196, 0.06);
 
-  --font-display: 'Cinzel', 'Noto Serif TC', Georgia, serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Noto Sans TC', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: Georgia, 'Palatino Linotype', 'Songti TC', 'Songti SC', 'PMingLiU', 'SimSun', 'Noto Serif CJK TC', serif;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'PingFang TC', 'PingFang SC', 'Microsoft JhengHei', 'Microsoft YaHei', 'Noto Sans CJK TC', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
 }
 
 *,
