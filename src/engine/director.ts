@@ -505,11 +505,12 @@ export class ScenarioDirector {
   }
 
   /**
-   * Applies the authentic `FD2.EXE` `fn_78790` Post-Battle Formation (`public/assets/post_formations.json`)
-   * so all surviving party heroes & guest NPCs stand in exact formation before `Choreo` & `talk`!
+   * Applies the authentic `FD2.EXE` `fn_78790` Post-Battle Formation (`public/assets/post_formations.json`,
+   * keyed by 0-based `chapterId`) so all surviving party heroes & guest NPCs stand in exact formation
+   * before `Choreo` & `talk`!
    */
-  applyPostFormation(chapterNumber1Based: number): void {
-    const def = this.host.assets.postFormations[String(chapterNumber1Based)];
+  applyPostFormation(chapterId: number): void {
+    const def = this.host.assets.postFormations[String(chapterId)];
     const slots = this.host.getSlots();
     const ch = this.host.getChapter();
     if (!def || !ch) return;
@@ -550,7 +551,8 @@ export class ScenarioDirector {
       }
     }
 
-    const [camX, camY] = def.cam;
+    // `def.cam` in `post_formations.json` is stored as `[camY, camX]` (row, col)
+    const [camY, camX] = def.cam;
     if (camX > 0 || camY > 0) {
       this.host.setCameraTopLeft(camX, camY);
     } else if (slots[0]) {
@@ -2150,7 +2152,7 @@ export class ScenarioDirector {
         // - Killed villagers have `hp <= 0, hidden = true` (DEAD!).
         // -> 0 villagers killed: `dlg[6]` + `#198 力量藥水` (`fn_49696(198)`)!
         // -> >= 1 villager killed: `dlg[7]` (NO `#198 力量藥水`)!
-        this.applyPostFormation(2);
+        // Note: Ch 2 (`ch_01`) has no `fn_78790` post-battle formation; heroes stay on the town battlefield.
         const villagers = this.host.getSlots().filter((u): u is BattleUnit => Boolean(u && (u.uid === 133 || u.uid === 134)));
         const anyVillagerKilled = villagers.some((v) => v.hp <= 0);
         if (!anyVillagerKilled) {
@@ -2185,7 +2187,7 @@ export class ScenarioDirector {
         if (tieno && tieno.hp <= 0) {
           await this.host.playDialogueIndex(6);
         } else {
-          this.applyPostFormation(4);
+          this.applyPostFormation(2);
           await this.host.playDialogueIndex(7);
           this.recruitHero(2); // `#2 鐵諾`!
         }
@@ -2193,15 +2195,14 @@ export class ScenarioDirector {
       }
 
       case 3: {
-        // Ch 4 Post:
-        this.applyPostFormation(4);
+        // Ch 4 (`塞拉村前`, `ch_03`) Post (no `fn_78790` post-battle formation):
         await this.host.playDialogueIndex(4);
         return { kind: 'next_chapter', nextChapterId: 4 };
       }
 
       case 4: {
-        // Ch 5 (`塞拉村`) Post: `#10 瑪琳` joins!
-        this.applyPostFormation(6);
+        // Ch 5 (`塞拉村`, `ch_04`) Post: `#10 瑪琳` (`slot 41`) joins!
+        this.applyPostFormation(4);
         await this.host.playDialogueIndex(9);
         this.recruitHero(10); // `#10 瑪琳`!
         return { kind: 'next_chapter', nextChapterId: 5 };
@@ -2225,7 +2226,7 @@ export class ScenarioDirector {
           this.host.getSlots()[43] ??
           this.host.getSlots().find((u) => u && (u.baseHeroId ?? u.uid) === 12);
         if (this.flags[17] === 1 && kaili && kaili.hp > 0) {
-          this.applyPostFormation(7);
+          this.applyPostFormation(6);
           await this.host.playDialogueIndex(4);
           this.recruitHero(12); // `#12 凱麗`!
         } else {
@@ -2235,8 +2236,8 @@ export class ScenarioDirector {
       }
 
       case 7: {
-        // Ch 8 (`渡河作戰`) Post (`L79035`): Recruits `#5 洛娜` (`L79285: push(5)`) + Walk Fade-Out (`Choreo 34`)!
-        this.applyPostFormation(16);
+        // Ch 8 (`王城前的戰鬥`, `ch_07`) Post (`L79035`): Recruits `#5 洛娜` (`slot 28`) + Walk Fade-Out (`Choreo 34`)!
+        this.applyPostFormation(7);
         await this.host.playDialogueIndex(3);
         await this.playChoreo(33);
         await this.host.playDialogueIndex(4);
@@ -2267,16 +2268,15 @@ export class ScenarioDirector {
       }
 
       case 10: {
-        // Ch 11 (`幻之森林`) Post: `#14 珊` joins!
-        this.applyPostFormation(11);
+        // Ch 11 (`幻之森林`, `ch_10`) Post (no `fn_78790` post-battle formation): `#14 珊` joins!
         await this.host.playDialogueIndex(3);
         this.recruitHero(14); // `#14 珊`!
         return { kind: 'next_chapter', nextChapterId: 11 };
       }
 
       case 11: {
-        // Ch 12 (`北山道`) Post: `#17 米亞斯多德` joins!
-        this.applyPostFormation(13);
+        // Ch 12 (`北山道`, `ch_11`) Post: `#17 米亞斯多德` (`slot 14`) joins!
+        this.applyPostFormation(11);
         await this.host.playDialogueIndex(3);
         await this.playChoreo(45);
         await this.host.playDialogueIndex(4);
@@ -2292,9 +2292,9 @@ export class ScenarioDirector {
       }
 
       case 13: {
-        // Ch 14 (`平原的會戰`) Post:
+        // Ch 14 (`平原的會戰`, `ch_13`) Post:
         this.spawnWave(1, true);
-        this.applyPostFormation(15);
+        this.applyPostFormation(13);
         await this.host.playDialogueIndex(2);
         await this.playChoreo(47);
         await this.host.playDialogueIndex(3);
@@ -2333,14 +2333,14 @@ export class ScenarioDirector {
       }
 
       case 16: {
-        // Ch 17 (`血與冰之刃`) Post (`L80735`): Branches on `partyHasHero(18)` (`#18 蜜蒂`), then recruits `#16 凱拉斯`!
+        // Ch 17 (`血與冰之刃`, `ch_16`) Post (`L80735`): Branches on `partyHasHero(18)` (`#18 蜜蒂`), then recruits `#16 凱拉斯`!
         if (this.partyHasHero(18)) {
-          this.applyPostFormation(17);
+          this.applyPostFormation(16);
           await this.host.playDialogueIndex(5);
           this.spawnWave(3, true);
           await this.playChoreo(52);
         } else {
-          this.applyPostFormation(17);
+          this.applyPostFormation(16);
           await this.host.playDialogueIndex(7);
           await this.playChoreo(50);
           this.spawnWave(3, true);
@@ -2354,8 +2354,8 @@ export class ScenarioDirector {
       }
 
       case 17: {
-        // Ch 18 (`遙遠的彼岸`) Post: `#21 約拿` & `#7 蘭斯洛特` join!
-        this.applyPostFormation(20);
+        // Ch 18 (`遙遠的彼岸`, `ch_17`) Post: `#21 約拿` & `#7 蘭斯洛特` (`slot 17`) join!
+        this.applyPostFormation(17);
         await this.host.playDialogueIndex(7);
         await this.playChoreo(56);
         await this.host.playDialogueIndex(8);
@@ -2398,8 +2398,8 @@ export class ScenarioDirector {
       }
 
       case 20: {
-        // Ch 21 (`亞述森林` — 6 Sacred Artifacts `#209..#214` Resonance -> `#100 天空之鑰` + `FDOTHER[34]` Crystal Beam!):
-        this.applyPostFormation(21);
+        // Ch 21 (`亞述森林`, `ch_20` — 6 Sacred Artifacts `#209..#214` Resonance -> `#100 天空之鑰` + `FDOTHER[34]` Crystal Beam!):
+        this.applyPostFormation(20);
         await this.host.playDialogueIndex(5);
 
         const crystalIds = [209, 210, 211, 212, 213, 214];
@@ -2434,8 +2434,8 @@ export class ScenarioDirector {
       }
 
       case 21: {
-        // Ch 22 (`遠古的呼喚`) Post: Formation + `Choreo 65, 66` + Lightning Teleportation into Sky!
-        this.applyPostFormation(22);
+        // Ch 22 (`遠古的呼喚`, `ch_21`) Post: Formation + `Choreo 65, 66` + Lightning Teleportation into Sky!
+        this.applyPostFormation(21);
         await this.host.playDialogueIndex(4);
         await this.playChoreo(65);
         await this.host.playDialogueIndex(5);
