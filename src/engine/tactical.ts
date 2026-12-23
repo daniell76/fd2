@@ -2151,6 +2151,8 @@ export interface AiDecision {
   destY: number;
   targetUnit?: BattleUnit;
   spell?: SpellDef;
+  spellTargetX?: number;
+  spellTargetY?: number;
   useItemBagIdx?: number;
   itemTargetX?: number;
   itemTargetY?: number;
@@ -2706,18 +2708,44 @@ export function chooseAiAction(
 
       if (sp.targetType === 'ally') {
         for (const node of spellOriginNodes) {
-          for (const ally of friendlyUnits) {
-            if (manhattan(node.x, node.y, ally.x, ally.y) > sp.castRange) continue;
+          // For AoE support/healing spells (`#14 回復術`, `#15 再生術`, `#16 神恩術`, `#17..#21`, `#34`),
+          // enumerate ALL valid cast tiles within `castRange` (including empty tiles!) so healers maximize
+          // effective reach (`castRange + aoe`) AND multi-target AoE coverage!
+          const candidateTiles: { tx: number; ty: number }[] = [];
+          if (sp.aoe > 0 && sp.castRange > 0 && !sp.isLinear) {
+            const minX = Math.max(0, node.x - sp.castRange);
+            const maxX = Math.min(chapter.width - 1, node.x + sp.castRange);
+            const minY = Math.max(0, node.y - sp.castRange);
+            const maxY = Math.min(chapter.height - 1, node.y + sp.castRange);
+            for (let ty = minY; ty <= maxY; ty++) {
+              for (let tx = minX; tx <= maxX; tx++) {
+                if (manhattan(node.x, node.y, tx, ty) > sp.castRange) continue;
+                if (friendlyUnits.some((u) => manhattan(tx, ty, u.x, u.y) <= sp.aoe)) {
+                  candidateTiles.push({ tx, ty });
+                }
+              }
+            }
+          } else {
+            for (const ally of friendlyUnits) {
+              if (manhattan(node.x, node.y, ally.x, ally.y) <= sp.castRange) {
+                candidateTiles.push({ tx: ally.x, ty: ally.y });
+              }
+            }
+          }
+
+          for (const { tx, ty } of candidateTiles) {
+            const blast = new Set(
+              getSpellBlastTiles(node.x, node.y, tx, ty, sp, chapter).map(([bx, by]) => coordKey(bx, by))
+            );
+            const hitAllies = friendlyUnits.filter((u) => blast.has(coordKey(u.x, u.y)));
+            if (hitAllies.length === 0) continue;
+
             let magScore = 0;
             let magSub = 0;
 
             if (sp.power > 0) {
               // Healing spells (`13 治療術, 14 回復術, 15 再生術, 16 神恩術` — `fn_23415 @23585..23726`)
-              const blast = new Set(
-                getSpellBlastTiles(node.x, node.y, ally.x, ally.y, sp, chapter).map(([bx, by]) => coordKey(bx, by))
-              );
-              for (const u of friendlyUnits) {
-                if (!blast.has(coordKey(u.x, u.y))) continue;
+              for (const u of hitAllies) {
                 const uHas0x80 =
                   (u.aiMode & 0x80) !== 0 ||
                   u.faction === 'player' ||
@@ -2733,24 +2761,46 @@ export function chooseAiAction(
                 magScore += s;
                 magSub += 1 - u.hp / Math.max(1, u.maxHp);
               }
-            } else if (sp.id === 20 && ally.poisonTurns > 0) {
-              magScore = 6;
-            } else if (sp.id === 21 && ally.paralyzeTurns > 0) {
-              magScore = 6;
-            } else if (sp.id === 18 && (ally.dpBuffTurns ?? 0) === 0 && opponents.length > 0) {
-              magScore = 6;
-            } else if (sp.id === 17 && (ally.apBuffTurns ?? 0) === 0 && canUnitAttack(ally, gd) && opponents.length > 0) {
-              magScore = 6;
-            } else if (sp.id === 19 && (ally.mvBuffTurns ?? 0) === 0 && opponents.length > 0) {
-              magScore = 6;
+            } else if (sp.id === 20) {
+              for (const u of hitAllies) {
+                if (u.poisonTurns > 0) {
+                  magScore += 6;
+                  magSub += 1;
+                }
+              }
+            } else if (sp.id === 21) {
+              for (const u of hitAllies) {
+                if (u.paralyzeTurns > 0) {
+                  magScore += 6;
+                  magSub += 1;
+                }
+              }
+            } else if (sp.id === 18 && opponents.length > 0) {
+              for (const u of hitAllies) {
+                if ((u.dpBuffTurns ?? 0) === 0) {
+                  magScore += 6;
+                  magSub += 1;
+                }
+              }
+            } else if (sp.id === 17 && opponents.length > 0) {
+              for (const u of hitAllies) {
+                if ((u.apBuffTurns ?? 0) === 0 && canUnitAttack(u, gd)) {
+                  magScore += 6;
+                  magSub += 1;
+                }
+              }
+            } else if (sp.id === 19 && opponents.length > 0) {
+              for (const u of hitAllies) {
+                if ((u.mvBuffTurns ?? 0) === 0) {
+                  magScore += 6;
+                  magSub += 1;
+                }
+              }
             } else if (sp.id === 34 && opponents.length > 0) {
-              const blast = new Set(
-                getSpellBlastTiles(node.x, node.y, ally.x, ally.y, sp, chapter).map(([bx, by]) => coordKey(bx, by))
-              );
-              for (const u of friendlyUnits) {
-                if (!blast.has(coordKey(u.x, u.y))) continue;
+              for (const u of hitAllies) {
                 if ((u.apBuffTurns ?? 0) === 0 || (u.dpBuffTurns ?? 0) === 0 || (u.mvBuffTurns ?? 0) === 0) {
                   magScore += 6;
+                  magSub += 1;
                 }
               }
             }
@@ -2759,18 +2809,47 @@ export function chooseAiAction(
               bestMagicScore = magScore;
               bestMagicSubTie = magSub;
               bestMagicIsSupport = true;
-              bestMagicDecision = { destX: node.x, destY: node.y, targetUnit: ally, spell: sp };
+              bestMagicDecision = {
+                destX: node.x,
+                destY: node.y,
+                targetUnit: hitAllies[0],
+                spell: sp,
+                spellTargetX: tx,
+                spellTargetY: ty,
+              };
             }
           }
         }
       } else if (opponents.length > 0) {
         for (const node of spellOriginNodes) {
-          for (const opp of opponents) {
-            const d = manhattan(node.x, node.y, opp.x, opp.y);
-            const inRange = sp.castRange === 0 ? d <= sp.aoe : d >= 1 && d <= sp.castRange;
-            if (!inRange) continue;
+          // For AoE offensive/status spells, also allow aiming at empty tiles within `castRange` to maximize
+          // reach (`castRange + aoe`) and multi-target coverage!
+          const candidateTiles: { tx: number; ty: number }[] = [];
+          if (sp.aoe > 0 && sp.castRange > 0 && !sp.isLinear) {
+            const minX = Math.max(0, node.x - sp.castRange);
+            const maxX = Math.min(chapter.width - 1, node.x + sp.castRange);
+            const minY = Math.max(0, node.y - sp.castRange);
+            const maxY = Math.min(chapter.height - 1, node.y + sp.castRange);
+            for (let ty = minY; ty <= maxY; ty++) {
+              for (let tx = minX; tx <= maxX; tx++) {
+                const d = manhattan(node.x, node.y, tx, ty);
+                if (d < 1 || d > sp.castRange) continue;
+                if (opponents.some((o) => manhattan(tx, ty, o.x, o.y) <= sp.aoe)) {
+                  candidateTiles.push({ tx, ty });
+                }
+              }
+            }
+          } else {
+            for (const opp of opponents) {
+              const d = manhattan(node.x, node.y, opp.x, opp.y);
+              const inRange = sp.castRange === 0 ? d <= sp.aoe : d >= 1 && d <= sp.castRange;
+              if (inRange) candidateTiles.push({ tx: opp.x, ty: opp.y });
+            }
+          }
+
+          for (const { tx, ty } of candidateTiles) {
             const blast = new Set(
-              getSpellBlastTiles(node.x, node.y, opp.x, opp.y, sp, chapter).map(([bx, by]) => coordKey(bx, by))
+              getSpellBlastTiles(node.x, node.y, tx, ty, sp, chapter).map(([bx, by]) => coordKey(bx, by))
             );
             const hitOpps = opponents.filter((o) => blast.has(coordKey(o.x, o.y)));
             if (hitOpps.length === 0) continue;
@@ -2790,7 +2869,14 @@ export function chooseAiAction(
                 bestMagicScore = magScore;
                 bestMagicSubTie = validTargets.length;
                 bestMagicIsSupport = sp.id !== 35;
-                bestMagicDecision = { destX: node.x, destY: node.y, targetUnit: opp, spell: sp };
+                bestMagicDecision = {
+                  destX: node.x,
+                  destY: node.y,
+                  targetUnit: validTargets[0],
+                  spell: sp,
+                  spellTargetX: tx,
+                  spellTargetY: ty,
+                };
               }
             } else if (sp.power > 0 || sp.spellCategory === 'special_tech') {
               // Offensive spells (`0..12, 24, 28..33` — `fn_23415 @23467..23583`):
@@ -2814,7 +2900,14 @@ export function chooseAiAction(
                 bestMagicScore = magScore;
                 bestMagicSubTie = magSub;
                 bestMagicIsSupport = false;
-                bestMagicDecision = { destX: node.x, destY: node.y, targetUnit: opp, spell: sp };
+                bestMagicDecision = {
+                  destX: node.x,
+                  destY: node.y,
+                  targetUnit: nonImmuneHits[0],
+                  spell: sp,
+                  spellTargetX: tx,
+                  spellTargetY: ty,
+                };
               }
             }
           }

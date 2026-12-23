@@ -3930,10 +3930,16 @@ class FlameDragonWebApp {
         const ix = decision.itemTargetX ?? decision.targetUnit.x;
         const iy = decision.itemTargetY ?? decision.targetUnit.y;
         await this.performItemUseAtTile(actor, decision.useItemBagIdx, ix, iy, decision.targetUnit);
-      } else if (decision.spell && decision.targetUnit && isUnitActiveOnMap(decision.targetUnit)) {
-        await this.ensureTileVisibleOnMap(decision.targetUnit.x, decision.targetUnit.y, 100);
+      } else if (
+        decision.spell &&
+        ((decision.spellTargetX !== undefined && decision.spellTargetY !== undefined) ||
+          (decision.targetUnit && isUnitActiveOnMap(decision.targetUnit)))
+      ) {
+        const sx = decision.spellTargetX ?? decision.targetUnit!.x;
+        const sy = decision.spellTargetY ?? decision.targetUnit!.y;
+        await this.ensureTileVisibleOnMap(sx, sy, 100);
         await this.waitMapBeat(45);
-        await this.performSpellCast(actor, decision.spell, decision.targetUnit.x, decision.targetUnit.y);
+        await this.performSpellCast(actor, decision.spell, sx, sy);
       } else if (decision.targetUnit && isUnitActiveOnMap(decision.targetUnit)) {
         await this.ensureTileVisibleOnMap(decision.targetUnit.x, decision.targetUnit.y, 100);
         await this.waitMapBeat(45);
@@ -4390,10 +4396,16 @@ class FlameDragonWebApp {
         const ix = decision.itemTargetX ?? decision.targetUnit.x;
         const iy = decision.itemTargetY ?? decision.targetUnit.y;
         await this.performItemUseAtTile(actor, decision.useItemBagIdx, ix, iy, decision.targetUnit);
-      } else if (decision.spell && decision.targetUnit && isUnitActiveOnMap(decision.targetUnit)) {
-        await this.ensureTileVisibleOnMap(decision.targetUnit.x, decision.targetUnit.y, 100);
+      } else if (
+        decision.spell &&
+        ((decision.spellTargetX !== undefined && decision.spellTargetY !== undefined) ||
+          (decision.targetUnit && isUnitActiveOnMap(decision.targetUnit)))
+      ) {
+        const sx = decision.spellTargetX ?? decision.targetUnit!.x;
+        const sy = decision.spellTargetY ?? decision.targetUnit!.y;
+        await this.ensureTileVisibleOnMap(sx, sy, 100);
         await this.waitMapBeat(45);
-        await this.performSpellCast(actor, decision.spell, decision.targetUnit.x, decision.targetUnit.y);
+        await this.performSpellCast(actor, decision.spell, sx, sy);
       } else if (decision.targetUnit && isUnitActiveOnMap(decision.targetUnit)) {
         await this.ensureTileVisibleOnMap(decision.targetUnit.x, decision.targetUnit.y, 100);
         await this.waitMapBeat(45);
