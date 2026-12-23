@@ -414,7 +414,7 @@ export function createBattleUnitFromPartyMember(
   sx: number,
   sy: number,
   gd: GameData,
-  dir: 0 | 1 | 2 | 3 = 2
+  dir: 0 | 1 | 2 | 3 = 0
 ): BattleUnit {
   const dexInfo = gd.unitDex[member.uid];
   const u: BattleUnit = {

@@ -1143,6 +1143,7 @@ class FlameDragonWebApp {
     this.playUiSfx('cursor');
     this.crossMenu.close();
     this.hideSubPopupAndForecast();
+    this.resetAllUnitsToFrontView();
     this.centerCameraOnTile(next.x, next.y);
     this.selectPlayerUnit(next);
   }
@@ -1161,6 +1162,7 @@ class FlameDragonWebApp {
     this.uiState = 'busy';
     this.crossMenu.close();
     this.hideSubPopupAndForecast();
+    this.resetAllUnitsToFrontView();
     this.battleLogEl.innerHTML = '';
     this.logMessage(
       tr(
@@ -1283,6 +1285,7 @@ class FlameDragonWebApp {
     this.uiState = 'busy';
     this.crossMenu.close();
     this.hideSubPopupAndForecast();
+    this.resetAllUnitsToFrontView();
     this.battleLogEl.innerHTML = '';
 
     // Auto-Save A: Camp / Chapter Start Checkpoint (before battle directing begins)
@@ -1313,6 +1316,8 @@ class FlameDragonWebApp {
 
     // Check Turn 1 scheduled turnEvents (e.g. Ch 12 Turn 1 EV 35)
     await this.checkScheduledTurnEvents(0);
+    // Ensure all living units start Turn 1 facing front (`dir = 0`)
+    this.resetAllUnitsToFrontView();
 
     // Auto-Save B: Turn 1 Start Checkpoint
     saveAutoSaveSlot('turn', this.snapshotSaveData());
@@ -1798,6 +1803,7 @@ class FlameDragonWebApp {
     this.uiState = 'unit_selected';
     this.crossMenu.close();
     this.hideSubPopupAndForecast();
+    this.resetAllUnitsToFrontView();
     this.updateInspectorPanel(unit);
   }
 
@@ -3798,6 +3804,7 @@ class FlameDragonWebApp {
     this.activeSpell = null;
     this.crossMenu.close();
     this.hideSubPopupAndForecast();
+    this.resetAllUnitsToFrontView();
 
     // Exact `FD2.EXE` `fn_34960 @35418` (`fn_13540()`): after completing any move/fight/spell/item/rest action,
     // reset all living units to front-facing pose (`dir = 0`)!
@@ -3978,6 +3985,7 @@ class FlameDragonWebApp {
     this.uiState = 'busy';
     this.crossMenu.close();
     this.hideSubPopupAndForecast();
+    this.resetAllUnitsToFrontView();
     // Authentic `FD2.EXE` `Obj1 + 136516` (`fn_88439(16, 1)`): One-shot 2.67s Chapter Victory Fanfare (`FDMUS[16]`)!
     this.sound.playBgmBySourceIndex(16, false);
     this.playUiSfx('fanfare');
@@ -4181,6 +4189,7 @@ class FlameDragonWebApp {
     this.targetTiles.clear();
     this.crossMenu.close();
     this.hideSubPopupAndForecast();
+    this.resetAllUnitsToFrontView();
 
     // Authentic `FD2.EXE` (`fn_41739` `L41970..42111`) End-Turn Rest Recovery:
     // Any unacted, unmoved, unpoisoned, unparalyzed player unit recovers +20% Max HP with `FDOTHER[9]` sparkles
