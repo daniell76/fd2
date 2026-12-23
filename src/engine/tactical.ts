@@ -1465,7 +1465,7 @@ export function resolveCombat(
       //   2 = Poison (`#4 黑暗劍`, `#14 淬毒刀`, `#46 黑暗弓`, `#59 黑暗杖`, `#65 毒爪`, `#66 殭屍爪`)
       //   1 = Paralyze (reserved / unused by standard weapons; paralysis comes from `#27 麻痺術` & `#35 暗邪鬼`)
       if (strikeStats.statusEffect === 2) {
-        target.poisonTurns = 99; // Persists until cured by `#20 解毒術` / `#196 解毒劑` or battle end
+        target.poisonTurns = randInclusive(2, 3);
         statusInflicted = 'poison';
       } else if (strikeStats.statusEffect === 1) {
         target.paralyzeTurns = randInclusive(2, 4);
@@ -1736,7 +1736,7 @@ export function resolveSpellCast(
         // `#22 封咒術` (Silence 2..4 turns), `#26 毒擊術` (Poison until cured), `#27 麻痺術` (Paralyze 2..4 turns),
         // and `#35 暗邪鬼` (all 3 simultaneously!) also deal 9 HP damage!
         if (spell.id === 22 || spell.id === 35) u.silenceTurns = randInclusive(2, 4);
-        if (spell.id === 26 || spell.id === 35) u.poisonTurns = 99;
+        if (spell.id === 26 || spell.id === 35) u.poisonTurns = randInclusive(2, 3);
         if (spell.id === 27 || spell.id === 35) u.paralyzeTurns = randInclusive(2, 4);
         dmg = 9;
       } else {

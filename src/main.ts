@@ -1681,7 +1681,7 @@ class FlameDragonWebApp {
 
     const statusTags: string[] = [];
     if (unit.poisonTurns > 0)
-      statusTags.push(`<span style="color:#a3e635;">${tr('中毒', '中毒', 'PSN')}</span>`);
+      statusTags.push(`<span style="color:#a3e635;">${tr('中毒', '中毒', 'PSN')}(${unit.poisonTurns})</span>`);
     if (unit.paralyzeTurns > 0)
       statusTags.push(`<span style="color:#facc15;">${tr('麻痺', '麻痹', 'PAR')}(${unit.paralyzeTurns})</span>`);
     if ((unit.silenceTurns ?? 0) > 0)
@@ -4133,7 +4133,7 @@ class FlameDragonWebApp {
             `took poison damage <strong>-${psnDmg}</strong>${u.hp <= 0 ? ' (Fallen!)' : ''}.`
           )}`
         );
-        // Authentic FD2: Poison persists until cured by `#20 解毒術` / `#196 解毒劑` or battle end.
+        u.poisonTurns--;
       }
       if (u.paralyzeTurns > 0) u.paralyzeTurns--;
       if ((u.silenceTurns ?? 0) > 0) u.silenceTurns!--;
