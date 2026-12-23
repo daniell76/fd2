@@ -1557,11 +1557,14 @@ export class ScenarioDirector {
       }
 
       case 35: {
-        // EV 35 (Ch 11 Turn 3): `pan(9, 4)` + `Wave 2` (`GLOBAL_2_15098 = 1`) + `Choreo 39` + `dlg[2]`!
-        await this.host.panCameraSmooth(9, 4, 360);
-        this.spawnWave(2, true);
-        await this.playChoreo(39);
-        await this.host.playDialogueIndex(2);
+        // EV 35: In Ch 11 (`ch_10`), spawns Wave 2 + Choreo 39 + dlg[2].
+        // In Ch 12 (`ch_11`, `turn: 1`), `dlg[2]` is `#17 米亞斯多德`'s death line (`drop.dialogue = 2`) and Wave 2 belongs to `EV 37`, so do NOT run Ch 11's script in Ch 12!
+        if (ch.id === 10) {
+          await this.host.panCameraSmooth(9, 4, 360);
+          this.spawnWave(2, true);
+          await this.playChoreo(39);
+          await this.host.playDialogueIndex(2);
+        }
         break;
       }
 
@@ -1572,7 +1575,8 @@ export class ScenarioDirector {
       }
 
       case 37: {
-        // EV 37 (Ch 12 Turn 6): `dlg[1]` + `Wave 2 (Choreo 42)` + `Wave 3 (Choreo 43)` + `Wave 4 (Choreo 44)` (`GLOBAL_2_15098 = 1`) + `dlg[2]`!
+        // EV 37 (Ch 12 defeat of `slot 15 獸人隊長`): `dlg[1]` + `Wave 2 (Choreo 42)` + `Wave 3 (Choreo 43)` + `Wave 4 (Choreo 44)`!
+        // Note: `dlg[2]` is `#17 米亞斯多德`'s death line (`drop.dialogue = 2`), NOT part of `EV 37`.
         await this.host.playDialogueIndex(1);
         await this.host.panCameraSmooth(12, 30, 340);
         this.spawnWave(2, true);
@@ -1583,7 +1587,6 @@ export class ScenarioDirector {
         await this.host.panCameraSmooth(18, 22, 340);
         this.spawnWave(4, true);
         await this.playChoreo(44);
-        await this.host.playDialogueIndex(2);
         break;
       }
 
