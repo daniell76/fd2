@@ -1074,6 +1074,57 @@ export class ModalController {
     };
 
     let savedDockScrollTop = 0;
+    let draggedSlotIdx: number | null = null;
+
+    const transferItemToAlly = (fromSlot: number, targetIdx: number): boolean => {
+      const gd = this.assets.gameData;
+      const srcMember = party[selectedMemberIdx];
+      const target = party[targetIdx];
+      if (!srcMember || !target || targetIdx === selectedMemberIdx) return false;
+      if (srcMember.items[fromSlot] === undefined) return false;
+      const srcName = getLocalizedUnitName(srcMember.uid, srcMember.nameZh ?? '');
+      const dstName = getLocalizedUnitName(target.uid, target.nameZh ?? '');
+      if (target.items.length >= 8) {
+        roomFeedbackMsg = tr(
+          `⚠️ ${dstName} 道具袋已滿（8/8），無法接收道具！`,
+          `⚠️ ${dstName} 道具袋已满（8/8），无法接收道具！`,
+          `⚠️ ${dstName}'s bag is full (8/8)!`
+        );
+        this.sound.playSfx('cancel');
+        renderBody();
+        return false;
+      }
+      // Check whether the moved item was currently equipped on the original hero
+      let eqWSlot = -1;
+      let eqASlot = -1;
+      for (let i = 0; i < srcMember.items.length; i++) {
+        const itCheck = gd.items[srcMember.items[i]];
+        if (!itCheck) continue;
+        if (eqWSlot < 0 && itCheck.category === 'weapon' && canUnitEquipItem(srcMember, itCheck, gd)) eqWSlot = i;
+        if (eqASlot < 0 && itCheck.category === 'armor' && canUnitEquipItem(srcMember, itCheck, gd)) eqASlot = i;
+      }
+      const wasEquipped = fromSlot === eqWSlot || fromSlot === eqASlot;
+      // Removing from `srcMember.items` immediately unequips it from the original hero
+      const [iid] = srcMember.items.splice(fromSlot, 1);
+      const it = gd.items[iid];
+      target.items.push(iid);
+      transferSlotIdx = null;
+      draggedSlotIdx = null;
+      roomFeedbackMsg = wasEquipped
+        ? tr(
+            `📦 ${srcName} 已卸下並將「${it?.nameZh ?? ''}」交給 ${dstName}！`,
+            `📦 ${srcName} 已卸下并将「${it?.nameZh ?? ''}」交给 ${dstName}！`,
+            `📦 ${srcName} unequipped and passed ${it?.nameZh ?? ''} to ${dstName}!`
+          )
+        : tr(
+            `📦 ${srcName} 已將「${it?.nameZh ?? ''}」交給 ${dstName}！`,
+            `📦 ${srcName} 已将「${it?.nameZh ?? ''}」交给 ${dstName}！`,
+            `📦 ${srcName} passed ${it?.nameZh ?? ''} to ${dstName}!`
+          );
+      this.sound.playSfx('confirm');
+      renderAll();
+      return true;
+    };
 
     const bindMemberSelector = () => {
       const dock = this.bodyEl.querySelector<HTMLElement>('.room-hero-dock');
@@ -1081,11 +1132,31 @@ export class ModalController {
         dock.scrollTop = savedDockScrollTop;
       }
       this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-midx]').forEach((b) => {
+        const targetIdx = Number(b.dataset.midx);
         b.addEventListener('click', () => {
-          selectedMemberIdx = Number(b.dataset.midx);
+          selectedMemberIdx = targetIdx;
           transferSlotIdx = null;
           this.sound.playSfx('cursor');
           renderBody();
+        });
+        b.addEventListener('dragover', (e) => {
+          if (draggedSlotIdx === null || targetIdx === selectedMemberIdx) return;
+          e.preventDefault();
+          const target = party[targetIdx];
+          const canReceive = Boolean(target && target.items.length < 8);
+          if (e.dataTransfer) e.dataTransfer.dropEffect = canReceive ? 'move' : 'none';
+          b.classList.toggle('drag-over-valid', canReceive);
+          b.classList.toggle('drag-over-full', !canReceive);
+        });
+        b.addEventListener('dragleave', () => {
+          b.classList.remove('drag-over-valid', 'drag-over-full');
+        });
+        b.addEventListener('drop', (e) => {
+          e.preventDefault();
+          b.classList.remove('drag-over-valid', 'drag-over-full');
+          const rawSlot = draggedSlotIdx ?? Number(e.dataTransfer?.getData('text/plain'));
+          if (!Number.isFinite(rawSlot) || rawSlot < 0) return;
+          transferItemToAlly(rawSlot, targetIdx);
         });
       });
     };
@@ -1320,7 +1391,7 @@ export class ModalController {
         </div>
       `;
 
-      const buildInventoryCardsHtml = (mode: 'equip' | 'sell', allowTransfer = false) => {
+      const buildInventoryCardsHtml = (mode: 'equip' | 'sell', allowTransfer = true) => {
         const permLabel = tr('永久', '永久', 'Permanent');
         const eq = getMemberEquipped(member);
         if (member.items.length === 0) {
@@ -1361,6 +1432,11 @@ export class ModalController {
             : '';
         return `
           ${transferBarHtml}
+          ${
+            allowTransfer && party.length > 1
+              ? `<div class="room-drag-hint">💡 ${tr('拖曳任一道具到上方隊友頭像即可直接傳遞（已裝備會自動卸下）', '拖拽任一道具到上方队友头像即可直接传递（已装备会自动卸下）', 'Drag any item onto a teammate portrait above to transfer (equipped gear auto-unequips)')}</div>`
+              : ''
+          }
           <div class="room-cards-grid">
             ${member.items
               .map((iid, slotIdx) => {
@@ -1396,8 +1472,9 @@ export class ModalController {
                                       ? `MV +${it.useVal} (${permLabel})`
                                       : tr('消耗品', '消耗品', 'Consumable');
                 return `
-                  <div class="room-item-card ${isEquippedPrimary ? 'equipped' : ''} ${transferSlotIdx === slotIdx ? 'transfer-selected' : ''}">
+                  <div class="room-item-card ${isEquippedPrimary ? 'equipped' : ''} ${transferSlotIdx === slotIdx ? 'transfer-selected' : ''}" ${allowTransfer && party.length > 1 ? `draggable="true" data-drag-slot="${slotIdx}"` : ''}>
                     <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                      ${allowTransfer && party.length > 1 ? `<span class="room-drag-grip" title="${tr('拖曳傳遞給隊友', '拖拽传递给队友', 'Drag to transfer')}">⋮⋮</span>` : ''}
                       <div class="room-item-emblem">${getItemEmblem(it)}</div>
                       <div style="min-width:0;">
                         <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
@@ -1419,7 +1496,7 @@ export class ModalController {
                           : ''
                       }
                       ${
-                        mode === 'equip' && allowTransfer && party.length > 1
+                        allowTransfer && party.length > 1
                           ? `<button class="btn btn-sm" data-transfer-pick="${slotIdx}" type="button">${tr('傳遞', '传递', 'Give')}</button>`
                           : ''
                       }
@@ -1491,20 +1568,27 @@ export class ModalController {
         this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-transfer-to]').forEach((btn) => {
           btn.addEventListener('click', () => {
             if (transferSlotIdx === null) return;
-            const targetIdx = Number(btn.dataset.transferTo);
-            const target = party[targetIdx];
-            if (!target || target.items.length >= 8 || member.items[transferSlotIdx] === undefined) return;
-            const [iid] = member.items.splice(transferSlotIdx, 1);
-            const it = gd.items[iid];
-            target.items.push(iid);
-            transferSlotIdx = null;
-            roomFeedbackMsg = tr(
-              `📦 ${member.nameZh ?? ''} 已將「${it?.nameZh ?? ''}」交給 ${target.nameZh ?? ''}！`,
-              `📦 ${member.nameZh ?? ''} 已将「${it?.nameZh ?? ''}」交给 ${target.nameZh ?? ''}！`,
-              `📦 ${member.nameZh ?? ''} passed ${it?.nameZh ?? ''} to ${target.nameZh ?? ''}!`
-            );
-            this.sound.playSfx('confirm');
-            renderAll();
+            transferItemToAlly(transferSlotIdx, Number(btn.dataset.transferTo));
+          });
+        });
+        this.bodyEl.querySelectorAll<HTMLElement>('[data-drag-slot]').forEach((card) => {
+          const slotIdx = Number(card.dataset.dragSlot);
+          card.addEventListener('dragstart', (e) => {
+            draggedSlotIdx = slotIdx;
+            card.classList.add('dragging');
+            this.bodyEl.querySelector('.room-hero-dock')?.classList.add('drop-active');
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', String(slotIdx));
+            }
+          });
+          card.addEventListener('dragend', () => {
+            draggedSlotIdx = null;
+            card.classList.remove('dragging');
+            this.bodyEl.querySelector('.room-hero-dock')?.classList.remove('drop-active');
+            this.bodyEl.querySelectorAll('.room-hero-chip').forEach((chip) => {
+              chip.classList.remove('drag-over-valid', 'drag-over-full');
+            });
           });
         });
         this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-sell]').forEach((btn) => {
