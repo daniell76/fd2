@@ -1681,7 +1681,7 @@ class FlameDragonWebApp {
 
     const statusTags: string[] = [];
     if (unit.poisonTurns > 0)
-      statusTags.push(`<span style="color:#a3e635;">${tr('中毒', '中毒', 'PSN')}(${unit.poisonTurns})</span>`);
+      statusTags.push(`<span style="color:#a3e635;">${tr('中毒', '中毒', 'PSN')}</span>`);
     if (unit.paralyzeTurns > 0)
       statusTags.push(`<span style="color:#facc15;">${tr('麻痺', '麻痹', 'PAR')}(${unit.paralyzeTurns})</span>`);
     if ((unit.silenceTurns ?? 0) > 0)
@@ -3243,13 +3243,43 @@ class FlameDragonWebApp {
 
     const totalDmgToDef = outcome.strikes.filter((s) => s.fromAttacker).reduce((acc, s) => acc + s.damage, 0);
     const totalDmgToAtk = outcome.strikes.filter((s) => !s.fromAttacker).reduce((acc, s) => acc + s.damage, 0);
+    const defInflicted = outcome.strikes.find((s) => s.fromAttacker && s.statusInflicted)?.statusInflicted;
+    const atkInflicted = outcome.strikes.find((s) => !s.fromAttacker && s.statusInflicted)?.statusInflicted;
+    if (defInflicted && defender.hp > 0) {
+      this.spawnMapFlash(
+        defender.x,
+        defender.y,
+        defInflicted === 'poison' ? '#a3e635' : '#facc15',
+        defInflicted === 'poison' ? tr('中毒!', '中毒!', 'POISON!') : tr('麻痺!', '麻痹!', 'PARALYZE!')
+      );
+    }
+    if (atkInflicted && attacker.hp > 0) {
+      this.spawnMapFlash(
+        attacker.x,
+        attacker.y,
+        atkInflicted === 'poison' ? '#a3e635' : '#facc15',
+        atkInflicted === 'poison' ? tr('中毒!', '中毒!', 'POISON!') : tr('麻痺!', '麻痹!', 'PARALYZE!')
+      );
+    }
+    const defStatusNote =
+      defInflicted && defender.hp > 0
+        ? defInflicted === 'poison'
+          ? tr('（中毒！）', '（中毒！）', ' (Poisoned!)')
+          : tr('（麻痺！）', '（麻痹！）', ' (Paralyzed!)')
+        : '';
+    const atkStatusNote =
+      atkInflicted && attacker.hp > 0
+        ? atkInflicted === 'poison'
+          ? tr('（中毒！）', '（中毒！）', ' (Poisoned!)')
+          : tr('（麻痺！）', '（麻痹！）', ' (Paralyzed!)')
+        : '';
     const atkHtml = this.assets.glyphsToHtml(attacker.nameGlyphs, attacker.faction === 'player' ? 'gold' : 'crimson', 14, attacker.nameZh);
     const defHtml = this.assets.glyphsToHtml(defender.nameGlyphs, defender.faction === 'player' ? 'gold' : 'crimson', 14, defender.nameZh);
     this.logMessage(
       tr(
-        `${atkHtml} 攻擊 ${defHtml} 造成 <strong>${totalDmgToDef}</strong> 傷害${defender.hp <= 0 ? '（擊破！）' : ''}${totalDmgToAtk > 0 ? `，反擊受創 <strong>${totalDmgToAtk}</strong>${attacker.hp <= 0 ? '（陣亡！）' : ''}` : ''}。`,
-        `${atkHtml} 攻击 ${defHtml} 造成 <strong>${totalDmgToDef}</strong> 伤害${defender.hp <= 0 ? '（击破！）' : ''}${totalDmgToAtk > 0 ? `，反击受创 <strong>${totalDmgToAtk}</strong>${attacker.hp <= 0 ? '（阵亡！）' : ''}` : ''}。`,
-        `${atkHtml} attacked ${defHtml} for <strong>${totalDmgToDef}</strong> damage${defender.hp <= 0 ? ' (Defeated!)' : ''}${totalDmgToAtk > 0 ? `, counter-hit for <strong>${totalDmgToAtk}</strong>${attacker.hp <= 0 ? ' (Fallen!)' : ''}` : ''}.`
+        `${atkHtml} 攻擊 ${defHtml} 造成 <strong>${totalDmgToDef}</strong> 傷害${defender.hp <= 0 ? '（擊破！）' : defStatusNote}${totalDmgToAtk > 0 ? `，反擊受創 <strong>${totalDmgToAtk}</strong>${attacker.hp <= 0 ? '（陣亡！）' : atkStatusNote}` : ''}。`,
+        `${atkHtml} 攻击 ${defHtml} 造成 <strong>${totalDmgToDef}</strong> 伤害${defender.hp <= 0 ? '（击破！）' : defStatusNote}${totalDmgToAtk > 0 ? `，反击受创 <strong>${totalDmgToAtk}</strong>${attacker.hp <= 0 ? '（阵亡！）' : atkStatusNote}` : ''}。`,
+        `${atkHtml} attacked ${defHtml} for <strong>${totalDmgToDef}</strong> damage${defender.hp <= 0 ? ' (Defeated!)' : defStatusNote}${totalDmgToAtk > 0 ? `, counter-hit for <strong>${totalDmgToAtk}</strong>${attacker.hp <= 0 ? ' (Fallen!)' : atkStatusNote}` : ''}.`
       )
     );
 
@@ -3475,6 +3505,24 @@ class FlameDragonWebApp {
         );
       }
       await this.playOnMapSpellAndNumbersAnim(spell, res.affected);
+    }
+
+    // Flash inflicted status labels on surviving targets for status spells (`#22 封咒術`, `#26 毒擊術`, `#27 麻痺術`, `#35 暗邪鬼`)
+    if (spell.id === 22 || spell.id === 26 || spell.id === 27 || spell.id === 35) {
+      const stLabel =
+        spell.id === 22
+          ? tr('封咒!', '封咒!', 'SILENCE!')
+          : spell.id === 26
+            ? tr('中毒!', '中毒!', 'POISON!')
+            : spell.id === 27
+              ? tr('麻痺!', '麻痹!', 'PARALYZE!')
+              : tr('異常!', '异常!', 'AILMENT!');
+      const stColor = spell.id === 22 ? '#f87171' : spell.id === 26 ? '#a3e635' : '#facc15';
+      for (const entry of res.affected) {
+        if (entry.hit && entry.unit.hp > 0) {
+          this.spawnMapFlash(entry.unit.x, entry.unit.y, stColor, stLabel);
+        }
+      }
     }
 
     // Authentic `FD2.EXE` `fn_56165`: Simultaneous clockwise spin + 12-frame explosion on the map for all enemies killed by the spell!
@@ -4085,7 +4133,7 @@ class FlameDragonWebApp {
             `took poison damage <strong>-${psnDmg}</strong>${u.hp <= 0 ? ' (Fallen!)' : ''}.`
           )}`
         );
-        u.poisonTurns--;
+        // Authentic FD2: Poison persists until cured by `#20 解毒術` / `#196 解毒劑` or battle end.
       }
       if (u.paralyzeTurns > 0) u.paralyzeTurns--;
       if ((u.silenceTurns ?? 0) > 0) u.silenceTurns!--;
@@ -4643,6 +4691,31 @@ class FlameDragonWebApp {
         ctx.fillStyle =
           u.faction === 'player' ? '#49b6ff' : u.faction === 'ally' ? '#52de97' : '#f05a50';
         ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
+      }
+
+      // Compact on-map status badges (`毒` Poison, `麻` Paralyze, `封` Silence) so ailments are immediately visible
+      if (!isCutscene && u.hp > 0 && (u.poisonTurns > 0 || u.paralyzeTurns > 0 || (u.silenceTurns ?? 0) > 0)) {
+        const pills: { ch: string; bg: string; fg: string }[] = [];
+        if (u.poisonTurns > 0) pills.push({ ch: tr('毒', '毒', 'P'), bg: '#365314', fg: '#bef264' });
+        if (u.paralyzeTurns > 0) pills.push({ ch: tr('麻', '麻', 'Z'), bg: '#713f12', fg: '#fde047' });
+        if ((u.silenceTurns ?? 0) > 0) pills.push({ ch: tr('封', '封', 'S'), bg: '#7f1d1d', fg: '#fca5a5' });
+        const pillSz = Math.max(12, Math.round(tilePx * 0.30));
+        ctx.save();
+        ctx.font = `bold ${Math.max(9, pillSz - 3)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let pi = 0; pi < pills.length; pi++) {
+          const px = dx + tilePx - pillSz - 1 - pi * (pillSz + 1);
+          const py = dy + 1;
+          ctx.fillStyle = pills[pi].bg;
+          ctx.fillRect(px, py, pillSz, pillSz);
+          ctx.strokeStyle = pills[pi].fg;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, pillSz - 1, pillSz - 1);
+          ctx.fillStyle = pills[pi].fg;
+          ctx.fillText(pills[pi].ch, px + pillSz / 2, py + pillSz / 2 + 0.5);
+        }
+        ctx.restore();
       }
     }
 
