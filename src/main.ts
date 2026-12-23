@@ -1683,7 +1683,9 @@ class FlameDragonWebApp {
     if (unit.poisonTurns > 0)
       statusTags.push(`<span style="color:#a3e635;">${tr('中毒', '中毒', 'PSN')}(${unit.poisonTurns})</span>`);
     if (unit.paralyzeTurns > 0)
-      statusTags.push(`<span style="color:#facc15;">${tr('麻痺', '麻痹', 'PAR')}(${unit.paralyzeTurns})</span>`);
+      statusTags.push(
+        `<span style="color:#facc15;">${tr('麻痺', '麻痹', 'PAR')}${unit.paralyzeTurns < 90 ? `(${unit.paralyzeTurns})` : ''}</span>`
+      );
     if ((unit.silenceTurns ?? 0) > 0)
       statusTags.push(`<span style="color:#f87171;">${tr('封咒', '封咒', 'SIL')}(${unit.silenceTurns})</span>`);
     if ((unit.apBuffTurns ?? 0) > 0)
@@ -4141,7 +4143,7 @@ class FlameDragonWebApp {
         );
         u.poisonTurns--;
       }
-      if (u.paralyzeTurns > 0) u.paralyzeTurns--;
+      if (u.paralyzeTurns > 0 && u.paralyzeTurns < 90) u.paralyzeTurns--;
       if ((u.silenceTurns ?? 0) > 0) u.silenceTurns!--;
       if ((u.apBuffTurns ?? 0) > 0) u.apBuffTurns!--;
       if ((u.dpBuffTurns ?? 0) > 0) u.dpBuffTurns!--;

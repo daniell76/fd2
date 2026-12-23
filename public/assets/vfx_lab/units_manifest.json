@@ -2662,6 +2662,51 @@
         "frameCount": 6,
         "isRemote": true
       }
+    },
+    {
+      "uid": 133,
+      "nameZh": "女村民",
+      "nameEn": "Female Villager",
+      "classNameZh": "女村民",
+      "classEn": "Villager",
+      "role": "villager",
+      "side": "player",
+      "cameraOrientation": "up_left",
+      "cutinFacing": "left",
+      "dir": "assets/vfx_lab/units/u_133",
+      "overallPass": true,
+      "heightCm": 165,
+      "displayScale": 1.05
+    },
+    {
+      "uid": 134,
+      "nameZh": "男村民",
+      "nameEn": "Male Villager",
+      "classNameZh": "男村民",
+      "classEn": "Villager",
+      "role": "villager",
+      "side": "player",
+      "cameraOrientation": "up_left",
+      "cutinFacing": "left",
+      "dir": "assets/vfx_lab/units/u_134",
+      "overallPass": true,
+      "heightCm": 174,
+      "displayScale": 1.1
+    },
+    {
+      "uid": 135,
+      "nameZh": "卡納恩三世",
+      "nameEn": "King Canaan III",
+      "classNameZh": "國王",
+      "classEn": "King",
+      "role": "villager",
+      "side": "player",
+      "cameraOrientation": "up_left",
+      "cutinFacing": "left",
+      "dir": "assets/vfx_lab/units/u_135",
+      "overallPass": true,
+      "heightCm": 182,
+      "displayScale": 1.16
     }
   ],
   "totalUnits": 121,

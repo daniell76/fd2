@@ -935,7 +935,11 @@ export class ScenarioDirector {
       }
 
       case 9: {
-        // Chapter 10 (`洞窟中的激戰` — King Canaan III `#135`, `#11 索菲亞`, `#6 萊汀`)
+        // Chapter 10 (`洞窟中的激戰` — King Canaan III `#135` `slot 50` & `#11 索菲亞` `slot 51` start paralyzed in their cells!)
+        const king = this.host.getSlots()[50];
+        const sophia = this.host.getSlots()[51];
+        if (king) king.paralyzeTurns = 99;
+        if (sophia) sophia.paralyzeTurns = 99;
         await this.host.panCameraSmooth(15, 5, 380);
         await this.host.playDialogueIndex(0);
         this.focusSlot(0);
@@ -2259,6 +2263,10 @@ export class ScenarioDirector {
 
       case 9: {
         // Ch 10 (`洞窟中的激戰`) Post: `#11 索菲亞` (carrying `#209 黃金徽章`!) & `#6 萊汀` join!
+        const king = this.host.getSlots()[50];
+        const sophia = this.host.getSlots()[51];
+        if (king) king.paralyzeTurns = 0;
+        if (sophia) sophia.paralyzeTurns = 0;
         await this.host.playDialogueIndex(4);
         await this.playChoreo(37);
         await this.host.playDialogueIndex(5);
