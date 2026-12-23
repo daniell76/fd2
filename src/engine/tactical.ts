@@ -2762,46 +2762,42 @@ export function chooseAiAction(
                 magSub += 1 - u.hp / Math.max(1, u.maxHp);
               }
             } else if (sp.id === 20) {
-              for (const u of hitAllies) {
-                if (u.poisonTurns > 0) {
-                  magScore += 6;
-                  magSub += 1;
-                }
+              const cnt = hitAllies.filter((u) => u.poisonTurns > 0).length;
+              if (cnt > 0) {
+                magScore = 6;
+                magSub = cnt;
               }
             } else if (sp.id === 21) {
-              for (const u of hitAllies) {
-                if (u.paralyzeTurns > 0) {
-                  magScore += 6;
-                  magSub += 1;
-                }
+              const cnt = hitAllies.filter((u) => u.paralyzeTurns > 0).length;
+              if (cnt > 0) {
+                magScore = 6;
+                magSub = cnt;
               }
             } else if (sp.id === 18 && opponents.length > 0) {
-              for (const u of hitAllies) {
-                if ((u.dpBuffTurns ?? 0) === 0) {
-                  magScore += 6;
-                  magSub += 1;
-                }
+              const cnt = hitAllies.filter((u) => (u.dpBuffTurns ?? 0) === 0).length;
+              if (cnt > 0) {
+                magScore = 6;
+                magSub = cnt;
               }
             } else if (sp.id === 17 && opponents.length > 0) {
-              for (const u of hitAllies) {
-                if ((u.apBuffTurns ?? 0) === 0 && canUnitAttack(u, gd)) {
-                  magScore += 6;
-                  magSub += 1;
-                }
+              const cnt = hitAllies.filter((u) => (u.apBuffTurns ?? 0) === 0 && canUnitAttack(u, gd)).length;
+              if (cnt > 0) {
+                magScore = 6;
+                magSub = cnt;
               }
             } else if (sp.id === 19 && opponents.length > 0) {
-              for (const u of hitAllies) {
-                if ((u.mvBuffTurns ?? 0) === 0) {
-                  magScore += 6;
-                  magSub += 1;
-                }
+              const cnt = hitAllies.filter((u) => (u.mvBuffTurns ?? 0) === 0).length;
+              if (cnt > 0) {
+                magScore = 6;
+                magSub = cnt;
               }
             } else if (sp.id === 34 && opponents.length > 0) {
-              for (const u of hitAllies) {
-                if ((u.apBuffTurns ?? 0) === 0 || (u.dpBuffTurns ?? 0) === 0 || (u.mvBuffTurns ?? 0) === 0) {
-                  magScore += 6;
-                  magSub += 1;
-                }
+              const cnt = hitAllies.filter(
+                (u) => (u.apBuffTurns ?? 0) === 0 || (u.dpBuffTurns ?? 0) === 0 || (u.mvBuffTurns ?? 0) === 0
+              ).length;
+              if (cnt > 0) {
+                magScore = 6 * cnt;
+                magSub = cnt;
               }
             }
 
@@ -2855,7 +2851,10 @@ export function chooseAiAction(
             if (hitOpps.length === 0) continue;
 
             if (sp.id === 22 || sp.id === 26 || sp.id === 27 || sp.id === 35) {
-              // Status ailment spells (`22 封咒術`, `26 毒擊術`, `27 麻痹術`, `35 暗邪鬼`):
+              // Status ailment spells (`22 封咒術`, `26 毒擊術`, `27 麻痺術`, `35 暗邪鬼`):
+              // Authentic `FD2.EXE` `fn_23415`: standard status spells (`22/26/27`) score a flat `6` so offensive
+              // attack spells (`8` per non-lethal / `24` per lethal) ALWAYS take priority whenever in range!
+              // `validTargets.length` is used purely as the tiebreaker to pick the best AoE placement.
               const validTargets = hitOpps.filter((o) => {
                 if (sp.id === 22) return o.spells.length > 0 && o.mp > 0 && (o.silenceTurns ?? 0) === 0;
                 if (sp.id === 26) return o.poisonTurns === 0;
@@ -2863,11 +2862,11 @@ export function chooseAiAction(
                 return (o.silenceTurns ?? 0) === 0 || o.poisonTurns === 0 || o.paralyzeTurns === 0;
               });
               if (validTargets.length === 0) continue;
-              const perTargetScore = sp.id === 35 ? 18 : 6;
-              const magScore = perTargetScore * validTargets.length;
-              if (magScore > bestMagicScore) {
+              const magScore = sp.id === 35 ? 18 : 6;
+              const magSub = validTargets.length;
+              if (magScore > bestMagicScore || (magScore === bestMagicScore && magSub > bestMagicSubTie)) {
                 bestMagicScore = magScore;
-                bestMagicSubTie = validTargets.length;
+                bestMagicSubTie = magSub;
                 bestMagicIsSupport = sp.id !== 35;
                 bestMagicDecision = {
                   destX: node.x,
