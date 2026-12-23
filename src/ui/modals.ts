@@ -1073,7 +1073,13 @@ export class ModalController {
       });
     };
 
+    let savedDockScrollTop = 0;
+
     const bindMemberSelector = () => {
+      const dock = this.bodyEl.querySelector<HTMLElement>('.room-hero-dock');
+      if (dock && savedDockScrollTop > 0) {
+        dock.scrollTop = savedDockScrollTop;
+      }
       this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-midx]').forEach((b) => {
         b.addEventListener('click', () => {
           selectedMemberIdx = Number(b.dataset.midx);
@@ -1094,6 +1100,8 @@ export class ModalController {
     };
 
     const renderBody = () => {
+      const prevDock = this.bodyEl.querySelector<HTMLElement>('.room-hero-dock');
+      if (prevDock) savedDockScrollTop = prevDock.scrollTop;
       if (activeTab === 'map') {
         const visibleFacilities = hasSecretStock ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4];
         const quickChipsHtml = visibleFacilities

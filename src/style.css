@@ -1108,11 +1108,29 @@ body.edition-hd img.pixel-crisp {
 }
 
 .room-hero-dock {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 7px;
+  max-height: 225px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 6px 4px 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 175, 87, 0.75) rgba(10, 18, 46, 0.7);
+}
+
+.room-hero-dock::-webkit-scrollbar {
+  width: 7px;
+}
+
+.room-hero-dock::-webkit-scrollbar-track {
+  background: rgba(10, 18, 46, 0.7);
+  border-radius: 4px;
+}
+
+.room-hero-dock::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 87, 0.75);
+  border-radius: 4px;
 }
 
 .room-hero-chip {
@@ -1120,8 +1138,8 @@ body.edition-hd img.pixel-crisp {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  min-width: 74px;
-  padding: 6px 8px 5px;
+  min-width: 0;
+  padding: 6px 4px 5px;
   border-radius: 8px;
   background: rgba(11, 20, 50, 0.82);
   border: 1.5px solid rgba(148, 174, 230, 0.35);
