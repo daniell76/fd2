@@ -2087,6 +2087,7 @@ export class ModalController {
         btn.addEventListener('click', () => {
           const picked = availablePromos[Number(btn.dataset.promoIdx)];
           if (!picked) return;
+          const oldUid = member.uid;
           const oldClassName = member.classNameZh ?? getUnitClassLabel(member.uid, member.classId, gd);
           const oldPortraitId = member.portraitId;
           const oldSpriteGroup = member.spriteGroup;
@@ -2158,14 +2159,19 @@ export class ModalController {
           this.sound.playBgmBySourceIndex(15);
           this.sound.playSfx('magic');
 
-          // Play authentic Church Promotion Ceremony animation (divine light pillar -> flash transform -> stat gains)
+          // Play authentic Church Promotion Ceremony animation (divine light pillar -> flash transform -> full battle figure showcase + stat gains)
           const ceremony = document.createElement('div');
           ceremony.className = 'promo-ceremony-overlay';
           const churchBg = artSrc;
           const oldPortraitUrl = this.assets.portraitToDataUrl(oldPortraitId, 0);
           const newPortraitUrl = this.assets.portraitToDataUrl(picked.portraitId, 0);
-          const oldSpriteUrl = this.assets.spriteToDataUrl(oldSpriteGroup, 0, 0, 72);
-          const newSpriteUrl = this.assets.spriteToDataUrl(picked.spriteGroup, 0, 0, 72);
+          const oldSpriteUrl = this.assets.spriteToDataUrl(oldSpriteGroup, 0, 0, 56);
+          const newSpriteUrl = this.assets.spriteToDataUrl(picked.spriteGroup, 0, 0, 56);
+          const pad3 = (n: number) => String(n).padStart(3, '0');
+          const oldFigureUrl = `assets/vfx_lab/units/u_${pad3(oldUid)}/nb6_0.webp`;
+          const newFigureFrames = [0, 1, 2, 3, 4, 5, 0].map(
+            (fi) => `assets/vfx_lab/units/u_${pad3(picked.unitId)}/nb6_${fi}.webp`
+          );
           ceremony.innerHTML = `
             <div class="promo-ceremony-stage" id="promo-stage">
               <img class="promo-ceremony-bg ${isHd ? '' : 'pixel-crisp'}" src="${churchBg}" alt="" />
@@ -2176,8 +2182,13 @@ export class ModalController {
                   ✨ ${tr('神聖轉職儀式中……', '神圣转职仪式中……', 'Channeling Sacred Light...')}
                 </div>
                 <div class="promo-ceremony-hero-box">
-                  <img class="promo-ceremony-portrait ${isHd ? '' : 'pixel-crisp'}" id="promo-portrait" src="${oldPortraitUrl}" alt="" />
-                  <img class="promo-ceremony-sprite pixel-crisp" id="promo-sprite" src="${oldSpriteUrl}" alt="" />
+                  <div class="promo-ceremony-figure-wrap">
+                    <img class="promo-ceremony-figure" id="promo-figure" src="${oldFigureUrl}" alt="" />
+                  </div>
+                  <div class="promo-ceremony-side-col">
+                    <img class="promo-ceremony-portrait ${isHd ? '' : 'pixel-crisp'}" id="promo-portrait" src="${oldPortraitUrl}" alt="" />
+                    <img class="promo-ceremony-sprite pixel-crisp" id="promo-sprite" src="${oldSpriteUrl}" alt="" />
+                  </div>
                 </div>
                 <div class="promo-ceremony-class-row">
                   <span style="color:#cbd5e1;">${heroDisplayName} · ${oldClassName}</span>
@@ -2203,12 +2214,21 @@ export class ModalController {
 
           const stageEl = ceremony.querySelector<HTMLElement>('#promo-stage')!;
           const bannerEl = ceremony.querySelector<HTMLElement>('#promo-banner')!;
+          const figureEl = ceremony.querySelector<HTMLImageElement>('#promo-figure')!;
           const portraitEl = ceremony.querySelector<HTMLImageElement>('#promo-portrait')!;
           const spriteEl = ceremony.querySelector<HTMLImageElement>('#promo-sprite')!;
           const newClsEl = ceremony.querySelector<HTMLElement>('#promo-new-cls')!;
           const doneBtn = ceremony.querySelector<HTMLButtonElement>('#promo-done-btn')!;
 
+          // Preload the promoted class's 6-frame battle figure showcase so the animation plays smoothly
+          for (const url of newFigureFrames) {
+            const pre = new Image();
+            pre.src = url;
+          }
+
+          let showcaseTimer: number | null = null;
           const closeCeremony = () => {
+            if (showcaseTimer !== null) window.clearInterval(showcaseTimer);
             ceremony.remove();
             renderAll();
           };
@@ -2218,6 +2238,7 @@ export class ModalController {
             stageEl.classList.add('flashing');
             this.sound.playSfx('levelup');
             window.setTimeout(() => {
+              figureEl.src = newFigureFrames[0];
               portraitEl.src = newPortraitUrl;
               spriteEl.src = newSpriteUrl;
               newClsEl.textContent = `${picked.classNameZh} Lv 1`;
@@ -2226,6 +2247,17 @@ export class ModalController {
               doneBtn.style.opacity = '1';
               doneBtn.style.pointerEvents = 'auto';
               doneBtn.focus();
+
+              // Play 1 celebratory battle-pose animation of the newly promoted class figure!
+              let frameStep = 1;
+              showcaseTimer = window.setInterval(() => {
+                if (frameStep >= newFigureFrames.length) {
+                  if (showcaseTimer !== null) window.clearInterval(showcaseTimer);
+                  showcaseTimer = null;
+                  return;
+                }
+                figureEl.src = newFigureFrames[frameStep++];
+              }, 145);
             }, 180);
           }, 820);
         });
