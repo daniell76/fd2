@@ -2174,25 +2174,25 @@ export class ModalController {
           );
           ceremony.innerHTML = `
             <div class="promo-ceremony-stage" id="promo-stage">
-              <img class="promo-ceremony-bg ${isHd ? '' : 'pixel-crisp'}" src="${churchBg}" alt="" />
-              <div class="promo-ceremony-pillar"></div>
-              <div class="promo-ceremony-flash"></div>
-              <div class="promo-ceremony-inner">
+              <div class="promo-ceremony-viewport">
+                <img class="promo-ceremony-bg ${isHd ? '' : 'pixel-crisp'}" src="${churchBg}" alt="" />
+                <div class="promo-ceremony-vignette"></div>
+                <div class="promo-ceremony-flash"></div>
+                <div class="promo-ceremony-hud-badge">
+                  <img class="promo-ceremony-portrait ${isHd ? '' : 'pixel-crisp'}" id="promo-portrait" src="${oldPortraitUrl}" alt="" />
+                  <img class="promo-ceremony-sprite pixel-crisp" id="promo-sprite" src="${oldSpriteUrl}" alt="" />
+                </div>
+                <div class="promo-ceremony-figure-wrap">
+                  <img class="promo-ceremony-figure" id="promo-figure" src="${oldFigureUrl}" alt="" />
+                </div>
+              </div>
+              <div class="promo-ceremony-panel">
                 <div class="promo-ceremony-banner" id="promo-banner">
                   ✨ ${tr('神聖轉職儀式中……', '神圣转职仪式中……', 'Channeling Sacred Light...')}
                 </div>
-                <div class="promo-ceremony-hero-box">
-                  <div class="promo-ceremony-figure-wrap">
-                    <img class="promo-ceremony-figure" id="promo-figure" src="${oldFigureUrl}" alt="" />
-                  </div>
-                  <div class="promo-ceremony-side-col">
-                    <img class="promo-ceremony-portrait ${isHd ? '' : 'pixel-crisp'}" id="promo-portrait" src="${oldPortraitUrl}" alt="" />
-                    <img class="promo-ceremony-sprite pixel-crisp" id="promo-sprite" src="${oldSpriteUrl}" alt="" />
-                  </div>
-                </div>
                 <div class="promo-ceremony-class-row">
                   <span style="color:#cbd5e1;">${heroDisplayName} · ${oldClassName}</span>
-                  <span style="color:#facc15; font-size:20px;">➔</span>
+                  <span style="color:#facc15; font-size:18px;">➔</span>
                   <span id="promo-new-cls" style="color:#fef08a;">???</span>
                 </div>
                 <div class="promo-ceremony-stats" id="promo-stats">
@@ -2204,7 +2204,7 @@ export class ModalController {
                   ${mvGain > 0 ? `<div class="promo-stat-pill mv-up">MV ${oldMv} → ${member.mv} <strong>(+${mvGain})</strong></div>` : ''}
                   ${learnedNames.length > 0 ? `<div class="promo-stat-pill mv-up">✨ ${tr('學會：', '学会：', 'Learned: ')}<strong>${learnedNames.join('、')}</strong></div>` : ''}
                 </div>
-                <button class="btn btn-gold" id="promo-done-btn" type="button" style="opacity:0; pointer-events:none; transition:opacity 260ms ease;">
+                <button class="btn btn-gold" id="promo-done-btn" type="button" style="opacity:0; pointer-events:none; transition:opacity 220ms ease;">
                   ${tr('完成轉職 (繼續)', '完成转职 (继续)', 'Continue')}
                 </button>
               </div>
@@ -2243,6 +2243,8 @@ export class ModalController {
               spriteEl.src = newSpriteUrl;
               newClsEl.textContent = `${picked.classNameZh} Lv 1`;
               bannerEl.textContent = `🌟 ${tr('轉職成功！', '转职成功！', 'PROMOTION COMPLETE!')} ${picked.classNameZh}`;
+              // Remove flashing immediately after the single transform flash so the screen & figure stay crisp and readable!
+              stageEl.classList.remove('flashing');
               stageEl.classList.add('transformed');
               doneBtn.style.opacity = '1';
               doneBtn.style.pointerEvents = 'auto';
@@ -2258,8 +2260,8 @@ export class ModalController {
                 }
                 figureEl.src = newFigureFrames[frameStep++];
               }, 145);
-            }, 180);
-          }, 820);
+            }, 220);
+          }, 680);
         });
       });
     };
