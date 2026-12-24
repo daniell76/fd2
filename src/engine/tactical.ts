@@ -1708,6 +1708,11 @@ export function resolveSpellCast(
         affected.push({ unit: u, amount: 0, isHeal: false, killed: false, hit: false });
         continue;
       }
+      // `#22 封咒術` (Silence) cannot affect units that have no magic or special skills (`u.spells.length === 0`)!
+      if (spell.id === 22 && u.spells.length === 0) {
+        affected.push({ unit: u, amount: 0, isHeal: false, killed: false, hit: false });
+        continue;
+      }
 
       const swordMult = SWORD_TECH_AP_MULTIPLIERS[spell.id];
       const isStatusAilmentSpell = spell.id === 22 || spell.id === 26 || spell.id === 27 || spell.id === 35;
@@ -1739,7 +1744,7 @@ export function resolveSpellCast(
         // Exact `FD2.EXE` `fn_76769 / fn_76991 / fn_77377 / fn_74789`:
         // `#22 封咒術` (Silence 2..4 turns), `#26 毒擊術` (Poison until cured), `#27 麻痺術` (Paralyze 2..4 turns),
         // and `#35 暗邪鬼` (all 3 simultaneously!) also deal 9 HP damage!
-        if (spell.id === 22 || spell.id === 35) u.silenceTurns = randInclusive(2, 4);
+        if ((spell.id === 22 || spell.id === 35) && u.spells.length > 0) u.silenceTurns = randInclusive(2, 4);
         if (spell.id === 26 || spell.id === 35) u.poisonTurns = randInclusive(2, 3);
         if (spell.id === 27 || spell.id === 35) u.paralyzeTurns = randInclusive(2, 4);
         dmg = 9;
@@ -2863,7 +2868,11 @@ export function chooseAiAction(
                 if (sp.id === 22) return o.spells.length > 0 && o.mp > 0 && (o.silenceTurns ?? 0) === 0;
                 if (sp.id === 26) return o.poisonTurns === 0;
                 if (sp.id === 27) return o.paralyzeTurns === 0;
-                return (o.silenceTurns ?? 0) === 0 || o.poisonTurns === 0 || o.paralyzeTurns === 0;
+                return (
+                  (o.spells.length > 0 && o.mp > 0 && (o.silenceTurns ?? 0) === 0) ||
+                  o.poisonTurns === 0 ||
+                  o.paralyzeTurns === 0
+                );
               });
               if (validTargets.length === 0) continue;
               const magScore = sp.id === 35 ? 18 : 6;
