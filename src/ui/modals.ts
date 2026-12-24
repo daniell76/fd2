@@ -2159,10 +2159,10 @@ export class ModalController {
           this.sound.playBgmBySourceIndex(15);
           this.sound.playSfx('magic');
 
-          // Play authentic Church Promotion Ceremony animation (divine light pillar -> flash transform -> full battle figure showcase + stat gains)
+          // Play authentic Church Promotion Ceremony animation (sacred altar -> single transform flash -> full-screen battle figure showcase + stat gains)
           const ceremony = document.createElement('div');
           ceremony.className = 'promo-ceremony-overlay';
-          const churchBg = artSrc;
+          const altarBg = 'assets/hd_screens/promotion_altar.png';
           const oldPortraitUrl = this.assets.portraitToDataUrl(oldPortraitId, 0);
           const newPortraitUrl = this.assets.portraitToDataUrl(picked.portraitId, 0);
           const oldSpriteUrl = this.assets.spriteToDataUrl(oldSpriteGroup, 0, 0, 56);
@@ -2175,7 +2175,7 @@ export class ModalController {
           ceremony.innerHTML = `
             <div class="promo-ceremony-stage" id="promo-stage">
               <div class="promo-ceremony-viewport">
-                <img class="promo-ceremony-bg ${isHd ? '' : 'pixel-crisp'}" src="${churchBg}" alt="" />
+                <img class="promo-ceremony-bg" src="${altarBg}" alt="" />
                 <div class="promo-ceremony-vignette"></div>
                 <div class="promo-ceremony-flash"></div>
                 <div class="promo-ceremony-hud-badge">
