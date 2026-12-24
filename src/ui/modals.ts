@@ -1964,9 +1964,7 @@ export class ModalController {
                         })
                         .join(' · ')}`
                     : tr('物理專精職業', '物理专精职业', 'Physical specialist class');
-                const hcPrev = gd.heroClasses.find((c) => c.id === p.heroClassId);
-                const nextMvPreview = Math.max(member.mv + (p.mvBonus ?? 0), hcPrev?.mv ?? member.mv);
-                const mvDeltaPreview = nextMvPreview - member.mv;
+                const mvDeltaPreview = p.mvBonus ?? 0;
                 const mvText = mvDeltaPreview > 0 ? ` · MV +${mvDeltaPreview}` : '';
                 return `
                   <div class="room-promo-card">
@@ -2111,9 +2109,8 @@ export class ModalController {
           member.classId = picked.heroClassId;
           member.classNameZh = picked.classNameZh;
           member.moveMode = hc?.moveMode ?? member.moveMode;
-          const nextMv = Math.max(member.mv + (picked.mvBonus ?? 0), hc?.mv ?? member.mv);
-          const mvGain = Math.max(0, nextMv - oldMv);
-          member.mv = nextMv;
+          const mvGain = picked.mvBonus ?? 0;
+          member.mv = member.mv + mvGain;
 
           let hpGain = 0;
           let mpGain = 0;
