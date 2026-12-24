@@ -421,6 +421,7 @@ export function createBattleUnitFromPartyMember(
     runtimeId: `slot_${slotIndex}_hero_${member.uid}`,
     slotIndex,
     uid: member.uid,
+    baseHeroId: member.baseHeroId ?? dexInfo?.baseHeroId ?? (member.uid < 32 ? member.uid : undefined),
     nameZh: member.nameZh ?? dexInfo?.nameZh ?? `Hero #${member.uid}`,
     nameGlyphs: member.nameGlyphs,
     classNameZh: member.classNameZh ?? getUnitClassLabel(member.uid, member.classId, gd),
@@ -484,6 +485,7 @@ export function createBattleUnitFromChapterDef(
     runtimeId: `slot_${slotIndex}_u_${cu.urecIndex ?? cu.index}`,
     slotIndex,
     uid: cu.uid,
+    baseHeroId: dexEntry?.baseHeroId ?? (cu.uid < 32 ? cu.uid : undefined),
     nameZh: cu.nameZh,
     nameGlyphs: cu.nameGlyphs,
     classNameZh: cu.classNameZh,
@@ -2525,7 +2527,10 @@ export function chooseAiAction(
   // only if `leader` is not found on the map (`v0 == -1`, `goto L15091`) does Mode 9 fall back to Mode 0!
   if (mode === 9 && unit.aiTargetX >= 0) {
     const leader = units.find(
-      (u) => isUnitActiveOnMap(u) && !areHostile(unit.faction, u.faction) && (u.uid === unit.aiTargetX || u.baseHeroId === unit.aiTargetX)
+      (u) =>
+        isUnitActiveOnMap(u) &&
+        !areHostile(unit.faction, u.faction) &&
+        (u.uid === unit.aiTargetX || u.baseHeroId === unit.aiTargetX || gd.unitDex[u.uid]?.baseHeroId === unit.aiTargetX)
     );
     if (leader) {
       const step = pickBestStepTowardGoals(unit, reachable, chapter, units, gd, [[leader.x, leader.y]], 1);
@@ -3046,7 +3051,9 @@ export function chooseAiAction(
   //    If target character is not found (`v0 == -1`, `L15244: goto L15109`), falls through to Mode 0!
   if (mode === 3 && unit.aiTargetX >= 0) {
     const targetChar = units.find(
-      (u) => isUnitActiveOnMap(u) && (u.uid === unit.aiTargetX || u.baseHeroId === unit.aiTargetX)
+      (u) =>
+        isUnitActiveOnMap(u) &&
+        (u.uid === unit.aiTargetX || u.baseHeroId === unit.aiTargetX || gd.unitDex[u.uid]?.baseHeroId === unit.aiTargetX)
     );
     if (targetChar) {
       const stopDist = areHostile(unit.faction, targetChar.faction) ? 1 : 2;

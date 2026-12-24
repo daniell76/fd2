@@ -1425,7 +1425,9 @@ class FlameDragonWebApp {
       let maxSlot = 0;
       for (const bu of save.battleUnits) {
         const sIdx = bu.slotIndex ?? maxSlot;
-        const unitCopy = { ...bu, slotIndex: sIdx, items: [...bu.items], spells: [...bu.spells] };
+        const baseHeroId =
+          bu.baseHeroId ?? this.assets.gameData.unitDex[bu.uid]?.baseHeroId ?? (bu.uid < 32 ? bu.uid : undefined);
+        const unitCopy = { ...bu, baseHeroId, slotIndex: sIdx, items: [...bu.items], spells: [...bu.spells] };
         if (unitCopy.faction === 'player') {
           this.reconcileHeroSpells(unitCopy);
         }
