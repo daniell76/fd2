@@ -470,7 +470,8 @@ def extract_fx_atlas(other_chunks: list[bytes], pal: list[tuple[int, int, int]],
         for i in range(n9):
             sp = c9[o9[i] : o9[i + 1]]
             sw, sh = struct.unpack_from("<HH", sp, 0)
-            ib, ab = decode_fd_rle(sp[4:], sw, sh, opaque_bg=False)
+            ib, _ = decode_pcx_rle(sp[4:], sw, sh)
+            ab = bytearray(0 if b == 0 else 255 for b in ib)
             atlas.paste(indices_to_rgba(ib, ab, sw, sh, pal), (cx, 0))
             sparkles.append([cx, 0, sw, sh])
             cx += sw + 2
