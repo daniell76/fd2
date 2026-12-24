@@ -1964,7 +1964,10 @@ export class ModalController {
                         })
                         .join(' · ')}`
                     : tr('物理專精職業', '物理专精职业', 'Physical specialist class');
-                const mvText = p.mvBonus ? ` · MV +${p.mvBonus}` : '';
+                const hcPrev = gd.heroClasses.find((c) => c.id === p.heroClassId);
+                const nextMvPreview = Math.max(member.mv + (p.mvBonus ?? 0), hcPrev?.mv ?? member.mv);
+                const mvDeltaPreview = nextMvPreview - member.mv;
+                const mvText = mvDeltaPreview > 0 ? ` · MV +${mvDeltaPreview}` : '';
                 return `
                   <div class="room-promo-card">
                     <div class="room-promo-visual">
@@ -2086,6 +2089,17 @@ export class ModalController {
         btn.addEventListener('click', () => {
           const picked = availablePromos[Number(btn.dataset.promoIdx)];
           if (!picked) return;
+          const oldClassName = member.classNameZh ?? getUnitClassLabel(member.uid, member.classId, gd);
+          const oldPortraitId = member.portraitId;
+          const oldSpriteGroup = member.spriteGroup;
+          const oldHp = member.maxHp;
+          const oldMp = member.maxMp;
+          const oldAp = member.baseAp;
+          const oldDp = member.baseDp;
+          const oldDx = member.baseDx;
+          const oldMv = member.mv;
+          const heroDisplayName = getLocalizedUnitName(member.uid, member.nameZh ?? '');
+
           if (picked.reqItemId !== null) {
             const bagIdx = member.items.indexOf(picked.reqItemId);
             if (bagIdx >= 0) member.items.splice(bagIdx, 1);
@@ -2097,29 +2111,126 @@ export class ModalController {
           member.classId = picked.heroClassId;
           member.classNameZh = picked.classNameZh;
           member.moveMode = hc?.moveMode ?? member.moveMode;
-          member.mv =
-            picked.mvBonus !== undefined
-              ? member.mv + picked.mvBonus
-              : hc?.mv ?? Math.min(8, member.mv + 1);
+          const nextMv = Math.max(member.mv + (picked.mvBonus ?? 0), hc?.mv ?? member.mv);
+          const mvGain = Math.max(0, nextMv - oldMv);
+          member.mv = nextMv;
+
+          let hpGain = 0;
+          let mpGain = 0;
+          let apGain = 0;
+          let dpGain = 0;
+          let dxGain = 0;
+          const learnedNames: string[] = [];
           const pg = picked.growth ?? gd.unitDex[picked.unitId]?.growth;
           if (pg) {
             const roll = (pair: [number, number]) => rollLevelUpGrowth(pair[0], pair[1]);
-            member.baseAp += roll(pg.ap);
-            member.baseDp += roll(pg.dp);
-            member.baseDx += roll(pg.dx);
-            member.maxHp += roll(pg.hp);
-            member.maxMp += roll(pg.mp);
+            apGain = roll(pg.ap);
+            dpGain = roll(pg.dp);
+            dxGain = roll(pg.dx);
+            hpGain = roll(pg.hp);
+            mpGain = roll(pg.mp);
+            member.baseAp += apGain;
+            member.baseDp += dpGain;
+            member.baseDx += dxGain;
+            member.maxHp += hpGain;
+            member.maxMp += mpGain;
+            for (const ls of pg.learnableSpells ?? []) {
+              if (ls.level <= 1 && !member.spells.includes(ls.spellId)) {
+                member.spells.push(ls.spellId);
+                const sp = gd.spells[ls.spellId];
+                learnedNames.push(getLocalizedSpellName(ls.spellId, sp?.nameZh ?? ls.spellNameZh));
+              }
+            }
           }
           member.level = 1;
           member.exp = 0;
+
+          const statSummaryBits = [
+            `HP +${hpGain}`,
+            ...(mpGain > 0 ? [`MP +${mpGain}`] : []),
+            `AP +${apGain}`,
+            `DP +${dpGain}`,
+            `DX +${dxGain}`,
+            ...(mvGain > 0 ? [`MV +${mvGain}`] : []),
+          ].join(' · ');
           roomFeedbackMsg = tr(
-            `🌟 聖光降臨！${member.nameZh ?? ''} 已成功轉職為【${picked.classNameZh}】！`,
-            `🌟 圣光降临！${member.nameZh ?? ''} 已成功转职为【${picked.classNameZh}】！`,
-            `🌟 Blessed by the Light! ${member.nameZh ?? ''} promoted to ${picked.classNameZh}!`
+            `🌟 聖光降臨！${heroDisplayName} 已轉職為【${picked.classNameZh}】（Lv 1 · ${statSummaryBits}）！`,
+            `🌟 圣光降临！${heroDisplayName} 已转职为【${picked.classNameZh}】（Lv 1 · ${statSummaryBits}）！`,
+            `🌟 ${heroDisplayName} promoted to ${picked.classNameZh} (Lv 1 · ${statSummaryBits})!`
           );
           this.sound.playBgmBySourceIndex(15);
-          this.sound.playSfx('levelup');
-          renderAll();
+          this.sound.playSfx('magic');
+
+          // Play authentic Church Promotion Ceremony animation (divine light pillar -> flash transform -> stat gains)
+          const ceremony = document.createElement('div');
+          ceremony.className = 'promo-ceremony-overlay';
+          const churchBg = artSrc;
+          const oldPortraitUrl = this.assets.portraitToDataUrl(oldPortraitId, 0);
+          const newPortraitUrl = this.assets.portraitToDataUrl(picked.portraitId, 0);
+          const oldSpriteUrl = this.assets.spriteToDataUrl(oldSpriteGroup, 0, 0, 72);
+          const newSpriteUrl = this.assets.spriteToDataUrl(picked.spriteGroup, 0, 0, 72);
+          ceremony.innerHTML = `
+            <div class="promo-ceremony-stage" id="promo-stage">
+              <img class="promo-ceremony-bg ${isHd ? '' : 'pixel-crisp'}" src="${churchBg}" alt="" />
+              <div class="promo-ceremony-pillar"></div>
+              <div class="promo-ceremony-flash"></div>
+              <div class="promo-ceremony-inner">
+                <div class="promo-ceremony-banner" id="promo-banner">
+                  ✨ ${tr('神聖轉職儀式中……', '神圣转职仪式中……', 'Channeling Sacred Light...')}
+                </div>
+                <div class="promo-ceremony-hero-box">
+                  <img class="promo-ceremony-portrait ${isHd ? '' : 'pixel-crisp'}" id="promo-portrait" src="${oldPortraitUrl}" alt="" />
+                  <img class="promo-ceremony-sprite pixel-crisp" id="promo-sprite" src="${oldSpriteUrl}" alt="" />
+                </div>
+                <div class="promo-ceremony-class-row">
+                  <span style="color:#cbd5e1;">${heroDisplayName} · ${oldClassName}</span>
+                  <span style="color:#facc15; font-size:20px;">➔</span>
+                  <span id="promo-new-cls" style="color:#fef08a;">???</span>
+                </div>
+                <div class="promo-ceremony-stats" id="promo-stats">
+                  <div class="promo-stat-pill">HP ${oldHp} → ${member.maxHp} <strong>(+${hpGain})</strong></div>
+                  ${mpGain > 0 || member.maxMp > 0 ? `<div class="promo-stat-pill">MP ${oldMp} → ${member.maxMp} <strong>(+${mpGain})</strong></div>` : ''}
+                  <div class="promo-stat-pill">AP ${oldAp} → ${member.baseAp} <strong>(+${apGain})</strong></div>
+                  <div class="promo-stat-pill">DP ${oldDp} → ${member.baseDp} <strong>(+${dpGain})</strong></div>
+                  <div class="promo-stat-pill">DX ${oldDx} → ${member.baseDx} <strong>(+${dxGain})</strong></div>
+                  ${mvGain > 0 ? `<div class="promo-stat-pill mv-up">MV ${oldMv} → ${member.mv} <strong>(+${mvGain})</strong></div>` : ''}
+                  ${learnedNames.length > 0 ? `<div class="promo-stat-pill mv-up">✨ ${tr('學會：', '学会：', 'Learned: ')}<strong>${learnedNames.join('、')}</strong></div>` : ''}
+                </div>
+                <button class="btn btn-gold" id="promo-done-btn" type="button" style="opacity:0; pointer-events:none; transition:opacity 260ms ease;">
+                  ${tr('完成轉職 (繼續)', '完成转职 (继续)', 'Continue')}
+                </button>
+              </div>
+            </div>
+          `;
+          document.body.appendChild(ceremony);
+
+          const stageEl = ceremony.querySelector<HTMLElement>('#promo-stage')!;
+          const bannerEl = ceremony.querySelector<HTMLElement>('#promo-banner')!;
+          const portraitEl = ceremony.querySelector<HTMLImageElement>('#promo-portrait')!;
+          const spriteEl = ceremony.querySelector<HTMLImageElement>('#promo-sprite')!;
+          const newClsEl = ceremony.querySelector<HTMLElement>('#promo-new-cls')!;
+          const doneBtn = ceremony.querySelector<HTMLButtonElement>('#promo-done-btn')!;
+
+          const closeCeremony = () => {
+            ceremony.remove();
+            renderAll();
+          };
+          doneBtn.addEventListener('click', closeCeremony);
+
+          window.setTimeout(() => {
+            stageEl.classList.add('flashing');
+            this.sound.playSfx('levelup');
+            window.setTimeout(() => {
+              portraitEl.src = newPortraitUrl;
+              spriteEl.src = newSpriteUrl;
+              newClsEl.textContent = `${picked.classNameZh} Lv 1`;
+              bannerEl.textContent = `🌟 ${tr('轉職成功！', '转职成功！', 'PROMOTION COMPLETE!')} ${picked.classNameZh}`;
+              stageEl.classList.add('transformed');
+              doneBtn.style.opacity = '1';
+              doneBtn.style.pointerEvents = 'auto';
+              doneBtn.focus();
+            }, 180);
+          }, 820);
         });
       });
     };
