@@ -2,7 +2,7 @@ import type { SoundEngine } from '../audio/soundEngine';
 import type { AssetManager } from '../engine/assets';
 import { getTerrainInfo } from '../engine/tactical';
 import { decodeGlyphsToText, getLocale, getLocalizedSpeakerName, onLocaleChange, tr } from '../i18n';
-import type { BattleUnit, ChapterData, CombatOutcome, DialogueSegment, SpellDef } from '../types';
+import type { BattleUnit, ChapterData, CombatOutcome, DialogueSegment, LevelUpGain, SpellDef } from '../types';
 import {
   buildCasterChantOnlyTimeline,
   buildMagicSequenceTimeline,
@@ -168,6 +168,25 @@ export class CutscenePlayer {
    * Returns `false` (triggering seamless fallback to `runTimelineOnCanvas`) if either unit is not
    * in the 121-unit HD manifest (e.g., defenseless villagers `#133–#135`) or if loading fails.
    */
+  /** Returns pre-level-up display stats when `resolveCombat`/`resolveSpellCast` already applied a level-up before the cutscene plays. */
+  private getPreLevelUpStats(
+    u: BattleUnit,
+    levelUp?: LevelUpGain | null
+  ): { level: number; maxHp: number; maxMp: number; hp: number; mp: number } {
+    if (levelUp && u.faction === 'player') {
+      const maxHp = Math.max(1, u.maxHp - levelUp.hp);
+      const maxMp = Math.max(0, u.maxMp - levelUp.mp);
+      return {
+        level: Math.max(1, u.level - 1),
+        maxHp,
+        maxMp,
+        hp: Math.max(0, Math.min(maxHp, u.hp - levelUp.hp)),
+        mp: Math.max(0, Math.min(maxMp, u.mp - levelUp.mp)),
+      };
+    }
+    return { level: u.level, maxHp: u.maxHp, maxMp: u.maxMp, hp: u.hp, mp: u.mp };
+  }
+
   private async playHd25DCombatCutscene(
     outcome: CombatOutcome,
     backdropEl: HTMLElement,
@@ -237,6 +256,8 @@ export class CutscenePlayer {
 
     let rightHp = atkIsHeroSide ? outcome.attackerStartHp : outcome.defenderStartHp;
     let leftHp = atkIsHeroSide ? outcome.defenderStartHp : outcome.attackerStartHp;
+    const rightPre = this.getPreLevelUpStats(rightUnit, outcome.levelUp);
+    const leftPre = this.getPreLevelUpStats(leftUnit, outcome.levelUp);
 
     try {
       for (const strike of outcome.strikes) {
@@ -251,17 +272,17 @@ export class CutscenePlayer {
           crit: strike.crit,
           damage: effectiveDamage,
           rightName: rightUnit.nameZh,
-          rightLevel: rightUnit.level,
-          rightMaxHp: rightUnit.maxHp,
+          rightLevel: rightPre.level,
+          rightMaxHp: rightPre.maxHp,
           rightHp,
-          rightMaxMp: rightUnit.maxMp,
-          rightMp: rightUnit.mp,
+          rightMaxMp: rightPre.maxMp,
+          rightMp: rightPre.mp,
           leftName: leftUnit.nameZh,
-          leftLevel: leftUnit.level,
-          leftMaxHp: leftUnit.maxHp,
+          leftLevel: leftPre.level,
+          leftMaxHp: leftPre.maxHp,
           leftHp,
-          leftMaxMp: leftUnit.maxMp,
-          leftMp: leftUnit.mp,
+          leftMaxMp: leftPre.maxMp,
+          leftMp: leftPre.mp,
           targetHpAfter: strike.targetHpAfter,
         });
 
@@ -338,9 +359,11 @@ export class CutscenePlayer {
       this.assets.loadUnitFigAni(outcome.defender.uid, 'attack'),
     ]);
 
-    // Exact pre-combat HPs for live bar drain animation (never inflated by overkill damage!)
+    // Exact pre-combat HPs & pre-level-up stats for live bar drain animation (never inflated by post-battle level-up!)
     let dispAtkHp = outcome.attackerStartHp;
     let dispDefHp = outcome.defenderStartHp;
+    const atkPre = this.getPreLevelUpStats(outcome.attacker, outcome.levelUp);
+    const defPre = this.getPreLevelUpStats(outcome.defender, outcome.levelUp);
 
     const atkSpec: CombatantSpec = {
       uid: outcome.attacker.uid,
@@ -349,11 +372,11 @@ export class CutscenePlayer {
       portraitId: outcome.attacker.portraitId,
       spriteGroup: outcome.attacker.spriteGroup,
       isHeroSide: outcome.attacker.faction !== 'enemy',
-      level: outcome.attacker.level,
-      maxHp: outcome.attacker.maxHp,
+      level: atkPre.level,
+      maxHp: atkPre.maxHp,
       startHp: dispAtkHp,
-      maxMp: outcome.attacker.maxMp,
-      startMp: outcome.attacker.mp,
+      maxMp: atkPre.maxMp,
+      startMp: atkPre.mp,
       taiId: outcome.atkTaiId,
     };
 
@@ -364,11 +387,11 @@ export class CutscenePlayer {
       portraitId: outcome.defender.portraitId,
       spriteGroup: outcome.defender.spriteGroup,
       isHeroSide: outcome.defender.faction !== 'enemy',
-      level: outcome.defender.level,
-      maxHp: outcome.defender.maxHp,
+      level: defPre.level,
+      maxHp: defPre.maxHp,
       startHp: dispDefHp,
-      maxMp: outcome.defender.maxMp,
-      startMp: outcome.defender.mp,
+      maxMp: defPre.maxMp,
+      startMp: defPre.mp,
       taiId: outcome.defTaiId,
     };
 
@@ -424,7 +447,8 @@ export class CutscenePlayer {
     chapter: ChapterData,
     backdropEl: HTMLElement,
     canvas: HTMLCanvasElement,
-    skipBtn: HTMLButtonElement
+    skipBtn: HTMLButtonElement,
+    casterLevelUp?: LevelUpGain | null
   ): Promise<void> {
     if (affected.length === 0) return;
     // In FD2.EXE (L21470 / L54292), map-only earth spells (#10..#12 碎岩/地震/裂地) and non-attacking
@@ -443,7 +467,8 @@ export class CutscenePlayer {
         chapter,
         backdropEl,
         canvas,
-        skipBtn
+        skipBtn,
+        casterLevelUp
       );
       if (playedHd) return;
       await ensureHdSpellAssets(HD_SPELL_ASSET_VERSION);
@@ -549,7 +574,8 @@ export class CutscenePlayer {
     backdropEl: HTMLElement,
     canvas: HTMLCanvasElement,
     skipBtn: HTMLButtonElement,
-    skipMpDeduct = false
+    skipMpDeduct = false,
+    casterLevelUp?: LevelUpGain | null
   ): Promise<void> {
     if (this.speedMode === 0) return;
 
@@ -562,7 +588,8 @@ export class CutscenePlayer {
         backdropEl,
         canvas,
         skipBtn,
-        skipMpDeduct
+        skipMpDeduct,
+        casterLevelUp
       );
       if (playedHd) return;
     }
@@ -634,7 +661,8 @@ export class CutscenePlayer {
     chapter: ChapterData,
     backdropEl: HTMLElement,
     canvas: HTMLCanvasElement,
-    skipBtn: HTMLButtonElement
+    skipBtn: HTMLButtonElement,
+    casterLevelUp?: LevelUpGain | null
   ): Promise<boolean> {
     if (affected.length === 0) return false;
     const casterIsHeroSide = caster.faction !== 'enemy';
@@ -703,7 +731,8 @@ export class CutscenePlayer {
 
     const renderer = new Modern25DCombatRenderer(vfxAssets, this.sound);
     const speedScale = this.speedMode === 2 ? 2.0 : 1.0;
-    const casterPreMp = Math.min(caster.maxMp, caster.mp + Math.max(0, spell.mpCost ?? 0));
+    const casterPre = this.getPreLevelUpStats(caster, casterLevelUp);
+    const casterPreMp = Math.min(casterPre.maxMp, casterPre.mp + Math.max(0, spell.mpCost ?? 0));
 
     try {
       for (let i = 0; i < targetPairs.length; i++) {
@@ -718,10 +747,10 @@ export class CutscenePlayer {
 
         const rightUnit = casterIsHeroSide ? caster : tUnit;
         const leftUnit = casterIsHeroSide ? tUnit : caster;
-        const rightHp = casterIsHeroSide ? caster.hp : aff.preHp;
-        const leftHp = casterIsHeroSide ? aff.preHp : caster.hp;
-        const rightMp = casterIsHeroSide ? (i === 0 ? casterPreMp : caster.mp) : tUnit.mp;
-        const leftMp = casterIsHeroSide ? tUnit.mp : (i === 0 ? casterPreMp : caster.mp);
+        const rightHp = casterIsHeroSide ? casterPre.hp : aff.preHp;
+        const leftHp = casterIsHeroSide ? aff.preHp : casterPre.hp;
+        const rightMp = casterIsHeroSide ? (i === 0 ? casterPreMp : casterPre.mp) : tUnit.mp;
+        const leftMp = casterIsHeroSide ? tUnit.mp : (i === 0 ? casterPreMp : casterPre.mp);
         const targetHpAfter = aff.isHeal
           ? Math.min(tUnit.maxHp, aff.preHp + aff.amount)
           : Math.max(0, aff.preHp - aff.amount);
@@ -734,16 +763,16 @@ export class CutscenePlayer {
           damage: aff.isHeal ? 0 : Math.max(0, aff.amount),
           targetHpAfter,
           rightName: rightUnit.nameZh,
-          rightLevel: rightUnit.level,
-          rightMaxHp: rightUnit.maxHp,
+          rightLevel: casterIsHeroSide ? casterPre.level : rightUnit.level,
+          rightMaxHp: casterIsHeroSide ? casterPre.maxHp : rightUnit.maxHp,
           rightHp,
-          rightMaxMp: rightUnit.maxMp,
+          rightMaxMp: casterIsHeroSide ? casterPre.maxMp : rightUnit.maxMp,
           rightMp,
           leftName: leftUnit.nameZh,
-          leftLevel: leftUnit.level,
-          leftMaxHp: leftUnit.maxHp,
+          leftLevel: casterIsHeroSide ? leftUnit.level : casterPre.level,
+          leftMaxHp: casterIsHeroSide ? leftUnit.maxHp : casterPre.maxHp,
           leftHp,
-          leftMaxMp: leftUnit.maxMp,
+          leftMaxMp: casterIsHeroSide ? leftUnit.maxMp : casterPre.maxMp,
           leftMp,
         });
 
@@ -793,7 +822,8 @@ export class CutscenePlayer {
     backdropEl: HTMLElement,
     canvas: HTMLCanvasElement,
     skipBtn: HTMLButtonElement,
-    skipMpDeduct: boolean
+    skipMpDeduct: boolean,
+    casterLevelUp?: LevelUpGain | null
   ): Promise<boolean> {
     const casterIsHeroSide = caster.faction !== 'enemy';
     const casterSide: 'right' | 'left' = casterIsHeroSide ? 'right' : 'left';
@@ -841,9 +871,10 @@ export class CutscenePlayer {
 
     const renderer = new Modern25DCombatRenderer(vfxAssets, this.sound);
     const speedScale = this.speedMode === 2 ? 2.0 : 1.0;
+    const casterPre = this.getPreLevelUpStats(caster, casterLevelUp);
     const casterPreMp = skipMpDeduct
-      ? caster.mp
-      : Math.min(caster.maxMp, caster.mp + Math.max(0, spell.mpCost ?? 0));
+      ? casterPre.mp
+      : Math.min(casterPre.maxMp, casterPre.mp + Math.max(0, spell.mpCost ?? 0));
     const other = sampleTarget?.unit ?? caster;
 
     renderer.startCampaignSpell({
@@ -854,16 +885,16 @@ export class CutscenePlayer {
       damage: 0,
       targetHpAfter: sampleTarget?.preHp ?? other.hp,
       rightName: casterIsHeroSide ? caster.nameZh : other.nameZh,
-      rightLevel: casterIsHeroSide ? caster.level : other.level,
-      rightMaxHp: casterIsHeroSide ? caster.maxHp : other.maxHp,
-      rightHp: casterIsHeroSide ? caster.hp : (sampleTarget?.preHp ?? other.hp),
-      rightMaxMp: casterIsHeroSide ? caster.maxMp : other.maxMp,
+      rightLevel: casterIsHeroSide ? casterPre.level : other.level,
+      rightMaxHp: casterIsHeroSide ? casterPre.maxHp : other.maxHp,
+      rightHp: casterIsHeroSide ? casterPre.hp : (sampleTarget?.preHp ?? other.hp),
+      rightMaxMp: casterIsHeroSide ? casterPre.maxMp : other.maxMp,
       rightMp: casterIsHeroSide ? casterPreMp : other.mp,
       leftName: casterIsHeroSide ? other.nameZh : caster.nameZh,
-      leftLevel: casterIsHeroSide ? other.level : caster.level,
-      leftMaxHp: casterIsHeroSide ? other.maxHp : caster.maxHp,
-      leftHp: casterIsHeroSide ? (sampleTarget?.preHp ?? other.hp) : caster.hp,
-      leftMaxMp: casterIsHeroSide ? other.maxMp : caster.maxMp,
+      leftLevel: casterIsHeroSide ? other.level : casterPre.level,
+      leftMaxHp: casterIsHeroSide ? other.maxHp : casterPre.maxHp,
+      leftHp: casterIsHeroSide ? (sampleTarget?.preHp ?? other.hp) : casterPre.hp,
+      leftMaxMp: casterIsHeroSide ? other.maxMp : casterPre.maxMp,
       leftMp: casterIsHeroSide ? other.mp : casterPreMp,
     });
 
@@ -908,7 +939,8 @@ export class CutscenePlayer {
     chapter: ChapterData,
     backdropEl: HTMLElement,
     canvas: HTMLCanvasElement,
-    skipBtn: HTMLButtonElement
+    skipBtn: HTMLButtonElement,
+    casterLevelUp?: LevelUpGain | null
   ): Promise<boolean> {
     if (this.speedMode === 0 || affected.length === 0) return false;
     if (!this.assets.isHdMode() || caster.faction === 'enemy') {
@@ -986,7 +1018,8 @@ export class CutscenePlayer {
 
     const renderer = new Modern25DCombatRenderer(vfxAssets, this.sound);
     const speedScale = this.speedMode === 2 ? 2.0 : 1.0;
-    const casterPreMp = Math.min(caster.maxMp, caster.mp + Math.max(0, spell.mpCost ?? 0));
+    const casterPre = this.getPreLevelUpStats(caster, casterLevelUp);
+    const casterPreMp = Math.min(casterPre.maxMp, casterPre.mp + Math.max(0, spell.mpCost ?? 0));
 
     try {
       for (let i = 0; i < targetPairs.length; i++) {
@@ -1007,11 +1040,11 @@ export class CutscenePlayer {
           damage: Math.max(0, aff.amount),
           targetHpAfter,
           rightName: caster.nameZh,
-          rightLevel: caster.level,
-          rightMaxHp: caster.maxHp,
-          rightHp: caster.hp,
-          rightMaxMp: caster.maxMp,
-          rightMp: i === 0 ? casterPreMp : caster.mp,
+          rightLevel: casterPre.level,
+          rightMaxHp: casterPre.maxHp,
+          rightHp: casterPre.hp,
+          rightMaxMp: casterPre.maxMp,
+          rightMp: i === 0 ? casterPreMp : casterPre.mp,
           leftName: tUnit.nameZh,
           leftLevel: tUnit.level,
           leftMaxHp: tUnit.maxHp,

@@ -979,6 +979,11 @@ export class Modern25DCombatRenderer {
     this.activeStageBadge = '';
   }
 
+  /** Floor for hero-side (`thor`) HP drain: `0` in live campaign combat so killed allies/heroes show 0 HP, `1` in Art Gallery demo. */
+  private get thorHpFloor(): number {
+    return this.strikeExpectedTargetHp !== null ? 0 : 1;
+  }
+
   /** Ensures exact target HP reconciliation after multi-hit weight rounding at the end of a strike. */
   public snapCampaignTargetHp(): void {
     if (this.strikeExpectedTargetHp === null) return;
@@ -2830,7 +2835,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 95 : 75;
             this.spawnImpactSparks(thorHomeX - 20, thorHomeY - 190, thorHomeY, isCrit ? 90 : 62, breathPalette, 1, 0.35);
             this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 16);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const recoil = Math.sin(Math.min(1, p * 1.8) * Math.PI);
           thorSpec.x = thorHomeX + recoil * 48;
@@ -2916,7 +2921,7 @@ export class Modern25DCombatRenderer {
                 const chunk = isLast
                   ? Math.max(1, this.banditStrikeDmg - Math.floor(this.banditStrikeDmg * 0.18) * 4)
                   : Math.max(1, Math.floor(this.banditStrikeDmg * 0.18));
-                this.thorTargetHp = Math.max(1, this.thorTargetHp - chunk);
+                this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - chunk);
               });
             }
           }
@@ -3011,7 +3016,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 95 : 75;
             this.spawnImpactSparks(thorHomeX - 30, thorHomeY - 195, thorHomeY, isCrit ? 85 : 55, ['#ffffff', '#fde047', '#f59e0b'], 0.8, 0.4);
             this.spawnDustPlume(landX, landY, -0.6, -0.3, 14);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const recoil = Math.sin(Math.min(1, p * 2.2) * Math.PI);
           thorSpec.x = thorHomeX + recoil * 44;
@@ -3076,7 +3081,7 @@ export class Modern25DCombatRenderer {
             this.sound.playSfx('slash');
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = 35;
             this.spawnImpactSparks(thorHomeX - 40, thorHomeY - 210 + slot * 16, thorHomeY, 32, ['#ffffff', '#bae6fd', '#fde047'], 1, 0.25);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - Math.max(1, Math.round(this.banditStrikeDmg * 0.16)));
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - Math.max(1, Math.round(this.banditStrikeDmg * 0.16)));
           });
           const rec = isThrust ? Math.sin((subP / 0.56) * Math.PI) * 0.55 : 0;
           thorSpec.x = thorHomeX + rec * 34;
@@ -3110,7 +3115,7 @@ export class Modern25DCombatRenderer {
             this.spawnImpactSparks(thorHomeX - 30, thorHomeY - 205, thorHomeY, isCrit ? 88 : 58, ['#ffffff', '#fde047', '#fb923c', '#ef4444'], 1, 0.45);
             this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.4, 14);
             const spent = Math.max(1, Math.round(this.banditStrikeDmg * 0.16)) * 3;
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - Math.max(1, this.banditStrikeDmg - spent));
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - Math.max(1, this.banditStrikeDmg - spent));
           });
           const rec = Math.sin(Math.min(1, p * 2.2) * Math.PI);
           thorSpec.x = thorHomeX + rec * 52;
@@ -3196,7 +3201,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 105 : 80;
             this.spawnImpactSparks(thorHomeX - 35, thorHomeY - 210, thorHomeY, isCrit ? 90 : 60, ['#ffffff', '#fde047', '#fb923c', '#ef4444'], 1, 0.5);
             this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.4, 16);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const rec = Math.sin(Math.min(1, p * 2.2) * Math.PI);
           thorSpec.x = thorHomeX + rec * 52;
@@ -3264,7 +3269,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 95 : 75;
             this.spawnImpactSparks(hairTx, hairTy, thorHomeY, isCrit ? 85 : 55, ['#ffffff', '#bae6fd', '#38bdf8', '#2563eb'], 1, 0.35);
             this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.3, 14);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const rec = Math.sin(Math.min(1, p * 2.1) * Math.PI);
           thorSpec.x = thorHomeX + rec * 46;
@@ -3326,7 +3331,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 115 : 90;
             this.spawnImpactSparks(thorHomeX - 24, thorHomeY - 195, thorHomeY, isCrit ? 95 : 68, ['#ffffff', '#fde047', '#d97706', '#92400e'], 1, 0.4);
             this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.45, 22);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const rec = Math.sin(Math.min(1, p * 2.1) * Math.PI);
           thorSpec.x = thorHomeX + rec * 56;
@@ -3387,7 +3392,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 100 : 80;
             this.spawnImpactSparks(thorHomeX - 24, thorHomeY - 195, thorHomeY, isCrit ? 92 : 66, ['#ffffff', '#fef08a', '#fb923c', '#ef4444'], 1, 0.35);
             this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 16);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const rec = Math.sin(Math.min(1, p * 2.0) * Math.PI);
           thorSpec.x = thorHomeX + rec * 50;
@@ -3447,7 +3452,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 95 : 75;
             this.spawnImpactSparks(thorHomeX - 24, thorHomeY - 195, thorHomeY, isCrit ? 88 : 58, ['#ffffff', '#fef08a', '#fbbf24', '#f59e0b'], 1, 0.35);
             this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 14);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const rec = Math.sin(Math.min(1, p * 2.1) * Math.PI);
           thorSpec.x = thorHomeX + rec * 48;
@@ -3538,7 +3543,7 @@ export class Modern25DCombatRenderer {
               if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isBanditCrit ? 95 : 75;
               this.spawnImpactSparks(thorHomeX - 35, thorHomeY - 210, thorHomeY, isBanditCrit ? 85 : 55, ['#ffffff', '#fca5a5', '#ef4444', '#fb923c', '#fde047'], 1, 0.5);
               this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.4, 14);
-              this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+              this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
             });
             const recoil = Math.sin(Math.min(1, hitP * 2.2) * Math.PI);
             thorSpec.x = thorHomeX + recoil * 44;
@@ -3620,7 +3625,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 95 : 75;
             this.spawnImpactSparks(thorHomeX - 30, thorHomeY - 205, thorHomeY, isCrit ? 88 : 58, ['#ffffff', '#6ee7b7', '#fde047', '#34d399'], 1, 0.4);
             this.spawnAirGustPlume(thorHomeX - 20, thorHomeY - 120, 1, 0.2, 16);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const rec = Math.sin(Math.min(1, p * 2.2) * Math.PI);
           thorSpec.x = thorHomeX + rec * 48;
@@ -3736,7 +3741,7 @@ export class Modern25DCombatRenderer {
                 0.9
               );
               this.spawnDustPlume(thorHomeX - 24, thorHomeY, 0, -0.5, 16);
-              this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+              this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
             });
             const recoil = Math.sin(Math.min(1, hitP * 2.1) * Math.PI);
             thorSpec.x = thorHomeX + recoil * 44;
@@ -3862,7 +3867,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 95 : 75;
             this.spawnImpactSparks(beamTx, beamTy, thorHomeY, isCrit ? 88 : 60, ['#ffffff', '#fef08a', '#fbbf24', '#f59e0b'], 1, 0.35);
             this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 16);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const recoil = Math.sin(Math.min(1, p * 1.9) * Math.PI);
           thorSpec.x = thorHomeX + recoil * 48;
@@ -3966,7 +3971,7 @@ export class Modern25DCombatRenderer {
                 const isCrit = this.scenario === 'bandit_crit';
                 if (sh.sfx) this.sound.playSfx(sh.sfx);
                 const dmg = Math.max(1, Math.round(this.banditStrikeDmg * sh.w));
-                this.thorTargetHp = Math.max(1, this.thorTargetHp - dmg);
+                this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - dmg);
                 if (this.config.enableHitStopAndSparks && hi === 5) this.hitStopRemainingMs = isCrit ? 85 : 65;
                 this.spawnImpactSparks(
                   thorHomeX - 40 + hi * 16,
@@ -4039,7 +4044,7 @@ export class Modern25DCombatRenderer {
             if (this.config.enableHitStopAndSparks) this.hitStopRemainingMs = isCrit ? 95 : 75;
             this.spawnImpactSparks(thorHomeX - 30, thorHomeY - 190, thorHomeY, isCrit ? 88 : 58, ['#ffffff', '#fef08a', '#fb923c', '#f59e0b'], 1, 0.35);
             this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.35, 16);
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
           });
           const recoil = Math.sin(Math.min(1, p * 1.9) * Math.PI);
           thorSpec.x = thorHomeX + recoil * 46;
@@ -4196,7 +4201,7 @@ export class Modern25DCombatRenderer {
                   this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.4, 14);
                 }
                 const dmgTick = Math.max(1, Math.round(this.banditStrikeDmg * hf.weight));
-                this.thorTargetHp = Math.max(1, this.thorTargetHp - dmgTick);
+                this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - dmgTick);
               });
             }
           }
@@ -4279,7 +4284,7 @@ export class Modern25DCombatRenderer {
                 0.5
               );
               this.spawnDustPlume(thorHomeX, thorHomeY, 1, 0.4, 14);
-              this.thorTargetHp = Math.max(1, this.thorTargetHp - this.banditStrikeDmg);
+              this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - this.banditStrikeDmg);
             });
 
             // Thor diagonal Down-Right recoil (matching FD2.EXE dx > 0, dy > 0!)
@@ -5112,7 +5117,7 @@ export class Modern25DCombatRenderer {
           if (isHeroAtk) {
             this.banditTargetHp = Math.max(0, this.banditTargetHp - partDmg);
           } else {
-            this.thorTargetHp = Math.max(1, this.thorTargetHp - partDmg);
+            this.thorTargetHp = Math.max(this.thorHpFloor, this.thorTargetHp - partDmg);
           }
         });
 

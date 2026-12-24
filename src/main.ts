@@ -3462,7 +3462,8 @@ class FlameDragonWebApp {
         this.chapter,
         backdropEl,
         stageCanvas,
-        skipBtn
+        skipBtn,
+        res.levelUp
       );
       if (!playedSkillHd) {
         await this.playOnMapSpellAndNumbersAnim(spell, res.affected);
@@ -3480,7 +3481,8 @@ class FlameDragonWebApp {
         this.chapter,
         backdropEl,
         stageCanvas,
-        skipBtn
+        skipBtn,
+        res.levelUp
       );
     } else if (!instant && res.affected.length > 0 && isSupportSummon) {
       const lead = res.affected[0];
@@ -3498,7 +3500,8 @@ class FlameDragonWebApp {
         this.chapter,
         backdropEl,
         stageCanvas,
-        skipBtn
+        skipBtn,
+        res.levelUp
       );
       await this.playOnMapSpellAndNumbersAnim(spell, res.affected);
     } else {
@@ -3512,7 +3515,8 @@ class FlameDragonWebApp {
           backdropEl,
           stageCanvas,
           skipBtn,
-          Boolean(options?.fromItem)
+          Boolean(options?.fromItem),
+          res.levelUp
         );
       }
       await this.playOnMapSpellAndNumbersAnim(spell, res.affected);
