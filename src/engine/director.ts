@@ -52,6 +52,7 @@ export interface DirectorHost {
   setScreenShake: (offsetX: number, offsetY: number) => void;
   setScreenFlashAlpha: (color: string, alpha: number) => void;
   setSparkleOverlays: (sparkles: ActiveSparkleFx[]) => void;
+  setMapSpellFxOverlays: (fx: { x: number; y: number; frameId: number }[]) => void;
   setLightningOverlay: (fx: ActiveLightningFx | null) => void;
   setSpecialStripOverlay: (fx: ActiveSpecialStripFx | null) => void;
   playDialogueIndex: (dlgIdx: number) => Promise<void>;
@@ -335,15 +336,31 @@ export class ScenarioDirector {
     return spawned;
   }
 
-  /** Plays `FDOTHER[9]` sparkles over an explicit list of units (e.g. End-Turn `+20% HP` rest heal!). */
-  async playSparklesOnUnits(units: BattleUnit[]): Promise<void> {
+  /**
+   * Plays `FDOTHER[6][57..63]` (7-frame authentic blue-white healing ring) over units for Rest Heal (`+20% HP`) & healing items.
+   * Distinct from `FDOTHER[9]` (the 12-frame out-of-water fountain splash used strictly by `sparkleWave`).
+   */
+  async playRestHealOnUnits(units: BattleUnit[]): Promise<void> {
     if (units.length === 0) return;
     this.host.sound.playSfx('heal');
-    for (let f = 0; f < 12; f++) {
-      this.host.setSparkleOverlays(units.map((u) => ({ x: u.x, y: u.y, frameIdx: f })));
-      await this.sleep(34);
+    for (let f = 0; f < 7; f++) {
+      this.host.setMapSpellFxOverlays(units.map((u) => ({ x: u.x, y: u.y, frameId: 57 + f })));
+      await this.sleep(46);
     }
-    this.host.setSparkleOverlays([]);
+    this.host.setMapSpellFxOverlays([]);
+  }
+
+  /**
+   * Plays `FDOTHER[6][18..25]` (8-frame blue-white arcane sparkle burst) for Teleport (`#23`/`#101`) & unit vanish.
+   */
+  async playTeleportFxOnUnits(units: BattleUnit[]): Promise<void> {
+    if (units.length === 0) return;
+    this.host.sound.playSfx('magic');
+    for (let f = 0; f < 8; f++) {
+      this.host.setMapSpellFxOverlays(units.map((u) => ({ x: u.x, y: u.y, frameId: 18 + f })));
+      await this.sleep(40);
+    }
+    this.host.setMapSpellFxOverlays([]);
   }
 
   hideSlot(slotIdx: number): void {
@@ -604,7 +621,7 @@ export class ScenarioDirector {
 
   /**
    * Authentic `FD2.EXE` `fn_147320(slotIdx, destX, destY)` (`Obj 1 + 147320..147644`):
-   * Teleports `slots[slotIdx]` to `(destX, destY)` with `FDOTHER[9]` 12-frame sparkles!
+   * Teleports `slots[slotIdx]` to `(destX, destY)` with `FDOTHER[6][18..25]` arcane teleport sparkles!
    */
   async teleportSlotWithSparkles(slotIdx: number, destX: number, destY: number): Promise<void> {
     const u = this.host.getSlots()[slotIdx];
@@ -613,20 +630,20 @@ export class ScenarioDirector {
     const origY = u.y;
     u.hidden = false;
     this.host.sound.playSfx('magic');
-    for (let f = 0; f < 12; f++) {
-      if (f === 6) {
+    for (let f = 0; f < 8; f++) {
+      if (f === 4) {
         u.x = destX;
         u.y = destY;
       }
-      this.host.setSparkleOverlays([
-        { x: origX, y: origY, frameIdx: f },
-        { x: destX, y: destY, frameIdx: f },
+      this.host.setMapSpellFxOverlays([
+        { x: origX, y: origY, frameId: 18 + f },
+        { x: destX, y: destY, frameId: 18 + f },
       ]);
-      await this.sleep(36);
+      await this.sleep(42);
     }
     u.x = destX;
     u.y = destY;
-    this.host.setSparkleOverlays([]);
+    this.host.setMapSpellFxOverlays([]);
   }
 
   /**

@@ -396,6 +396,9 @@ class FlameDragonWebApp {
       setSparkleOverlays: (sp) => {
         this.sparkleOverlays = sp;
       },
+      setMapSpellFxOverlays: (fx) => {
+        this.mapSpellFxOverlays = fx;
+      },
       setLightningOverlay: (fx) => {
         this.lightningOverlay = fx;
       },
@@ -2601,11 +2604,11 @@ class FlameDragonWebApp {
       actor.mp = Math.max(0, actor.mp - spell.mpCost);
     }
 
-    await this.director.playSparklesOnUnits([targetUnit]);
+    await this.director.playTeleportFxOnUnits([targetUnit]);
     targetUnit.x = destX;
     targetUnit.y = destY;
     await this.ensureTileVisibleOnMap(destX, destY, 160);
-    await this.director.playSparklesOnUnits([targetUnit]);
+    await this.director.playTeleportFxOnUnits([targetUnit]);
 
     const sourceLabel =
       fromItemBagIdx !== null
@@ -2951,7 +2954,7 @@ class FlameDragonWebApp {
       u.hp = Math.min(u.maxHp, u.hp + restHeal);
       this.playUiSfx('heal');
       this.spawnMapFlash(u.x, u.y, '#68dfa0', `${tr('休息', '休息', 'REST')} +${restHeal}`);
-      await this.director.playSparklesOnUnits([u]);
+      await this.director.playRestHealOnUnits([u]);
     }
     if (canLootChest) {
       await this.lootTreasureAt(u);
@@ -3403,7 +3406,7 @@ class FlameDragonWebApp {
         }
         caster.x = tx;
         caster.y = ty;
-        await this.director.playSparklesOnUnits([caster]);
+        await this.director.playTeleportFxOnUnits([caster]);
         this.logMessage(
           `${this.assets.glyphsToHtml(caster.nameGlyphs, 'azure', 14, caster.nameZh)} ${tr(
             `施展傳送術移動至 (${tx}, ${ty})！`,
@@ -3885,7 +3888,7 @@ class FlameDragonWebApp {
     if (res.healed.length === 0) {
       this.spawnMapFlash(tx, ty, '#68dfa0', res.summaryZh);
     }
-    await this.director.playSparklesOnUnits(affectedUnits);
+    await this.director.playRestHealOnUnits(affectedUnits);
 
     if (res.healed.length > 0) {
       const tickScale = this.cutscene.getTickScale();
@@ -4213,7 +4216,7 @@ class FlameDragonWebApp {
     }
     if (restedHealed.length > 0) {
       this.playUiSfx('heal');
-      await this.director.playSparklesOnUnits(restedHealed);
+      await this.director.playRestHealOnUnits(restedHealed);
     }
 
     // 1. NPC Ally Phase (`phase === 1` on current `this.turn`)
@@ -4389,7 +4392,7 @@ class FlameDragonWebApp {
       // Mode 7 (`fn_141685` — Ch 15 fleeing `#102` & Mode 5 thieves reaching `(aiTargetX, aiTargetY)`):
       // Plays `FDOTHER[9]` vanish sparkle and removes unit from the map!
       if (decision.escapedMap) {
-        await this.director.playSparklesOnUnits([actor]);
+        await this.director.playTeleportFxOnUnits([actor]);
         actor.hidden = true;
         this.logMessage(
           `${this.assets.glyphsToHtml(actor.nameGlyphs, actor.faction === 'ally' ? 'emerald' : 'crimson', 14, actor.nameZh)} ${tr(
@@ -4435,7 +4438,7 @@ class FlameDragonWebApp {
         await this.ensureTileVisibleOnMap(actor.x, actor.y, 100);
         this.playUiSfx('heal');
         this.spawnMapFlash(actor.x, actor.y, '#68dfa0', `+${restHeal}`);
-        await this.director.playSparklesOnUnits([actor]);
+        await this.director.playRestHealOnUnits([actor]);
       }
 
       actor.acted = true;
