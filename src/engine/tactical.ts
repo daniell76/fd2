@@ -2570,9 +2570,11 @@ export function chooseAiAction(
   // so they heal before enemy-phase focus-fire + counterattack damage can become lethal!
   const computeHealRawScore = (target: BattleUnit, targetHas0x80: boolean): number => {
     const urgentHp = targetHas0x80 ? Math.floor((target.maxHp * 2) / 3) : Math.floor(target.maxHp / 3);
-    const moderateHp = targetHas0x80 ? Math.floor((target.maxHp * 3) / 4) : Math.floor(target.maxHp / 2);
-    if (target.hp <= urgentHp) return 8;
-    if (target.hp <= moderateHp) return 3;
+    const moderateHp = targetHas0x80 ? Math.floor((target.maxHp * 4) / 5) : Math.floor((target.maxHp * 2) / 3);
+    const lightHp = Math.floor((target.maxHp * 85) / 100);
+    if (target.hp <= urgentHp) return 10;
+    if (target.hp <= moderateHp) return 7; // Always beats buffs/status spells (score 6)!
+    if (target.hp < lightHp) return 3;
     return 0;
   };
 
@@ -2752,6 +2754,7 @@ export function chooseAiAction(
             let magScore = 0;
             let magSub = 0;
 
+            const oppNearCenter = opponents.some((o) => manhattan(tx, ty, o.x, o.y) <= 12);
             if (sp.power > 0) {
               // Healing spells (`13 治療術, 14 回復術, 15 再生術, 16 神恩術` — `fn_23415 @23585..23726`)
               for (const u of hitAllies) {
@@ -2768,7 +2771,7 @@ export function chooseAiAction(
                   }
                 }
                 magScore += s;
-                magSub += 1 - u.hp / Math.max(1, u.maxHp);
+                magSub += 10 + (1 - u.hp / Math.max(1, u.maxHp));
               }
             } else if (sp.id === 20) {
               const cnt = hitAllies.filter((u) => u.poisonTurns > 0).length;
@@ -2782,25 +2785,25 @@ export function chooseAiAction(
                 magScore = 6;
                 magSub = cnt;
               }
-            } else if (sp.id === 18 && opponents.length > 0) {
+            } else if (sp.id === 18 && oppNearCenter) {
               const cnt = hitAllies.filter((u) => (u.dpBuffTurns ?? 0) === 0).length;
               if (cnt > 0) {
                 magScore = 6;
                 magSub = cnt;
               }
-            } else if (sp.id === 17 && opponents.length > 0) {
+            } else if (sp.id === 17 && oppNearCenter) {
               const cnt = hitAllies.filter((u) => (u.apBuffTurns ?? 0) === 0 && canUnitAttack(u, gd)).length;
               if (cnt > 0) {
                 magScore = 6;
                 magSub = cnt;
               }
-            } else if (sp.id === 19 && opponents.length > 0) {
+            } else if (sp.id === 19 && oppNearCenter) {
               const cnt = hitAllies.filter((u) => (u.mvBuffTurns ?? 0) === 0).length;
               if (cnt > 0) {
                 magScore = 6;
                 magSub = cnt;
               }
-            } else if (sp.id === 34 && opponents.length > 0) {
+            } else if (sp.id === 34 && oppNearCenter) {
               const cnt = hitAllies.filter(
                 (u) => (u.apBuffTurns ?? 0) === 0 || (u.dpBuffTurns ?? 0) === 0 || (u.mvBuffTurns ?? 0) === 0
               ).length;
