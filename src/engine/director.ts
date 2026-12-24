@@ -560,10 +560,10 @@ export class ScenarioDirector {
       }
     }
 
-    // Hide any leftover dead enemy corpses
+    // Hide any leftover dead enemy corpses (keep living cutscene-spawned enemies like Ch 14 Wave 1 beastman visible!)
     for (let i = def.end + 1; i < slots.length; i++) {
       const u = slots[i];
-      if (u && u.faction === 'enemy' && (!def.extra || i !== def.extra[0])) {
+      if (u && u.faction === 'enemy' && u.hp <= 0 && (!def.extra || i !== def.extra[0])) {
         u.hidden = true;
       }
     }
@@ -2320,9 +2320,9 @@ export class ScenarioDirector {
       }
 
       case 13: {
-        // Ch 14 (`平原的會戰`, `ch_13`) Post:
-        this.spawnWave(1, true);
+        // Ch 14 (`平原的會戰`, `ch_13`) Post: Party surrounds captured `#102 獸人` (`slot 67`, Wave 1 at `(18, 13)`), then releases him north (`Choreo 47`)!
         this.applyPostFormation(13);
+        this.spawnWave(1, true);
         await this.host.playDialogueIndex(2);
         await this.playChoreo(47);
         await this.host.playDialogueIndex(3);
