@@ -1355,9 +1355,13 @@ export function rollLevelUpGrowth(minVal: number, maxVal: number): number {
   return randInclusive(minVal, maxVal);
 }
 
+export function getUnitLevelCap(unit: Pick<BattleUnit, 'uid'>): number {
+  return unit.uid === 30 || unit.uid === 31 ? 99 : 40;
+}
+
 /** Uses the clean unhacked [min..max] FD2.EXE growth table & spell-learning table for level-ups (`fn_58002`)! */
 export function applyExpAndCheckLevelUp(unit: BattleUnit, expGain: number, gd: GameData): LevelUpGain | null {
-  const lvCap = unit.uid === 30 || unit.uid === 31 ? 99 : 40;
+  const lvCap = getUnitLevelCap(unit);
   if (unit.faction !== 'player' || unit.hp <= 0 || unit.level >= lvCap) return null;
   // Exact FD2.EXE L6489: single-action EXP gain is capped at 99!
   const clampedGain = Math.min(99, Math.max(0, expGain));
@@ -1551,7 +1555,7 @@ export function resolveCombat(
   // Cumulative Effective-Damage & Kill EXP (fixing original 1995 `FD2.EXE`'s `GLOBAL_2_16072 = exp` 2nd-hit overwrite bug!):
   // Calculates EXP from the total effective HP removed across ALL hits (`defenderStartHp - defender.hp`),
   // or awards full kill EXP (`fullKillExp`) when `defender.hp <= 0`!
-  if (!skipFinalBlowExp && attacker.faction === 'player' && attacker.hp > 0) {
+  if (!skipFinalBlowExp && attacker.faction === 'player' && attacker.hp > 0 && attacker.level < getUnitLevelCap(attacker)) {
     const effectiveAtkDmg = Math.max(0, defenderStartHp - defender.hp);
     const anyAtkHit = strikes.some((s) => s.fromAttacker && s.hit);
     if (anyAtkHit || defender.hp <= 0) {
@@ -1561,7 +1565,7 @@ export function resolveCombat(
         levelUp = applyExpAndCheckLevelUp(attacker, expGained, gd);
       }
     }
-  } else if (!skipFinalBlowExp && defender.faction === 'player' && defender.hp > 0) {
+  } else if (!skipFinalBlowExp && defender.faction === 'player' && defender.hp > 0 && defender.level < getUnitLevelCap(defender)) {
     const effectiveDefDmg = Math.max(0, attackerStartHp - attacker.hp);
     const anyDefHit = strikes.some((s) => !s.fromAttacker && s.hit);
     if (anyDefHit || attacker.hp <= 0) {
@@ -1775,7 +1779,7 @@ export function resolveSpellCast(
   let expGained = 0;
   let levelUp: LevelUpGain | null = null;
   // Exact `FD2.EXE` (`item.htm` L33): Item-invoked spell effects (`fromItem === true`) award 0 EXP!
-  if (!fromItem && caster.faction === 'player' && rawSpellExpTotal > 0) {
+  if (!fromItem && caster.faction === 'player' && caster.level < getUnitLevelCap(caster) && rawSpellExpTotal > 0) {
     expGained = Math.min(99, rawSpellExpTotal);
     levelUp = applyExpAndCheckLevelUp(caster, expGained, gd);
   }

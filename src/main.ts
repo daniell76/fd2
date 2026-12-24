@@ -3620,7 +3620,8 @@ class FlameDragonWebApp {
     expGained: number,
     levelUp: LevelUpGain | null
   ): Promise<void> {
-    if (unit.faction !== 'player' || unit.hp <= 0 || expGained <= 0) return;
+    const lvCap = unit.uid === 30 || unit.uid === 31 ? 99 : 40;
+    if (unit.faction !== 'player' || unit.hp <= 0 || expGained <= 0 || (unit.level >= lvCap && !levelUp)) return;
 
     this.centerCameraOnTile(unit.x, unit.y);
     this.logMessage(
