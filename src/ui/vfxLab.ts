@@ -1168,13 +1168,15 @@ export class Modern25DCombatRenderer {
   private updateParticlesAndBars(dtMs: number, W: number, H: number): void {
     const dt = dtMs / 1000;
 
-    // Smoothly drain displayed HP from Green right tip toward Red left anchor (~38 HP/sec)
-    const drainRate = 38 * dt;
+    // Scale HP bar drain speed proportionally to each unit's Max HP (~115% of Max HP per second, floor 38 HP/s)
+    // so early-game (~40 HP) and late-game/boss (~1500+ HP) bars drain at the same crisp visual pace.
+    const banditDrainRate = Math.max(38, this.banditMaxHp * 1.15) * dt;
+    const thorDrainRate = Math.max(38, this.thorMaxHp * 1.15) * dt;
     if (this.banditDisplayedHp > this.banditTargetHp) {
-      this.banditDisplayedHp = Math.max(this.banditTargetHp, this.banditDisplayedHp - drainRate);
+      this.banditDisplayedHp = Math.max(this.banditTargetHp, this.banditDisplayedHp - banditDrainRate);
     }
     if (this.thorDisplayedHp > this.thorTargetHp) {
-      this.thorDisplayedHp = Math.max(this.thorTargetHp, this.thorDisplayedHp - drainRate);
+      this.thorDisplayedHp = Math.max(this.thorTargetHp, this.thorDisplayedHp - thorDrainRate);
     }
 
     for (const leaf of this.leaves) {
