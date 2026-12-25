@@ -375,6 +375,7 @@ export const SPELL_LOCALES: Record<number, [string, string, string]> = {
   33: ['風妖精', '风妖精', 'Wind Sylph'],
   34: ['破壞神', '破坏神', 'God of Destruction'],
   35: ['暗邪鬼', '暗邪鬼', 'Dark Fiend'],
+  36: ['聚元術', '聚元术', 'Elemental Reform'],
 };
 
 // 6. All 215 Items (0..214)

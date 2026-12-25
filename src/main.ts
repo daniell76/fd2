@@ -18,6 +18,7 @@ import {
   coordKey,
   evaluateChapterBattleStatus,
   getAttackableCoordinates,
+  getEnhancedBossMode,
   getEquippedStats,
   getItemEquivalentSpellId,
   getLevelUpGrowthMode,
@@ -37,6 +38,7 @@ import {
   resolveAreaItemUse,
   resolveCombat,
   resolveSpellCast,
+  setEnhancedBossMode,
   setLevelUpGrowthMode,
   syncUnitEquipmentIndices,
   useConsumable,
@@ -197,6 +199,8 @@ class FlameDragonWebApp {
             <button class="btn btn-sm btn-gold" id="btn-edition-title" type="button" style="padding:3px 10px; font-size:11.5px;">✨ HD 重製版</button>
             <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-growth-label">升級成長 / Growth:</span>
             <button class="btn btn-sm" id="btn-growth-title" type="button" style="padding:3px 10px; font-size:11.5px;">🎲 原版隨機</button>
+            <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-boss-label">魔神強化 / Boss:</span>
+            <button class="btn btn-sm btn-gold" id="btn-boss-title" type="button" style="padding:3px 10px; font-size:11.5px;">🔥 強化模式</button>
           </div>
         </div>
 
@@ -235,6 +239,7 @@ class FlameDragonWebApp {
           <button class="btn btn-sm btn-gold" id="btn-end-turn" type="button" title="結束回合 (E)">回合結束</button>
           <button class="btn btn-sm btn-gold" id="btn-edition-top" type="button" title="即時切換 1995 DOS 原版 / HD 高畫質交響重製版">✨ HD 重製</button>
           <button class="btn btn-sm" id="btn-growth-top" type="button" title="切換升級能力成長：原版隨機 / 固定 (最大值 - 1)">🎲 隨機成長</button>
+          <button class="btn btn-sm btn-gold" id="btn-boss-top" type="button" title="切換四大魔神與空魔神動態強化模式（含最終章五魔神復活戰與聚元術）">🔥 魔神強化</button>
           <button class="btn btn-sm" id="btn-anim-speed" type="button">動畫: 1x</button>
           <button class="btn btn-sm" id="btn-bgm-toggle" type="button">音樂: 開</button>
           <button class="btn btn-sm" id="btn-save-load" type="button">存取進度</button>
@@ -489,6 +494,23 @@ class FlameDragonWebApp {
     document.getElementById('btn-growth-title')?.classList.toggle('btn-gold', isFixedGrowth);
     document.getElementById('btn-growth-top')?.classList.toggle('btn-gold', isFixedGrowth);
 
+    const isEnhancedBoss = getEnhancedBossMode();
+    setTxt('title-boss-label', tr('魔神難度 / Boss:', '魔神难度 / Boss:', 'Boss Mode:'));
+    setTxt(
+      'btn-boss-title',
+      isEnhancedBoss
+        ? tr('🔥 強化魔神（動態能力・五魔神終戰・聚元術）', '🔥 强化魔神（动态能力・五魔神终战・聚元术）', '🔥 Enhanced Bosses (Dynamic + 5-Demon Finale)')
+        : tr('🛡️ 原版魔神難度', '🛡️ 原版魔神难度', '🛡️ Classic Boss Stats')
+    );
+    setTxt(
+      'btn-boss-top',
+      isEnhancedBoss
+        ? tr('🔥 魔神強化', '🔥 魔神强化', '🔥 Boss+')
+        : tr('🛡️ 原版魔神', '🛡️ 原版魔神', '🛡️ Classic Boss')
+    );
+    document.getElementById('btn-boss-title')?.classList.toggle('btn-gold', isEnhancedBoss);
+    document.getElementById('btn-boss-top')?.classList.toggle('btn-gold', isEnhancedBoss);
+
     setTxt('btn-new-game', tr('新的傳奇 · New Legend', '新的传奇 · New Legend', 'New Legend (New Game)'));
     setTxt('btn-continue-game', tr('再續前緣 · Continue', '再续前缘 · Continue', 'Continue / Load Save'));
     setTxt('btn-chapter-select', tr('戰場回憶 · Chapter Select', '战场回忆 · Chapter Select', 'Chapter Select'));
@@ -608,6 +630,28 @@ class FlameDragonWebApp {
     }
   }
 
+  private toggleEnhancedBossMode(): void {
+    const next = !getEnhancedBossMode();
+    setEnhancedBossMode(next);
+    this.playUiSfx('confirm');
+    this.refreshLocaleUi();
+    if (this.chapter) {
+      this.logMessage(
+        next
+          ? tr(
+              '🔥 已啟用 <strong>魔神強化模式</strong>（四大魔神與空魔神動態能力強化、敵軍聚元術、最終章五魔神齊聚；於下一場戰鬥生效）。',
+              '🔥 已启用 <strong>魔神强化模式</strong>（四大魔神与空魔神动态能力强化、敌军聚元术、最终章五魔神齐聚；于下一场战斗生效）。',
+              '🔥 Enabled <strong>Enhanced Boss Mode</strong> (dynamic Demon stats, Elemental Reform heal, Ch 30 5-Demon finale; applies to next battle).'
+            )
+          : tr(
+              '🛡️ 已切回 <strong>原版魔神難度</strong>（於下一場戰鬥生效）。',
+              '🛡️ 已切回 <strong>原版魔神难度</strong>（于下一场战斗生效）。',
+              '🛡️ Restored <strong>Classic Boss Difficulty</strong> (applies to next battle).'
+            )
+      );
+    }
+  }
+
   private bindUiEvents(): void {
     // Edition Switcher Buttons (Title Screen & Top Toolbar)
     document.getElementById('btn-edition-title')?.addEventListener('click', () => this.toggleEditionMode());
@@ -616,6 +660,8 @@ class FlameDragonWebApp {
     // Level-Up Growth Mode Switcher Buttons (Title Screen & Top Toolbar)
     document.getElementById('btn-growth-title')?.addEventListener('click', () => this.toggleLevelUpGrowthMode());
     document.getElementById('btn-growth-top')?.addEventListener('click', () => this.toggleLevelUpGrowthMode());
+    document.getElementById('btn-boss-title')?.addEventListener('click', () => this.toggleEnhancedBossMode());
+    document.getElementById('btn-boss-top')?.addEventListener('click', () => this.toggleEnhancedBossMode());
 
     // Language Switcher Buttons (Title Screen & Top Toolbar)
     document.querySelectorAll<HTMLButtonElement>('[data-set-locale]').forEach((btn) => {

@@ -3,6 +3,7 @@ import { getLocalizedClassName, getLocalizedItemName, getLocalizedUnitName, tr }
 import type { AssetManager } from './assets';
 import {
   createPartyMemberFromHeroDef,
+  getEnhancedBossMode,
   isUnitActiveOnMap,
   spawnChapterWave,
 } from './tactical';
@@ -2100,6 +2101,8 @@ export class ScenarioDirector {
       case 81: {
         // EV 81 (Ch 30 defeat of any of the 4 Elemental Demon Gods `#122..#125` — `fn_155503`):
         // Increments `flag[16] += 1` and schedules `turnEvents[0]` (`EV 82`, `phase 0`) for `turn + 1`!
+        // During Enhanced Bosses Phase 2 (when all 4 demons are resurrected alongside `#126 空魔神`), do not re-trigger `EV 82`.
+        if (this.flags[16] >= 4) break;
         this.flags[16] += 1;
         this.scheduleTurnEventSlot(0, this.host.getTurn() + 1, 0);
         break;
@@ -2112,6 +2115,8 @@ export class ScenarioDirector {
         // - If `stage < 4`: spawns `Wave stage` (`1..3`), wakes `slot (24 - stage)` to `aiMode = 0`,
         //   and teleports its two bodyguards `slot (25 + 2 * stage)` to `(21, 18)` and `slot (26 + 2 * stage)` to `(23, 18)`!
         // - If `stage === 4`: wakes Final Boss `#126 空魔神` (`slot 20`) to `aiMode = 11`!
+        //   In Enhanced Boss Mode, `#126 空魔神` ALSO resurrects all 4 Elemental Demons (`slots 21..24`) with their
+        //   exact scaled stats and teleports them around `(22, 18)` for a 5-Demon final showdown!
         const stage = Math.max(1, Math.min(4, this.flags[16] || 1));
         await this.host.panCameraSmooth(22, 6, 380);
         await this.host.playDialogueIndex(this.CreateSafeDlgIdx(ch, 2 + stage));
@@ -2125,6 +2130,59 @@ export class ScenarioDirector {
           await this.teleportSlotWithSparkles(26 + stage * 2, 23, 18);
         } else {
           this.setSlotsAiMode(20, 20, 11);
+          if (getEnhancedBossMode()) {
+            const slots = this.host.getSlots();
+            const pickFreeTileNear = (prefX: number, prefY: number, selfSlot: number): [number, number] => {
+              const isFree = (x: number, y: number): boolean => {
+                if (x < 0 || y < 0 || x >= ch.width || y >= ch.height) return false;
+                const cell = ch.cells[y][x];
+                if (cell[2] === 1 || cell[2] === 5 || (cell[4] & 1) !== 0) return false;
+                return !slots.some((u, si) => si !== selfSlot && u && isUnitActiveOnMap(u) && u.x === x && u.y === y);
+              };
+              if (isFree(prefX, prefY)) return [prefX, prefY];
+              for (let r = 1; r <= 5; r++) {
+                for (let dy = -r; dy <= r; dy++) {
+                  for (let dx = -r; dx <= r; dx++) {
+                    if (Math.abs(dx) + Math.abs(dy) !== r) continue;
+                    if (isFree(prefX + dx, prefY + dy)) return [prefX + dx, prefY + dy];
+                  }
+                }
+              }
+              return [prefX, prefY];
+            };
+            const flankCoords: [number, number][] = [
+              [20, 18], // #125 火魔神 (slot 21)
+              [24, 18], // #124 風魔神 (slot 22)
+              [22, 16], // #123 水魔神 (slot 23)
+              [22, 20], // #122 地魔神 (slot 24)
+            ];
+            for (let idx = 0; idx < 4; idx++) {
+              const sIdx = 21 + idx;
+              const demon = slots[sIdx];
+              if (!demon) continue;
+              demon.hp = demon.maxHp;
+              demon.mp = demon.maxMp;
+              demon.hidden = false;
+              demon.acted = false;
+              demon.moved = false;
+              demon.poisonTurns = 0;
+              demon.paralyzeTurns = 0;
+              demon.silenceTurns = 0;
+              demon.apBuffTurns = 0;
+              demon.dpBuffTurns = 0;
+              demon.mvBuffTurns = 0;
+              demon.aiMode = (demon.aiMode & 0xc0) | 0;
+              const [tx, ty] = pickFreeTileNear(flankCoords[idx][0], flankCoords[idx][1], sIdx);
+              await this.teleportSlotWithSparkles(sIdx, tx, ty);
+            }
+            this.host.logMessage(
+              tr(
+                '⚡ <strong>空魔神</strong> 釋放虛空之力，將 <strong>地・水・風・火四大魔神</strong> 盡數復活並召喚至身旁！',
+                '⚡ <strong>空魔神</strong> 释放虚空之力，将 <strong>地・水・风・火四大魔神</strong> 尽数复活并召唤至身旁！',
+                '⚡ <strong>Space Demon</strong> unleashes Void Power, resurrecting and summoning all <strong>Four Elemental Demons</strong> to its side!'
+              )
+            );
+          }
         }
         break;
       }

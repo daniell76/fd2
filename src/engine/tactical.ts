@@ -655,7 +655,9 @@ export function initChapterSlots(
       nextSlot++;
       continue;
     }
-    slots[nextSlot] = createBattleUnitFromChapterDef(cu, nextSlot, cu.x, cu.y, gd);
+    const spawnedUnit = createBattleUnitFromChapterDef(cu, nextSlot, cu.x, cu.y, gd);
+    applyEnhancedBossScaling(spawnedUnit, chapter.id, party, gd);
+    slots[nextSlot] = spawnedUnit;
     nextSlot++;
   }
 
@@ -1350,6 +1352,82 @@ export function setLevelUpGrowthMode(mode: LevelUpGrowthMode): void {
   }
 }
 
+const ENHANCED_BOSS_STORAGE_KEY = 'fd2_enhanced_boss_mode';
+
+export function getEnhancedBossMode(): boolean {
+  try {
+    const val = localStorage.getItem(ENHANCED_BOSS_STORAGE_KEY);
+    return val === null ? true : val === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function setEnhancedBossMode(enabled: boolean): void {
+  try {
+    localStorage.setItem(ENHANCED_BOSS_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Dynamic Enhanced Boss Scaling (`魔神強化模式`):
+ *  - Upgrades enemy `#16 神恩術` healers (including `#123 水魔神`) to `#36 聚元術` (Elemental Reform: 35% MaxHP, min 500, cap 3500).
+ *  - Scales Elemental Demons (`#122..#125`) & Space Demon (`#126`) against living party members' base stats (no equipment):
+ *    - Floor: never lowers any stat below its original base value.
+ *    - Regular chapters (`chapterId < 29`, `#122..#125`): +25% HP/MP; AP/DX = max(base, top-10 avg); DP capped at +10% base.
+ *    - Final chapter (`chapterId === 29`, `#122..#125`): +50% HP/MP; AP/DX = max(base, top-5 avg); DP capped at +15% base.
+ *    - Final chapter (`chapterId === 29`, `#126 空魔神`): +50% HP/MP; AP/DX = max(base, top-3 avg); DP capped at +15% base.
+ */
+export function applyEnhancedBossScaling(
+  unit: BattleUnit,
+  chapterId: number,
+  party: PartyMemberSave[],
+  gd: GameData
+): void {
+  if (!getEnhancedBossMode() || unit.faction !== 'enemy') return;
+
+  // Upgrade enemy `#16 神恩術` to `#36 聚元術` (Elemental Reform)
+  if (unit.spells.includes(16) && !unit.spells.includes(36)) {
+    unit.spells = unit.spells.map((sid) => (sid === 16 ? 36 : sid));
+  }
+
+  const isElementalDemon = unit.uid >= 122 && unit.uid <= 125;
+  const isSpaceDemon = unit.uid === 126;
+  if (!isElementalDemon && !(isSpaceDemon && chapterId === 29)) return;
+
+  const isFinalChapter = chapterId === 29;
+  const hpMpMult = isFinalChapter ? 1.5 : 1.25;
+  const dpCapMult = isFinalChapter ? 1.15 : 1.1;
+  const topN = isFinalChapter ? (isSpaceDemon ? 3 : 5) : 10;
+
+  unit.maxHp = Math.max(unit.maxHp, Math.round(unit.maxHp * hpMpMult));
+  unit.hp = unit.maxHp;
+  unit.maxMp = Math.max(unit.maxMp, Math.round(unit.maxMp * hpMpMult));
+  unit.mp = unit.maxMp;
+
+  const livingParty = party.filter(
+    (m) => !m.fallen || (m.baseHeroId ?? gd.unitDex[m.uid]?.baseHeroId ?? m.uid) === 0
+  );
+  if (livingParty.length === 0) return;
+
+  const topNAvg = (vals: number[], n: number): number => {
+    const sorted = [...vals].sort((a, b) => b - a);
+    const slice = sorted.slice(0, Math.min(n, sorted.length));
+    return slice.length > 0 ? Math.round(slice.reduce((a, b) => a + b, 0) / slice.length) : 0;
+  };
+
+  const avgAp = topNAvg(livingParty.map((m) => m.baseAp), topN);
+  const avgDp = topNAvg(livingParty.map((m) => m.baseDp), topN);
+  const avgDx = topNAvg(livingParty.map((m) => m.baseDx), topN);
+
+  unit.baseAp = Math.max(unit.baseAp, avgAp);
+  unit.baseDx = Math.max(unit.baseDx, avgDx);
+  const dpCap = Math.round(unit.baseDp * dpCapMult);
+  unit.baseDp = Math.max(unit.baseDp, Math.min(dpCap, avgDp));
+}
+
 /**
  * Resolves a single stat growth increment for `[minVal, maxVal]`:
  *  - `'random'` (Authentic 1995 DOS): uniform integer in `[minVal, maxVal]`.
@@ -1699,7 +1777,10 @@ export function resolveSpellCast(
         // Exact `FD2.EXE` `fn_72409..fn_74067`: heals `90%..100%` of `spell.power`!
         const beforeHp = u.hp;
         const rollPct = 90 + Math.floor(Math.random() * 11);
-        const healAmt = Math.max(1, Math.floor(((spell.power || 70) * rollPct) / 100));
+        const healAmt =
+          spell.id === 36
+            ? Math.min(3500, Math.max(500, Math.floor(u.maxHp * 0.35)))
+            : Math.max(1, Math.floor(((spell.power || 70) * rollPct) / 100));
         u.hp = Math.min(u.maxHp, u.hp + healAmt);
         const actualHealed = Math.max(0, u.hp - beforeHp);
         // Exact `FD2.EXE` `fn_51478`: `((40 * targetEffLv) // casterEffLv) * actualHealed // u.maxHp`
