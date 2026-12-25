@@ -1371,6 +1371,91 @@ export function setEnhancedBossMode(enabled: boolean): void {
   }
 }
 
+const SMART_AI_ORDER_STORAGE_KEY = 'fd2_smart_ai_order';
+
+export function getSmartAiTurnOrder(): boolean {
+  try {
+    const val = localStorage.getItem(SMART_AI_ORDER_STORAGE_KEY);
+    return val === null ? true : val === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function setSmartAiTurnOrder(enabled: boolean): void {
+  try {
+    localStorage.setItem(SMART_AI_ORDER_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Classifies an AI unit's Pass-1 turn priority for the Smart 2-Pass Dynamic AI Scheduler:
+ *  - `'pre_support'`: Urgent heal (`<= 55% HP` ally) or pre-combat buff (`魔刃術`/`魔鎧術`/`風行術`/`破壞神`) on unacted fighters.
+ *  - `'immediate'`: Regular frontline fighters, Mode 11 bosses, or casters with an immediate lethal / multi-target AoE spell.
+ *  - `'defer'`: Non-urgent healers & mages — hold until Pass 2 so they can re-evaluate the board AFTER frontline units move & fight!
+ */
+export function classifyAiPassPriority(
+  unit: BattleUnit,
+  decision: AiDecision,
+  chapter: ChapterData,
+  units: BattleUnit[],
+  gd: GameData
+): 'pre_support' | 'immediate' | 'defer' {
+  const mode = unit.aiMode & 0x3f;
+  const isCaster = unit.spells.length > 0 && unit.mp > 0 && (unit.silenceTurns ?? 0) === 0;
+  if (!isCaster || mode === 11 || mode === 4 || mode === 6 || mode === 7 || mode === 8) {
+    return 'immediate';
+  }
+
+  if (decision.useItemBagIdx !== undefined) {
+    return 'pre_support';
+  }
+
+  if (decision.spell) {
+    const sp = decision.spell;
+    const tx = decision.spellTargetX ?? decision.targetUnit?.x ?? unit.x;
+    const ty = decision.spellTargetY ?? decision.targetUnit?.y ?? unit.y;
+    const blast = new Set(getSpellBlastTiles(decision.destX, decision.destY, tx, ty, sp, chapter).map(([bx, by]) => coordKey(bx, by)));
+
+    if (sp.targetType === 'ally') {
+      const hitAllies = units.filter((u) => isUnitActiveOnMap(u) && !areHostile(unit.faction, u.faction) && blast.has(coordKey(u.x, u.y)));
+      if (sp.power > 0) {
+        // Urgent heal: an ally is already <= 55% HP — heal BEFORE they attack and risk dying to a counterattack!
+        const hasCriticalAlly = hitAllies.some((a) => a.hp / Math.max(1, a.maxHp) <= 0.55);
+        return hasCriticalAlly ? 'pre_support' : 'defer';
+      }
+      if (sp.id === 17 || sp.id === 18 || sp.id === 19 || sp.id === 34) {
+        // Pre-combat buff: cast before unacted frontline fighters charge!
+        const buffsReadyFighter = hitAllies.some((a) => a.runtimeId !== unit.runtimeId && !a.acted && canUnitAttack(a, gd));
+        return buffsReadyFighter ? 'pre_support' : 'defer';
+      }
+      if (sp.id === 20 || sp.id === 21 || sp.id === 25) {
+        return 'pre_support';
+      }
+      return 'defer';
+    }
+
+    // Offensive or status spell against opponents: fire immediately if lethal or hits 2+ targets; else defer to Pass 2
+    const hitOpps = units.filter((u) => isUnitActiveOnMap(u) && areHostile(unit.faction, u.faction) && blast.has(coordKey(u.x, u.y)));
+    if (hitOpps.length >= 2) return 'immediate';
+    const swordMult = SWORD_TECH_AP_MULTIPLIERS[sp.id];
+    const effPower = swordMult !== undefined ? Math.floor(getEquippedStats(unit, gd).ap * swordMult) : sp.power;
+    if (effPower > 0 && hitOpps.some((o) => o.hp <= effPower)) {
+      return 'immediate';
+    }
+    return 'defer';
+  }
+
+  // Non-spell action by a caster (walking or poking): defer unless it's a lethal physical kill
+  if (decision.targetUnit && isUnitActiveOnMap(decision.targetUnit)) {
+    const fc = predictCombat({ ...unit, x: decision.destX, y: decision.destY }, decision.targetUnit, chapter, gd);
+    if (fc.attackerDmg >= decision.targetUnit.hp) return 'immediate';
+  }
+  return 'defer';
+}
+
 /**
  * Dynamic Enhanced Boss Scaling (`魔神強化模式`):
  *  - Upgrades enemy `#16 神恩術` healers (including `#123 水魔神`) to `#36 聚元術` (Elemental Reform: 35% MaxHP, min 500, cap 3500).

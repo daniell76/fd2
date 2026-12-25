@@ -14,6 +14,7 @@ import {
   canUnitAttack,
   canUnitEquipItem,
   chooseAiAction,
+  classifyAiPassPriority,
   computeReachableTiles,
   coordKey,
   evaluateChapterBattleStatus,
@@ -22,6 +23,7 @@ import {
   getEquippedStats,
   getItemEquivalentSpellId,
   getLevelUpGrowthMode,
+  getSmartAiTurnOrder,
   getSpellBlastTiles,
   getSpellCastCoordinates,
   getTerrainInfo,
@@ -40,6 +42,7 @@ import {
   resolveSpellCast,
   setEnhancedBossMode,
   setLevelUpGrowthMode,
+  setSmartAiTurnOrder,
   syncUnitEquipmentIndices,
   useConsumable,
   type MoveNode,
@@ -201,6 +204,8 @@ class FlameDragonWebApp {
             <button class="btn btn-sm" id="btn-growth-title" type="button" style="padding:3px 10px; font-size:11.5px;">🎲 原版隨機</button>
             <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-boss-label">魔神強化 / Boss:</span>
             <button class="btn btn-sm btn-gold" id="btn-boss-title" type="button" style="padding:3px 10px; font-size:11.5px;">🔥 強化模式</button>
+            <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-ai-label">戰術 AI / AI:</span>
+            <button class="btn btn-sm btn-gold" id="btn-ai-title" type="button" style="padding:3px 10px; font-size:11.5px;">🧠 動態戰術 AI</button>
           </div>
         </div>
 
@@ -240,6 +245,7 @@ class FlameDragonWebApp {
           <button class="btn btn-sm btn-gold" id="btn-edition-top" type="button" title="即時切換 1995 DOS 原版 / HD 高畫質交響重製版">✨ HD 重製</button>
           <button class="btn btn-sm" id="btn-growth-top" type="button" title="切換升級能力成長：原版隨機 / 固定 (最大值 - 1)">🎲 隨機成長</button>
           <button class="btn btn-sm btn-gold" id="btn-boss-top" type="button" title="切換四大魔神與空魔神動態強化模式（含最終章五魔神復活戰與聚元術）">🔥 魔神強化</button>
+          <button class="btn btn-sm btn-gold" id="btn-ai-top" type="button" title="切換 AI 行動順序：動態兩階段戰術排程 / 原版固定順位">🧠 戰術AI</button>
           <button class="btn btn-sm" id="btn-anim-speed" type="button">動畫: 1x</button>
           <button class="btn btn-sm" id="btn-bgm-toggle" type="button">音樂: 開</button>
           <button class="btn btn-sm" id="btn-save-load" type="button">存取進度</button>
@@ -512,6 +518,23 @@ class FlameDragonWebApp {
     document.getElementById('btn-boss-title')?.classList.toggle('btn-gold', isEnhancedBoss);
     document.getElementById('btn-boss-top')?.classList.toggle('btn-gold', isEnhancedBoss);
 
+    const isSmartAi = getSmartAiTurnOrder();
+    setTxt('title-ai-label', tr('戰術 AI / AI:', '战术 AI / AI:', 'AI Tactics:'));
+    setTxt(
+      'btn-ai-title',
+      isSmartAi
+        ? tr('🧠 動態戰術 AI（施法者智慧待機・先輔後攻再補血）', '🧠 动态战术 AI（施法者智慧待机・先辅后攻再补血）', '🧠 Smart 2-Pass AI (Dynamic Spell Timing)')
+        : tr('📜 原版固定順位 AI', '📜 原版固定顺位 AI', '📜 Classic Fixed-Order AI')
+    );
+    setTxt(
+      'btn-ai-top',
+      isSmartAi
+        ? tr('🧠 戰術AI', '🧠 战术AI', '🧠 Smart AI')
+        : tr('📜 原版AI', '📜 原版AI', '📜 Classic AI')
+    );
+    document.getElementById('btn-ai-title')?.classList.toggle('btn-gold', isSmartAi);
+    document.getElementById('btn-ai-top')?.classList.toggle('btn-gold', isSmartAi);
+
     setTxt('btn-new-game', tr('新的傳奇 · New Legend', '新的传奇 · New Legend', 'New Legend (New Game)'));
     setTxt('btn-continue-game', tr('再續前緣 · Continue', '再续前缘 · Continue', 'Continue / Load Save'));
     setTxt('btn-chapter-select', tr('戰場回憶 · Chapter Select', '战场回忆 · Chapter Select', 'Chapter Select'));
@@ -653,6 +676,28 @@ class FlameDragonWebApp {
     }
   }
 
+  private toggleSmartAiTurnOrder(): void {
+    const next = !getSmartAiTurnOrder();
+    setSmartAiTurnOrder(next);
+    this.playUiSfx('confirm');
+    this.refreshLocaleUi();
+    if (this.chapter) {
+      this.logMessage(
+        next
+          ? tr(
+              '🧠 已啟用 <strong>動態兩階段戰術 AI</strong>（緊急治療與戰前增益先行，其餘法師與僧侶待前線行動後再依即時戰況施法）。',
+              '🧠 已启用 <strong>动态两阶段战术 AI</strong>（紧急治疗与战前增益先行，其余法师与僧侣待前线行动后再依即时战况施法）。',
+              '🧠 Enabled <strong>Smart 2-Pass Dynamic AI</strong> (urgent heals & pre-combat buffs act first; non-urgent casters wait for frontline combat then re-evaluate).'
+            )
+          : tr(
+              '📜 已切回 <strong>1995 原版固定順位 AI</strong>。',
+              '📜 已切回 <strong>1995 原版固定顺位 AI</strong>。',
+              '📜 Restored <strong>Classic 1995 Fixed-Order AI</strong>.'
+            )
+      );
+    }
+  }
+
   private bindUiEvents(): void {
     // Edition Switcher Buttons (Title Screen & Top Toolbar)
     document.getElementById('btn-edition-title')?.addEventListener('click', () => this.toggleEditionMode());
@@ -663,6 +708,8 @@ class FlameDragonWebApp {
     document.getElementById('btn-growth-top')?.addEventListener('click', () => this.toggleLevelUpGrowthMode());
     document.getElementById('btn-boss-title')?.addEventListener('click', () => this.toggleEnhancedBossMode());
     document.getElementById('btn-boss-top')?.addEventListener('click', () => this.toggleEnhancedBossMode());
+    document.getElementById('btn-ai-title')?.addEventListener('click', () => this.toggleSmartAiTurnOrder());
+    document.getElementById('btn-ai-top')?.addEventListener('click', () => this.toggleSmartAiTurnOrder());
 
     // Language Switcher Buttons (Title Screen & Top Toolbar)
     document.querySelectorAll<HTMLButtonElement>('[data-set-locale]').forEach((btn) => {
@@ -4367,34 +4414,72 @@ class FlameDragonWebApp {
     if (!this.chapter) return;
     const actors = this.activeUnits.filter((u) => u.faction === faction);
 
+    if (!getSmartAiTurnOrder()) {
+      for (const actor of actors) {
+        if (await this.executeSingleAiActor(actor)) return;
+      }
+      return;
+    }
+
+    // Smart 2-Pass Dynamic AI Scheduler:
+    //  - Pass 1A (`pre_support`): Urgent heals (ally <= 55% HP) & pre-combat buffs on unacted fighters act first.
+    //  - Pass 1B (`immediate`): Regular frontline fighters + casters with an immediate lethal/AoE spell act next.
+    //  - Pass 2 (`defer`): Non-urgent healers & mages re-evaluate the live post-combat board (healing counterattack
+    //    damage, finishing off weakened targets, or advancing safely behind the newly positioned frontline).
+    const preSupport: BattleUnit[] = [];
+    const regularAndUrgent: BattleUnit[] = [];
+    const deferredCasters: BattleUnit[] = [];
+
     for (const actor of actors) {
       if (!isUnitActiveOnMap(actor) || actor.acted || actor.paralyzeTurns > 0) continue;
-      this.lastWalkPath = [];
+      const preview = chooseAiAction(actor, this.chapter, this.activeUnits, this.assets.gameData);
+      const prio = classifyAiPassPriority(actor, preview, this.chapter, this.activeUnits, this.assets.gameData);
+      if (prio === 'pre_support') preSupport.push(actor);
+      else if (prio === 'defer') deferredCasters.push(actor);
+      else regularAndUrgent.push(actor);
+    }
 
-      // Exact `FD2.EXE` AI Mode `11` (`fn_15007 @15881..15954` — Ch 30 `#126 空魔神` after `EV 80`):
-      //  1. First evaluates and casts an offensive magic spell from its current position (`fn_22922 -> fn_21265`).
-      //  2. In the VERY SAME turn (`@15917..15954`), evaluates physical attack (`fn_16951 -> fn_21646`) or advances (`fn_16673`)!
-      const isMode11DualAction = (actor.aiMode & 0x3f) === 11;
-      let didMode11Magic = false;
-      if (isMode11DualAction) {
-        const magicDecision = chooseAiAction(actor, this.chapter, this.activeUnits, this.assets.gameData, {
-          stationaryMagicOnly: true
-        });
-        if (magicDecision.spell && magicDecision.targetUnit && isUnitActiveOnMap(magicDecision.targetUnit)) {
-          didMode11Magic = true;
-          await this.ensureTileVisibleOnMap(actor.x, actor.y, 105);
-          await this.ensureTileVisibleOnMap(magicDecision.targetUnit.x, magicDecision.targetUnit.y, 100);
-          await this.waitMapBeat(45);
-          await this.performSpellCast(
-            actor,
-            magicDecision.spell,
-            magicDecision.targetUnit.x,
-            magicDecision.targetUnit.y
-          );
-          if (this.checkBattleEndConditions()) return;
-          if (!isUnitActiveOnMap(actor)) continue;
-        }
+    for (const actor of preSupport) {
+      if (await this.executeSingleAiActor(actor)) return;
+    }
+    for (const actor of regularAndUrgent) {
+      if (await this.executeSingleAiActor(actor)) return;
+    }
+    for (const actor of deferredCasters) {
+      if (await this.executeSingleAiActor(actor)) return;
+    }
+  }
+
+  /** Executes a single AI unit's turn; returns `true` if the battle ended mid-turn. */
+  private async executeSingleAiActor(actor: BattleUnit): Promise<boolean> {
+    if (!this.chapter) return false;
+    if (!isUnitActiveOnMap(actor) || actor.acted || actor.paralyzeTurns > 0) return false;
+    this.lastWalkPath = [];
+
+    // Exact `FD2.EXE` AI Mode `11` (`fn_15007 @15881..15954` — Ch 30 `#126 空魔神` after `EV 80`):
+    //  1. First evaluates and casts an offensive magic spell from its current position (`fn_22922 -> fn_21265`).
+    //  2. In the VERY SAME turn (`@15917..15954`), evaluates physical attack (`fn_16951 -> fn_21646`) or advances (`fn_16673`)!
+    const isMode11DualAction = (actor.aiMode & 0x3f) === 11;
+    let didMode11Magic = false;
+    if (isMode11DualAction) {
+      const magicDecision = chooseAiAction(actor, this.chapter, this.activeUnits, this.assets.gameData, {
+        stationaryMagicOnly: true
+      });
+      if (magicDecision.spell && magicDecision.targetUnit && isUnitActiveOnMap(magicDecision.targetUnit)) {
+        didMode11Magic = true;
+        await this.ensureTileVisibleOnMap(actor.x, actor.y, 105);
+        await this.ensureTileVisibleOnMap(magicDecision.targetUnit.x, magicDecision.targetUnit.y, 100);
+        await this.waitMapBeat(45);
+        await this.performSpellCast(
+          actor,
+          magicDecision.spell,
+          magicDecision.targetUnit.x,
+          magicDecision.targetUnit.y
+        );
+        if (this.checkBattleEndConditions()) return true;
+        if (!isUnitActiveOnMap(actor)) return false;
       }
+    }
 
       const decision = chooseAiAction(
         actor,
@@ -4488,8 +4573,8 @@ class FlameDragonWebApp {
           )}`
         );
         this.resetAllUnitsToFrontView();
-        if (this.checkBattleEndConditions()) return;
-        continue;
+        if (this.checkBattleEndConditions()) return true;
+        return false;
       }
 
       if (decision.useItemBagIdx !== undefined && decision.targetUnit) {
@@ -4536,8 +4621,7 @@ class FlameDragonWebApp {
       // Exact `FD2.EXE` `fn_15007 @16008` (`fn_13540()`): turn all living units back to front view (`dir = 0`)!
       this.resetAllUnitsToFrontView();
 
-      if (this.checkBattleEndConditions()) return;
-    }
+      return this.checkBattleEndConditions();
   }
 
   // =========================================================================
