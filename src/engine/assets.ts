@@ -656,13 +656,16 @@ export class AssetManager {
   }
 
   /**
-   * Returns the authentic parallax backdrop image for open-chasm / sky / volcanic maps:
-   *  - Ch 18 (`17`), Ch 22 (`21`), Ch 23 (`22`): `FDOTHER[16+17]` Mountain Valley Panorama (`map_bg_valley.png`)
+   * Returns the authentic parallax backdrop image(s) for open-chasm / sky / volcanic maps:
+   *  - Ch 18 (`17`), Ch 22 (`21`), Ch 23 (`22`):
+   *      - HD mode: 3-layer multi-speed depth parallax (`map_bg_valley_far.png`, `map_bg_valley_mid.png`, `map_bg_valley_near.png`)
+   *      - Classic mode: authentic 1995 DOS `FDOTHER[16+17]` (`map_bg_valley.png`)
    *  - Ch 24 (`23`): `FDOTHER[55]` High-Altitude Sky & Clouds (`map_bg_sky.png`)
    *  - Ch 25 (`24`): `FDOTHER[15]` Molten Lava Abyss (`map_bg_lava.png`)
-   * Uses bespoke 1344x756 HD repainted art in HD mode and original 1995 DOS pixel art in Classic mode.
    */
-  getMapBackdropInfo(chapterId: number): { img: HTMLImageElement; kind: 'valley' | 'sky' | 'lava' } | null {
+  getMapBackdropInfo(
+    chapterId: number
+  ): { img: HTMLImageElement; kind: 'valley' | 'sky' | 'lava'; layers?: HTMLImageElement[] } | null {
     const kind: 'valley' | 'sky' | 'lava' | null =
       chapterId === 17 || chapterId === 21 || chapterId === 22
         ? 'valley'
@@ -672,14 +675,32 @@ export class AssetManager {
             ? 'lava'
             : null;
     if (!kind) return null;
-    const folder = this.editionMode === 'hd' ? 'hd_screens' : 'screens';
-    const cacheKey = `${folder}:${kind}`;
-    let img = this.mapBackdropCache.get(cacheKey);
-    if (!img) {
-      img = new Image();
-      img.src = `assets/${folder}/map_bg_${kind}.png`;
-      this.mapBackdropCache.set(cacheKey, img);
+
+    const loadCached = (cacheKey: string, src: string): HTMLImageElement => {
+      let img = this.mapBackdropCache.get(cacheKey);
+      if (!img) {
+        img = new Image();
+        img.src = src;
+        this.mapBackdropCache.set(cacheKey, img);
+      }
+      return img;
+    };
+
+    if (kind === 'valley' && this.editionMode === 'hd') {
+      const far = loadCached('hd:valley_far', 'assets/hd_screens/map_bg_valley_far.png');
+      const mid = loadCached('hd:valley_mid', 'assets/hd_screens/map_bg_valley_mid.png');
+      const near = loadCached('hd:valley_near', 'assets/hd_screens/map_bg_valley_near.png');
+      if (far.complete && far.naturalWidth > 0) {
+        const readyLayers = [far];
+        if (mid.complete && mid.naturalWidth > 0) readyLayers.push(mid);
+        if (near.complete && near.naturalWidth > 0) readyLayers.push(near);
+        return { img: far, kind: 'valley', layers: readyLayers };
+      }
+      return null;
     }
+
+    const folder = this.editionMode === 'hd' ? 'hd_screens' : 'screens';
+    const img = loadCached(`${folder}:${kind}`, `assets/${folder}/map_bg_${kind}.png`);
     return img.complete && img.naturalWidth > 0 ? { img, kind } : null;
   }
 

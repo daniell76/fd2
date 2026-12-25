@@ -4631,25 +4631,42 @@ class FlameDragonWebApp {
       const wrap2 = (v: number, period: number) => ((v % period) + period) % period;
 
       if (kind === 'valley') {
-        // Horizon panorama (sky top -> Alpine mountains middle -> pine forest & winding river bottom):
-        // Anchor vertically to the map height so sky stays above the bridge and mountains/forest stay below,
-        // with seamless horizontal mirrored parallax as the camera pans left/right!
+        // Multi-layer depth parallax panorama (Far sky/clouds/peaks -> Mid Alpine mountains/waterfalls -> Near pine forest/river):
+        // Each layer moves at its own parallax pace (0.14x / 0.34x / 0.58x) so distant mountains truly feel miles away!
+        const valleyLayers =
+          mapBackdropInfo.layers && mapBackdropInfo.layers.length > 1
+            ? [
+                { img: mapBackdropInfo.layers[0], pxRate: 0.14, yShift: 0.0, drift: 0.0035 },
+                ...(mapBackdropInfo.layers[1]
+                  ? [{ img: mapBackdropInfo.layers[1], pxRate: 0.34, yShift: 0.08, drift: 0 }]
+                  : []),
+                ...(mapBackdropInfo.layers[2]
+                  ? [{ img: mapBackdropInfo.layers[2], pxRate: 0.58, yShift: 0.14, drift: 0 }]
+                  : []),
+              ]
+            : [{ img: mapBackdrop, pxRate: 0.42, yShift: 0.0, drift: 0 }];
+
         const bh = Math.max(visBottom - visTop, mapPxH);
-        const bw = Math.round(bh * (mapBackdrop.naturalWidth / mapBackdrop.naturalHeight));
         const maxScrollY = Math.max(0, mapPxH - (visBottom - visTop));
         const camRatioY = maxScrollY > 0 ? Math.max(0, Math.min(1, (visTop - oy) / maxScrollY)) : 0;
-        const py = Math.floor(visTop - camRatioY * Math.max(0, bh - (visBottom - visTop)));
-        const scrollX = ox * 0.42;
-        const baseOffX = wrap2(scrollX, bw * 2) - bw * 2;
-        for (let tx = 0; baseOffX + tx * bw < visRight + bw; tx++) {
-          const px = Math.floor(baseOffX + tx * bw);
-          if (px + bw < visLeft) continue;
-          const flipX = (tx & 1) === 1;
-          ctx.save();
-          ctx.translate(px + (flipX ? bw : 0), py);
-          ctx.scale(flipX ? -1 : 1, 1);
-          ctx.drawImage(mapBackdrop, 0, 0, bw + 1, bh + 1);
-          ctx.restore();
+        const basePy = Math.floor(visTop - camRatioY * Math.max(0, bh - (visBottom - visTop)));
+
+        for (const layer of valleyLayers) {
+          const bw = Math.round(bh * (layer.img.naturalWidth / layer.img.naturalHeight));
+          const driftX = layer.drift > 0 ? (nowMs * layer.drift) % (bw * 2) : 0;
+          const scrollX = ox * layer.pxRate - driftX;
+          const baseOffX = wrap2(scrollX, bw * 2) - bw * 2;
+          const py = basePy + Math.round(bh * layer.yShift);
+          for (let tx = 0; baseOffX + tx * bw < visRight + bw; tx++) {
+            const px = Math.floor(baseOffX + tx * bw);
+            if (px + bw < visLeft) continue;
+            const flipX = (tx & 1) === 1;
+            ctx.save();
+            ctx.translate(px + (flipX ? bw : 0), py);
+            ctx.scale(flipX ? -1 : 1, 1);
+            ctx.drawImage(layer.img, 0, 0, bw + 1, bh + 1);
+            ctx.restore();
+          }
         }
       } else {
         const bw = Math.max(Math.round(Math.max(W, H) * 0.95), 768);
