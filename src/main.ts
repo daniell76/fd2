@@ -4563,38 +4563,65 @@ class FlameDragonWebApp {
 
     const tsCols = ch.tileset.cols;
 
-    // 0. Authentic Parallax Sky / Lava Backdrop for open-chasm maps (Ch 18/22/23/24 Sky Clouds, Ch 25 Molten Lava)
-    const mapBackdrop = this.assets.getMapBackdropImage(ch.id);
-    if (mapBackdrop) {
+    // 0. Authentic Parallax Backdrop for open-chasm / sky / volcanic maps
+    //    (Ch 18/22/23 Mountain Valley Panorama, Ch 24 Sky Clouds, Ch 25 Molten Lava)
+    const mapBackdropInfo = this.assets.getMapBackdropInfo(ch.id);
+    if (mapBackdropInfo) {
+      const { img: mapBackdrop, kind } = mapBackdropInfo;
+      const mapPxW = ch.width * tilePx;
+      const mapPxH = ch.height * tilePx;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(ox, oy, ch.width * tilePx, ch.height * tilePx);
+      ctx.rect(ox, oy, mapPxW, mapPxH);
       ctx.clip();
       ctx.imageSmoothingEnabled = isHd;
       if (isHd) ctx.imageSmoothingQuality = 'high';
-      const bw = Math.max(Math.round(Math.max(W, H) * 0.85), 640);
-      const bh = Math.round(bw * (mapBackdrop.naturalHeight / mapBackdrop.naturalWidth));
-      const isLava = ch.id === 24;
-      const driftX = isLava ? Math.sin(nowMs * 0.0004) * 18 : (nowMs * 0.009) % (bw * 2);
-      const driftY = isLava ? (nowMs * 0.007) % (bh * 2) : (nowMs * 0.0025) % (bh * 2);
-      const scrollX = ox * 0.35 - driftX;
-      const scrollY = oy * 0.35 - driftY;
-      // Seamless 2x2 mirrored tiling so clouds/lava never show hard seams at any screen resolution
       const wrap2 = (v: number, period: number) => ((v % period) + period) % period;
-      const baseOffX = wrap2(scrollX, bw * 2) - bw * 2;
-      const baseOffY = wrap2(scrollY, bh * 2) - bh * 2;
-      for (let ty = 0; baseOffY + ty * bh < visBottom + bh; ty++) {
+
+      if (kind === 'valley') {
+        // Horizon panorama (sky top -> Alpine mountains middle -> pine forest & winding river bottom):
+        // Anchor vertically to the map height so sky stays above the bridge and mountains/forest stay below,
+        // with seamless horizontal mirrored parallax as the camera pans left/right!
+        const bh = Math.max(visBottom - visTop, mapPxH);
+        const bw = Math.round(bh * (mapBackdrop.naturalWidth / mapBackdrop.naturalHeight));
+        const maxScrollY = Math.max(0, mapPxH - (visBottom - visTop));
+        const camRatioY = maxScrollY > 0 ? Math.max(0, Math.min(1, (visTop - oy) / maxScrollY)) : 0;
+        const py = Math.floor(visTop - camRatioY * Math.max(0, bh - (visBottom - visTop)));
+        const scrollX = ox * 0.42;
+        const baseOffX = wrap2(scrollX, bw * 2) - bw * 2;
         for (let tx = 0; baseOffX + tx * bw < visRight + bw; tx++) {
           const px = Math.floor(baseOffX + tx * bw);
-          const py = Math.floor(baseOffY + ty * bh);
-          if (px + bw < visLeft || py + bh < visTop) continue;
+          if (px + bw < visLeft) continue;
           const flipX = (tx & 1) === 1;
-          const flipY = (ty & 1) === 1;
           ctx.save();
-          ctx.translate(px + (flipX ? bw : 0), py + (flipY ? bh : 0));
-          ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+          ctx.translate(px + (flipX ? bw : 0), py);
+          ctx.scale(flipX ? -1 : 1, 1);
           ctx.drawImage(mapBackdrop, 0, 0, bw + 1, bh + 1);
           ctx.restore();
+        }
+      } else {
+        const bw = Math.max(Math.round(Math.max(W, H) * 0.95), 768);
+        const bh = Math.round(bw * (mapBackdrop.naturalHeight / mapBackdrop.naturalWidth));
+        const isLava = kind === 'lava';
+        const driftX = isLava ? Math.sin(nowMs * 0.0004) * 18 : (nowMs * 0.009) % (bw * 2);
+        const driftY = isLava ? (nowMs * 0.007) % (bh * 2) : (nowMs * 0.0025) % (bh * 2);
+        const scrollX = ox * 0.35 - driftX;
+        const scrollY = oy * 0.35 - driftY;
+        const baseOffX = wrap2(scrollX, bw * 2) - bw * 2;
+        const baseOffY = wrap2(scrollY, bh * 2) - bh * 2;
+        for (let ty = 0; baseOffY + ty * bh < visBottom + bh; ty++) {
+          for (let tx = 0; baseOffX + tx * bw < visRight + bw; tx++) {
+            const px = Math.floor(baseOffX + tx * bw);
+            const py = Math.floor(baseOffY + ty * bh);
+            if (px + bw < visLeft || py + bh < visTop) continue;
+            const flipX = (tx & 1) === 1;
+            const flipY = (ty & 1) === 1;
+            ctx.save();
+            ctx.translate(px + (flipX ? bw : 0), py + (flipY ? bh : 0));
+            ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+            ctx.drawImage(mapBackdrop, 0, 0, bw + 1, bh + 1);
+            ctx.restore();
+          }
         }
       }
       ctx.restore();

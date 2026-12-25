@@ -656,29 +656,35 @@ export class AssetManager {
   }
 
   /**
-   * Returns the original parallax backdrop image for open-sky / volcanic maps:
-   *  - Ch 18 (`17`), Ch 22 (`21`), Ch 23 (`22`), Ch 24 (`23`): `FDOTHER[55]` Sky & Clouds (`map_bg_sky.png`)
-   *  - Ch 25 (`24`): `FDOTHER[15]` Molten Lava (`map_bg_lava.png`)
+   * Returns the authentic parallax backdrop image for open-chasm / sky / volcanic maps:
+   *  - Ch 18 (`17`), Ch 22 (`21`), Ch 23 (`22`): `FDOTHER[16+17]` Mountain Valley Panorama (`map_bg_valley.png`)
+   *  - Ch 24 (`23`): `FDOTHER[55]` High-Altitude Sky & Clouds (`map_bg_sky.png`)
+   *  - Ch 25 (`24`): `FDOTHER[15]` Molten Lava Abyss (`map_bg_lava.png`)
+   * Uses bespoke 1344x756 HD repainted art in HD mode and original 1995 DOS pixel art in Classic mode.
    */
-  getMapBackdropImage(chapterId: number): HTMLImageElement | null {
-    const key =
-      chapterId === 17 || chapterId === 21 || chapterId === 22 || chapterId === 23
-        ? 'sky'
-        : chapterId === 24
-          ? 'lava'
-          : null;
-    if (!key) return null;
-    let img = this.mapBackdropCache.get(key);
+  getMapBackdropInfo(chapterId: number): { img: HTMLImageElement; kind: 'valley' | 'sky' | 'lava' } | null {
+    const kind: 'valley' | 'sky' | 'lava' | null =
+      chapterId === 17 || chapterId === 21 || chapterId === 22
+        ? 'valley'
+        : chapterId === 23
+          ? 'sky'
+          : chapterId === 24
+            ? 'lava'
+            : null;
+    if (!kind) return null;
+    const folder = this.editionMode === 'hd' ? 'hd_screens' : 'screens';
+    const cacheKey = `${folder}:${kind}`;
+    let img = this.mapBackdropCache.get(cacheKey);
     if (!img) {
       img = new Image();
-      img.src = `assets/screens/map_bg_${key}.png`;
-      this.mapBackdropCache.set(key, img);
+      img.src = `assets/${folder}/map_bg_${kind}.png`;
+      this.mapBackdropCache.set(cacheKey, img);
     }
-    return img.complete && img.naturalWidth > 0 ? img : null;
+    return img.complete && img.naturalWidth > 0 ? { img, kind } : null;
   }
 
   async loadChapter(chapterId: number): Promise<{ data: ChapterData; tileset: HTMLImageElement }> {
-    this.getMapBackdropImage(chapterId); // kick off parallax sky/lava backdrop preload if applicable
+    this.getMapBackdropInfo(chapterId); // kick off parallax backdrop preload if applicable
     const cached = this.chapterCache.get(chapterId);
     if (cached) {
       applyLocaleToGameState(this.gameData, cached.data);
