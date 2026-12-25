@@ -968,7 +968,7 @@
       "isFlying": false,
       "overallPass": true,
       "heightCm": 166,
-      "displayScale": 0.8,
+      "displayScale": 0.98,
       "hasMagic": false,
       "stationaryBeam": {
         "originAnchor": {
@@ -1359,7 +1359,7 @@
       "hasMagic": false,
       "overallPass": true,
       "heightCm": 166,
-      "displayScale": 0.84,
+      "displayScale": 1.04,
       "stationaryBeam": {
         "originAnchor": {
           "x": 0.423,
