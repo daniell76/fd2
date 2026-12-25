@@ -1767,9 +1767,11 @@ class FlameDragonWebApp {
     if ((unit.silenceTurns ?? 0) > 0)
       statusTags.push(`<span style="color:#f87171;">${tr('封咒', '封咒', 'SIL')}(${unit.silenceTurns})</span>`);
     if ((unit.apBuffTurns ?? 0) > 0)
-      statusTags.push(`<span style="color:#fb923c;">${tr('魔刃+AP', '魔刃+AP', '+AP Buff')}</span>`);
+      statusTags.push(`<span style="color:#4ade80;">${tr('魔刃+AP', '魔刃+AP', 'AP+')}(${unit.apBuffTurns})</span>`);
     if ((unit.dpBuffTurns ?? 0) > 0)
-      statusTags.push(`<span style="color:#60a5fa;">${tr('魔鎧+DP', '魔铠+DP', '+DP Buff')}</span>`);
+      statusTags.push(`<span style="color:#4ade80;">${tr('魔鎧+DP', '魔铠+DP', 'DP+')}(${unit.dpBuffTurns})</span>`);
+    if ((unit.mvBuffTurns ?? 0) > 0)
+      statusTags.push(`<span style="color:#4ade80;">${tr('風行+命中/迴避', '风行+命中/回避', 'HIT/EV+')}(${unit.mvBuffTurns})</span>`);
 
     const itemsHtml =
       unit.items.length === 0
@@ -1839,9 +1841,18 @@ class FlameDragonWebApp {
       </div>
 
       <div class="stats-grid">
-        <div class="stat-cell"><div class="stat-label">AP</div><div class="stat-val">${eq.ap}</div></div>
-        <div class="stat-cell"><div class="stat-label">DP</div><div class="stat-val">${eq.dp}</div></div>
-        <div class="stat-cell"><div class="stat-label">HIT/EV</div><div class="stat-val">${eq.hit}/${eq.ev}</div></div>
+        <div class="stat-cell ${(unit.apBuffTurns ?? 0) > 0 ? 'stat-buffed' : ''}">
+          <div class="stat-label">AP${(unit.apBuffTurns ?? 0) > 0 ? ' ▲' : ''}</div>
+          <div class="stat-val">${eq.ap}</div>
+        </div>
+        <div class="stat-cell ${(unit.dpBuffTurns ?? 0) > 0 ? 'stat-buffed' : ''}">
+          <div class="stat-label">DP${(unit.dpBuffTurns ?? 0) > 0 ? ' ▲' : ''}</div>
+          <div class="stat-val">${eq.dp}</div>
+        </div>
+        <div class="stat-cell ${(unit.mvBuffTurns ?? 0) > 0 ? 'stat-buffed' : ''}">
+          <div class="stat-label">HIT/EV${(unit.mvBuffTurns ?? 0) > 0 ? ' ▲' : ''}</div>
+          <div class="stat-val">${eq.hit}/${eq.ev}</div>
+        </div>
         <div class="stat-cell"><div class="stat-label">MV</div><div class="stat-val">${unit.mv}</div></div>
       </div>
 

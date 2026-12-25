@@ -1660,6 +1660,21 @@ body.edition-hd img.pixel-crisp {
   color: #94a3b8;
 }
 
+/* Buffed stat highlight (authentic DOS FD2 bright green highlight for 魔刃術/魔鎧術/風行術) */
+.stat-cell.stat-buffed {
+  border-color: rgba(74, 222, 128, 0.6);
+  background: rgba(16, 46, 32, 0.72);
+}
+
+.stat-cell.stat-buffed .stat-label {
+  color: #86efac;
+}
+
+.stat-cell.stat-buffed .stat-val {
+  color: #4ade80;
+  text-shadow: 0 0 8px rgba(74, 222, 128, 0.45);
+}
+
 .promo-stat-pill.mv-up strong {
   color: #fde047;
 }

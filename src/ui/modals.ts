@@ -236,7 +236,13 @@ export class ModalController {
                     ${u.acted && u.faction === 'player' ? `<span style="font-size:10.5px; color:var(--ink-400); margin-left:6px;">[${tr('已待機', '已待机', 'Wait')}]</span>` : ''}
                   </div>
                   <div style="font-family:var(--font-mono); font-size:11px; color:var(--ink-400);">
-                    (${u.x}, ${u.y}) · HP ${u.hp}/${u.maxHp} · MP ${u.mp}/${u.maxMp} · AP ${eq.ap} · DP ${eq.dp}
+                    (${u.x}, ${u.y}) · HP ${u.hp}/${u.maxHp} · MP ${u.mp}/${u.maxMp} ·
+                    <span style="${(u.apBuffTurns ?? 0) > 0 ? 'color:#4ade80; font-weight:700;' : ''}">AP ${eq.ap}${(u.apBuffTurns ?? 0) > 0 ? '▲' : ''}</span> ·
+                    <span style="${(u.dpBuffTurns ?? 0) > 0 ? 'color:#4ade80; font-weight:700;' : ''}">DP ${eq.dp}${(u.dpBuffTurns ?? 0) > 0 ? '▲' : ''}</span>${
+                      (u.mvBuffTurns ?? 0) > 0
+                        ? ` · <span style="color:#4ade80; font-weight:700;">HIT/EV ${eq.hit}/${eq.ev}▲</span>`
+                        : ''
+                    }
                   </div>
                 </div>
               </div>
