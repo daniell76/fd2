@@ -1682,7 +1682,7 @@ export function resolveCombat(
 
 export const SWORD_TECH_AP_MULTIPLIERS: Record<number, number> = {
   24: 1.5, // #24 破龍擊 (Sol #32/#50: 1.5x AP)
-  28: 2.0, // #28 淒煌斬 (Rodman #19: 2.0x AP)
+  28: 2.2, // #28 淒煌斬 (Rodman #19: 2.2x AP)
   29: 1.2, // #29 熾炎刀 (Tieno #34: 1.2x AP)
   30: 1.8, // #30 音速刃 (Midi #18: 1.8x AP)
 };
