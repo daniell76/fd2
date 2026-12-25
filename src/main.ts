@@ -1291,6 +1291,22 @@ class FlameDragonWebApp {
     this.resetAllUnitsToFrontView();
     this.battleLogEl.innerHTML = '';
 
+    // When living roster exceeds this chapter's deployment cap (e.g., >16 heroes in Ch 16+),
+    // prompt the player with the authentic pre-battle Deployment Selection screen!
+    const chMeta = this.assets.gameData.chapters[chapterId];
+    const gd = this.assets.gameData;
+    const aliveCount = this.party.filter(
+      (m) => !m.fallen || (m.baseHeroId ?? gd.unitDex[m.uid]?.baseHeroId ?? m.uid) === 0
+    ).length;
+    if (chMeta && !chMeta.isCutsceneMap && chMeta.maxDeploy > 0 && aliveCount > chMeta.maxDeploy) {
+      await new Promise<void>((resolve) => {
+        this.modals.openDeploySelectionModal(chapterId, chMeta.maxDeploy, this.party, (orderedParty) => {
+          this.party = orderedParty;
+          resolve();
+        });
+      });
+    }
+
     // Auto-Save A: Camp / Chapter Start Checkpoint (before battle directing begins)
     saveAutoSaveSlot('camp', {
       version: 2,

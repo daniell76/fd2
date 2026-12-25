@@ -1,6 +1,6 @@
 import type { SoundEngine } from '../audio/soundEngine';
 import type { AssetManager } from '../engine/assets';
-import { canUnitEquipItem, getEquippedStats, getUnitClassLabel, isUnitActiveOnMap, rollLevelUpGrowth } from '../engine/tactical';
+import { canUnitEquipItem, getEquippedStats, getMandatoryHeroIds, getUnitClassLabel, isUnitActiveOnMap, rollLevelUpGrowth } from '../engine/tactical';
 import {
   getLocalizedChapterLose,
   getLocalizedChapterTitle,
@@ -2767,6 +2767,215 @@ export class ModalController {
           });
         });
       }
+    };
+
+    this.activeRenderFn = render;
+    render();
+    this.backdropEl.classList.remove('hidden');
+  }
+
+  /**
+   * Pre-battle Deployment Selection Screen (`選擇出擊成員`) shown whenever living party members exceed `maxDeploy` (16).
+   * Mandatory heroes (`#0 索爾` + chapter-required heroes) are locked in; players toggle optional heroes up to `maxDeploy`.
+   */
+  openDeploySelectionModal(
+    chapterId: number,
+    maxDeploy: number,
+    party: PartyMemberSave[],
+    onConfirm: (orderedParty: PartyMemberSave[]) => void
+  ): void {
+    const gd = this.assets.gameData;
+    const chMeta = gd.chapters[chapterId];
+    const chNum = chMeta?.chapterNumber ?? chapterId + 1;
+    const chTitle = chMeta ? getLocalizedChapterTitle(chapterId, chMeta.titleZh) : `Ch.${chNum}`;
+    const getBaseHid = (p: PartyMemberSave) => p.baseHeroId ?? gd.unitDex[p.uid]?.baseHeroId ?? p.uid;
+    const mandatoryIds = new Set(getMandatoryHeroIds(chapterId));
+    const isMandatory = (p: PartyMemberSave) => mandatoryIds.has(getBaseHid(p));
+    const isSelectable = (p: PartyMemberSave) => !p.fallen || getBaseHid(p) === 0;
+
+    // Preserve current party order as initial selection (mandatory first, then remaining living heroes up to maxDeploy)
+    const selectedSet = new Set<number>();
+    for (let i = 0; i < party.length; i++) {
+      if (isSelectable(party[i]) && isMandatory(party[i])) {
+        selectedSet.add(i);
+      }
+    }
+    for (let i = 0; i < party.length && selectedSet.size < maxDeploy; i++) {
+      if (isSelectable(party[i]) && !selectedSet.has(i)) {
+        selectedSet.add(i);
+      }
+    }
+
+    this.closeBtn.style.display = 'none';
+    this.titleEl.textContent = tr(
+      `⚔️ 第 ${chNum} 章《${chTitle}》— 選擇出擊成員`,
+      `⚔️ 第 ${chNum} 章《${chTitle}》— 选择出击成员`,
+      `⚔️ Ch.${chNum}: ${chTitle} — Select Deployment`
+    );
+
+    const render = () => {
+      const selCount = selectedSet.size;
+      const aliveTotal = party.filter(isSelectable).length;
+      const isHd = this.assets.isHdMode();
+
+      // Build deployment slot order map for visual numbering (#1..#16)
+      const orderIndices: number[] = [];
+      for (const mId of getMandatoryHeroIds(chapterId)) {
+        const idx = party.findIndex((p, i) => selectedSet.has(i) && getBaseHid(p) === mId);
+        if (idx >= 0) orderIndices.push(idx);
+      }
+      for (let i = 0; i < party.length; i++) {
+        if (selectedSet.has(i) && !orderIndices.includes(i)) orderIndices.push(i);
+      }
+      const slotNumByIdx = new Map<number, number>();
+      orderIndices.forEach((pIdx, pos) => slotNumByIdx.set(pIdx, pos + 1));
+
+      this.tabsEl.innerHTML = `
+        <div class="deploy-select-header">
+          <div class="deploy-select-counter">
+            <span>${tr('出擊人數', '出击人数', 'Deployed')}:</span>
+            <strong class="${selCount === maxDeploy ? 'full' : ''}">${selCount} / ${maxDeploy}</strong>
+            <span class="deploy-select-sub">(${tr(`共 ${aliveTotal} 名可用`, `共 ${aliveTotal} 名可用`, `${aliveTotal} available`)})</span>
+          </div>
+          <div class="deploy-select-actions">
+            <button class="btn btn-sm" id="deploy-auto-lv" type="button">⭐ ${tr('依等級選取', '依等级选取', 'Top Levels')}</button>
+            <button class="btn btn-sm" id="deploy-clear-opt" type="button">🔄 ${tr('清空自選', '清空自选', 'Clear Optional')}</button>
+            <button class="btn btn-sm btn-gold" id="deploy-confirm-btn" type="button" ${selCount === 0 ? 'disabled' : ''}>
+              🚩 ${tr(`確認出擊 (${selCount}/${maxDeploy}) →`, `确认出击 (${selCount}/${maxDeploy}) →`, `Deploy (${selCount}/${maxDeploy}) →`)}
+            </button>
+          </div>
+        </div>
+      `;
+
+      const cardsHtml = party
+        .map((m, idx) => {
+          const selectable = isSelectable(m);
+          const mandatory = selectable && isMandatory(m);
+          const selected = selectedSet.has(idx);
+          const atCap = !selected && selCount >= maxDeploy;
+          const portraitUrl = this.assets.portraitToDataUrl(m.portraitId, 0);
+          const name = getLocalizedUnitName(m.uid, m.nameZh ?? gd.unitDex[m.uid]?.nameZh ?? `#${m.uid}`);
+          const clsLabel = getUnitClassLabel(m.uid, m.classId, gd);
+          const isPromoted = (m.classId >= 9 && m.classId <= 24) || getBaseHid(m) === 28;
+          const lvLabel = `${isPromoted ? '★' : ''}Lv.${m.level}`;
+          const slotNum = slotNumByIdx.get(idx);
+
+          let badgeHtml = `<span class="deploy-hero-badge reserve">${tr('待命', '待命', 'Reserve')}</span>`;
+          if (!selectable) {
+            badgeHtml = `<span class="deploy-hero-badge fallen">💀 ${tr('陣亡', '阵亡', 'Fallen')}</span>`;
+          } else if (mandatory) {
+            badgeHtml = `<span class="deploy-hero-badge mandatory">★ ${tr('必出', '必出', 'Locked')} #${slotNum}</span>`;
+          } else if (selected) {
+            badgeHtml = `<span class="deploy-hero-badge active">✓ ${tr('出戰', '出战', 'Deploy')} #${slotNum}</span>`;
+          }
+
+          return `
+            <button
+              type="button"
+              class="deploy-hero-card ${selected ? 'selected' : ''} ${mandatory ? 'mandatory' : ''} ${!selectable ? 'fallen' : ''} ${atCap ? 'at-cap' : ''}"
+              data-deploy-idx="${idx}"
+              ${!selectable ? 'disabled' : ''}
+            >
+              <img class="deploy-hero-portrait ${isHd ? '' : 'pixel-crisp'}" src="${portraitUrl}" alt="" />
+              <div class="deploy-hero-info">
+                <div class="deploy-hero-top">
+                  <span class="deploy-hero-name">${name}</span>
+                  ${badgeHtml}
+                </div>
+                <div class="deploy-hero-meta">${clsLabel} · <span>${lvLabel}</span></div>
+                <div class="deploy-hero-stats">
+                  <span>HP ${m.maxHp}</span>
+                  ${m.maxMp > 0 ? `<span>MP ${m.maxMp}</span>` : ''}
+                  <span>AP ${m.baseAp}</span>
+                  <span>DP ${m.baseDp}</span>
+                  <span>MV ${m.mv}</span>
+                </div>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+
+      this.bodyEl.innerHTML = `
+        <div class="deploy-select-hint">
+          ${tr(
+            `隊伍成員超過本章上限（${maxDeploy} 人），請點選要出擊的夥伴；金色「必出」角色為劇情強制出戰。`,
+            `队伍成员超过本章上限（${maxDeploy} 人），请点选要出击的伙伴；金色「必出」角色为剧情强制出战。`,
+            `Your roster exceeds this chapter's limit (${maxDeploy}). Click heroes to toggle deployment; gold Locked heroes are required for the story.`
+          )}
+        </div>
+        <div class="deploy-select-grid">${cardsHtml}</div>
+      `;
+
+      this.tabsEl.querySelector('#deploy-auto-lv')?.addEventListener('click', () => {
+        selectedSet.clear();
+        for (let i = 0; i < party.length; i++) {
+          if (isSelectable(party[i]) && isMandatory(party[i])) selectedSet.add(i);
+        }
+        const optIndices = party
+          .map((m, i) => ({
+            i,
+            score: ((m.classId >= 9 && m.classId <= 24) || getBaseHid(m) === 28 ? 40 : 0) + m.level,
+          }))
+          .filter((x) => isSelectable(party[x.i]) && !selectedSet.has(x.i))
+          .sort((a, b) => b.score - a.score);
+        for (const x of optIndices) {
+          if (selectedSet.size >= maxDeploy) break;
+          selectedSet.add(x.i);
+        }
+        this.sound.playSfx('confirm');
+        render();
+      });
+
+      this.tabsEl.querySelector('#deploy-clear-opt')?.addEventListener('click', () => {
+        selectedSet.clear();
+        for (let i = 0; i < party.length; i++) {
+          if (isSelectable(party[i]) && isMandatory(party[i])) selectedSet.add(i);
+        }
+        this.sound.playSfx('cancel');
+        render();
+      });
+
+      this.tabsEl.querySelector('#deploy-confirm-btn')?.addEventListener('click', () => {
+        const chosen: PartyMemberSave[] = [];
+        const reserve: PartyMemberSave[] = [];
+        const fallen: PartyMemberSave[] = [];
+        for (const idx of orderIndices) {
+          chosen.push(party[idx]);
+        }
+        for (let i = 0; i < party.length; i++) {
+          if (selectedSet.has(i)) continue;
+          if (isSelectable(party[i])) reserve.push(party[i]);
+          else fallen.push(party[i]);
+        }
+        this.sound.playSfx('fanfare');
+        this.closeBtn.style.display = 'inline-flex';
+        this.hide();
+        onConfirm([...chosen, ...reserve, ...fallen]);
+      });
+
+      this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-deploy-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.deployIdx);
+          const m = party[idx];
+          if (!m || !isSelectable(m)) return;
+          if (isMandatory(m)) {
+            this.sound.playSfx('cancel');
+            return;
+          }
+          if (selectedSet.has(idx)) {
+            selectedSet.delete(idx);
+            this.sound.playSfx('cancel');
+            render();
+          } else if (selectedSet.size < maxDeploy) {
+            selectedSet.add(idx);
+            this.sound.playSfx('confirm');
+            render();
+          } else {
+            this.sound.playSfx('cancel');
+          }
+        });
+      });
     };
 
     this.activeRenderFn = render;

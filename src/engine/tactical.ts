@@ -532,6 +532,28 @@ export function createBattleUnitFromChapterDef(
   return u;
 }
 
+// Exact `FD2.EXE` `L138304..138553` & `fn_139720(heroId)` Mandatory Hero Deployment (`必出人物`):
+// Ensures `#0 索爾` is at `party[0]`, and moves chapter-mandatory heroes to `party[1]` (and `party[2]` in Ch 26)!
+export const MANDATORY_HEROES_BY_CHAPTER: Record<number, number[]> = {
+  16: [18],     // Ch 17: #18 蜜蒂 (if recruited in Ch 16) -> slot 1
+  17: [9],      // Ch 18: #9 悠妮 -> slot 1
+  18: [16],     // Ch 19: #16 凱拉斯 -> slot 1
+  19: [9],      // Ch 20: #9 悠妮 -> slot 1
+  20: [21],     // Ch 21: #21 約拿 -> slot 1
+  21: [24],     // Ch 22: #24 希爾法 -> slot 1
+  22: [24],     // Ch 23: #24 希爾法 -> slot 1
+  25: [29, 9],  // Ch 26: #29 亞齊梅吉 -> slot 1, #9 悠妮 -> slot 2
+  26: [9],      // Ch 27: #9 悠妮 -> slot 1
+  27: [9],      // Ch 28: #9 悠妮 -> slot 1
+  28: [9],      // Ch 29: #9 悠妮 -> slot 1
+  29: [9],      // Ch 30: #9 悠妮 -> slot 1
+};
+
+export function getMandatoryHeroIds(chapterId: number): number[] {
+  const extra = MANDATORY_HEROES_BY_CHAPTER[chapterId] ?? [];
+  return [0, ...extra.filter((id) => id !== 0)];
+}
+
 /**
  * Populates initial battlefield `slots[0..95]` exactly matching `FD2.EXE` `fn_2189(chapterId)`:
  *  1. Deploys `party` into `slots[0 .. maxDeploy - 1]` using `chapter.playerSlots[0 .. maxDeploy - 1]`
@@ -566,23 +588,6 @@ export function initChapterSlots(
   }
 
   const maxDep = Math.max(0, chapter.maxDeploy);
-
-  // Exact `FD2.EXE` `L138304..138553` & `fn_139720(heroId)` Mandatory Hero Deployment (`必出人物`):
-  // Ensures `#0 索爾` is at `party[0]`, and moves chapter-mandatory heroes to `party[1]` (and `party[2]` in Ch 26)!
-  const MANDATORY_HEROES_BY_CHAPTER: Record<number, number[]> = {
-    16: [18],     // Ch 17: #18 蜜蒂 (if recruited in Ch 16) -> slot 1
-    17: [9],      // Ch 18: #9 悠妮 -> slot 1
-    18: [16],     // Ch 19: #16 凱拉斯 -> slot 1
-    19: [9],      // Ch 20: #9 悠妮 -> slot 1
-    20: [21],     // Ch 21: #21 約拿 -> slot 1
-    21: [24],     // Ch 22: #24 希爾法 -> slot 1
-    22: [24],     // Ch 23: #24 希爾法 -> slot 1
-    25: [29, 9],  // Ch 26: #29 亞齊梅吉 -> slot 1, #9 悠妮 -> slot 2
-    26: [9],      // Ch 27: #9 悠妮 -> slot 1
-    27: [9],      // Ch 28: #9 悠妮 -> slot 1
-    28: [9],      // Ch 29: #9 悠妮 -> slot 1
-    29: [9],      // Ch 30: #9 悠妮 -> slot 1
-  };
   const getBaseHid = (p: PartyMemberSave) => p.baseHeroId ?? gd.unitDex[p.uid]?.baseHeroId ?? p.uid;
   const solPartyIdx = party.findIndex((p) => getBaseHid(p) === 0);
   if (solPartyIdx > 0) {
