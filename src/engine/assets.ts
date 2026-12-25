@@ -366,6 +366,7 @@ export class AssetManager {
   private chibiUrlCache = new Map<string, string>();
   private roomIconUrlCache = new Map<string, string>();
   private chapterCache = new Map<number, { data: ChapterData; tileset: HTMLImageElement }>();
+  private mapBackdropCache = new Map<string, HTMLImageElement>();
   private figaniStripCache = new Map<string, HTMLImageElement | null>();
   private hdRegionCache = new Map<string, HTMLCanvasElement>();
   private hdBgImages = new Map<number, HTMLImageElement | 'loading' | 'none'>();
@@ -654,7 +655,30 @@ export class AssetManager {
     });
   }
 
+  /**
+   * Returns the original parallax backdrop image for open-sky / volcanic maps:
+   *  - Ch 18 (`17`), Ch 22 (`21`), Ch 23 (`22`), Ch 24 (`23`): `FDOTHER[55]` Sky & Clouds (`map_bg_sky.png`)
+   *  - Ch 25 (`24`): `FDOTHER[15]` Molten Lava (`map_bg_lava.png`)
+   */
+  getMapBackdropImage(chapterId: number): HTMLImageElement | null {
+    const key =
+      chapterId === 17 || chapterId === 21 || chapterId === 22 || chapterId === 23
+        ? 'sky'
+        : chapterId === 24
+          ? 'lava'
+          : null;
+    if (!key) return null;
+    let img = this.mapBackdropCache.get(key);
+    if (!img) {
+      img = new Image();
+      img.src = `assets/screens/map_bg_${key}.png`;
+      this.mapBackdropCache.set(key, img);
+    }
+    return img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
   async loadChapter(chapterId: number): Promise<{ data: ChapterData; tileset: HTMLImageElement }> {
+    this.getMapBackdropImage(chapterId); // kick off parallax sky/lava backdrop preload if applicable
     const cached = this.chapterCache.get(chapterId);
     if (cached) {
       applyLocaleToGameState(this.gameData, cached.data);

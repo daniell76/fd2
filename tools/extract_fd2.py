@@ -1002,7 +1002,7 @@ def main():
     tileset_metas = []
     for m in range(33):
         tmeta = extract_sprite_bank_to_atlas(
-            shap_chunks[2 * m], pal, 16, OUT_DIR / "tilesets" / f"map_{m:02d}.png", opaque_bg=True
+            shap_chunks[2 * m], pal, 16, OUT_DIR / "tilesets" / f"map_{m:02d}.png", opaque_bg=(m not in (17, 21, 22, 23, 24))
         )
         tileset_metas.append(tmeta)
         tprop_raw = shap_chunks[2 * m + 1]
