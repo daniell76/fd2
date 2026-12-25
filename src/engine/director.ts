@@ -7,7 +7,7 @@ import {
   isUnitActiveOnMap,
   spawnChapterWave,
 } from './tactical';
-import type { BattleUnit, ChapterData, PartyMemberSave } from '../types';
+import type { BattleUnit, ChapterData, DialogueSegment, PartyMemberSave } from '../types';
 
 export interface ActiveSparkleFx {
   x: number; // tile X
@@ -57,6 +57,7 @@ export interface DirectorHost {
   setLightningOverlay: (fx: ActiveLightningFx | null) => void;
   setSpecialStripOverlay: (fx: ActiveSpecialStripFx | null) => void;
   playDialogueIndex: (dlgIdx: number) => Promise<void>;
+  playDialogueSegments: (segs: DialogueSegment[]) => Promise<void>;
   playScriptedCutawayDuel: (attackerSlot: number, defenderSlot: number) => Promise<void>;
   playDyingUnitsOnMapAnim: () => Promise<void>;
   logMessage: (html: string) => void;
@@ -2551,10 +2552,104 @@ export class ScenarioDirector {
         }
 
         if (this.partyHasHero(18)) {
-          await this.host.playDialogueIndex(10);
-          await this.playChoreo(72);
-          this.hideSlot(17);
-          await this.host.playDialogueIndex(11);
+          // Secret Reconciliation Condition ("雙劍重逢"):
+          // Even when `#18 蜜蒂` joined in Ch 16, `#19 羅德曼` stays & joins if:
+          //  1. `#18 蜜蒂` is deployed in Ch 23 and survives (`hp > 0`),
+          //  2. `#18 蜜蒂` has grown to `level >= 15` (proving she matured into a fellow Sword Saint), AND
+          //  3. Chapter 23 is cleared within `turn < 15` (Rodman's original valor trial).
+          const midiOnMap = this.host
+            .getSlots()
+            .find((u) => u && u.faction === 'player' && u.hp > 0 && !u.hidden && (u.baseHeroId ?? u.uid) === 18);
+          const solOnMap = this.host
+            .getSlots()
+            .find((u) => u && u.faction === 'player' && u.hp > 0 && (u.baseHeroId ?? u.uid) === 0);
+          if (midiOnMap && midiOnMap.level >= 15 && this.host.getTurn() < 15) {
+            const reconciliationSegs: DialogueSegment[] = [
+              {
+                speaker: 19,
+                portraitId: 19,
+                speakerNameZh: '羅德曼',
+                boxPos: 'bottom',
+                lines: [[], []],
+                linesZhTw: [
+                  '……咳、蜜蒂，妳也在索爾的隊伍裡啊。',
+                  '那、那個……我畢竟已經成家了，待在同一支隊伍裡恐怕不太方便，我看我還是先告辭……',
+                ],
+                linesZhCn: [
+                  '……咳、蜜蒂，你也在索尔的队伍里啊。',
+                  '那、那个……我毕竟已经成家了，待在同一支队伍里恐怕不太方便，我看我还是先告辞……',
+                ],
+                linesEn: [
+                  '...Ahem. Midi, you are traveling with Thor too.',
+                  "W-well... I'm a married man, so it might be awkward for us to stay in the same company. Perhaps I should take my leave...",
+                ],
+              },
+              {
+                speaker: 18,
+                portraitId: 18,
+                speakerNameZh: '蜜蒂',
+                boxPos: 'top',
+                lines: [[], []],
+                linesZhTw: [
+                  '噗……羅德曼大哥，你還在為我小時候那些胡話躲著我呀？經過這麼多戰役，我早就長大了！',
+                  '現在的我，只是把你當成最敬重的劍聖前輩——要是讓你夫人知道你堂堂劍聖竟然落荒而逃，她可是會笑話你的喔？',
+                ],
+                linesZhCn: [
+                  '噗……罗德曼大哥，你还在为我小时候那些胡话躲着我呀？经过这么多战役，我早就长大了！',
+                  '现在的我，只是把你当成最敬重的剑圣前辈——要是让你夫人知道你堂堂剑圣竟然落荒而逃，她可是会笑话你的喔？',
+                ],
+                linesEn: [
+                  'Pfft... Rodman, are you still running away over my childish confession from years ago? After all these battles, I have long since grown up!',
+                  "Today, I only see you as the senior Sword Saint I respect most — if your wife heard a famed Sword Saint fled in embarrassment, she'd never stop teasing you!",
+                ],
+              },
+              {
+                speaker: solOnMap?.uid ?? 0,
+                portraitId: solOnMap?.portraitId ?? 0,
+                speakerNameZh: '索爾',
+                boxPos: 'bottom',
+                lines: [[], []],
+                linesZhTw: [
+                  '哈哈，看來心結都解開了！',
+                  '羅德曼，前方的黃金城危機重重，為了守護這片大陸、也為了平安回到家人身邊，請把你的「淒煌斬」借給我們吧！',
+                ],
+                linesZhCn: [
+                  '哈哈，看来心结都解开了！',
+                  '罗德曼，前方的黄金城危机重重，为了守护这片大陆、也为了平安回到家人身边，请把你的「凄煌斩」借给我们吧！',
+                ],
+                linesEn: [
+                  'Haha, sounds like the air is finally clear!',
+                  'Rodman, grave dangers await us in the Golden Castle — to protect this world and return safely to your family, please lend us your Desolate Slash!',
+                ],
+              },
+              {
+                speaker: 19,
+                portraitId: 19,
+                speakerNameZh: '羅德曼',
+                boxPos: 'top',
+                lines: [[], []],
+                linesZhTw: [
+                  '……哈哈，被妳這麼一說，倒顯得我這個前輩太小家子氣了。',
+                  '好吧！蜜蒂、索爾——這趟通往天空的決戰，就讓我陪你們一起走到最後吧！',
+                ],
+                linesZhCn: [
+                  '……哈哈，被你这么一说，倒显得我这个前辈太小家子气了。',
+                  '好吧！蜜蒂、索尔——这趟通往天空的决战，就让我陪你们一起走到最后吧！',
+                ],
+                linesEn: [
+                  '...Haha, when you put it like that, I really was being the immature one.',
+                  "Very well! Midi, Thor — I'll stand beside you both all the way to the final battle in the sky!",
+                ],
+              },
+            ];
+            await this.host.playDialogueSegments(reconciliationSegs);
+            this.recruitHero(19); // `#19 羅德曼` joins alongside `#18 蜜蒂`!
+          } else {
+            await this.host.playDialogueIndex(10);
+            await this.playChoreo(72);
+            this.hideSlot(17);
+            await this.host.playDialogueIndex(11);
+          }
         } else if (this.host.getTurn() >= 15) {
           await this.host.playDialogueIndex(12);
           await this.playChoreo(72);

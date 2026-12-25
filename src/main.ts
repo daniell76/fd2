@@ -411,6 +411,7 @@ class FlameDragonWebApp {
         this.specialStripOverlay = fx;
       },
       playDialogueIndex: (idx) => this.playDialogueByIndex(idx),
+      playDialogueSegments: (segs) => this.playDialogueSegments(segs),
       playScriptedCutawayDuel: (aSlot, dSlot) => this.runScriptedDuel(aSlot, dSlot),
       playDyingUnitsOnMapAnim: () => this.playDyingUnitsOnMapAnim(),
       logMessage: (html) => this.logMessage(html),
@@ -1572,6 +1573,11 @@ class FlameDragonWebApp {
   private async playDialogueByIndex(dlgIdx: number): Promise<void> {
     if (!this.chapter) return;
     const segs = this.chapter.dialogues[dlgIdx];
+    if (!segs || segs.length === 0) return;
+    await this.playDialogueSegments(segs);
+  }
+
+  private async playDialogueSegments(segs: import('./types').DialogueSegment[]): Promise<void> {
     if (!segs || segs.length === 0) return;
     await this.cutscene.playDialogueSequence(
       segs,
