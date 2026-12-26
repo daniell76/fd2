@@ -4904,6 +4904,33 @@ class FlameDragonWebApp {
       const hopPx = Math.round((u.hopOffsetY ?? 0) * (tilePx / 24));
       const dy = Math.round(oy + ry * tilePx + hopPx);
 
+      // Authentic `FD2.EXE` Ch 20 (`死亡般的沈寂`): `#121 沼澤怪物` (Swamp Monster) has 0 frames in `FDICON.B24`
+      // and lurks submerged/invisible in the swamp — NEVER draw the `#108 魔鬼` Demon sprite on the map!
+      // Once wounded (`u.hp < u.maxHp`), draw a subtle dark swamp ripple + HP bar so the player can track it.
+      if (u.uid === 121) {
+        if (!isCutscene && u.hp > 0 && u.hp < u.maxHp) {
+          const pulse = 0.55 + 0.3 * Math.sin(nowMs * 0.006 + u.x * 1.7 + u.y);
+          ctx.save();
+          ctx.strokeStyle = `rgba(74, 222, 128, ${pulse.toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(dx + tilePx / 2, oy + ry * tilePx + tilePx * 0.62, tilePx * 0.32, tilePx * 0.14, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+          if (this.showHpBarsOnMap && this.uiState !== 'busy') {
+            const bw = tilePx - 6;
+            const bh = Math.max(3, Math.round(tilePx * 0.08));
+            const bx = dx + 3;
+            const by = Math.round(oy + ry * tilePx + tilePx - bh - 1);
+            ctx.fillStyle = 'rgba(6, 8, 14, 0.85)';
+            ctx.fillRect(bx, by, bw, bh);
+            ctx.fillStyle = '#e05858';
+            ctx.fillRect(bx, by, Math.max(1, Math.round((bw * u.hp) / Math.max(1, u.maxHp))), bh);
+          }
+        }
+        continue;
+      }
+
       // Subtle faction ring beneath feet (tactical battlefields only; pure sprite art on story cutscene maps!)
       if (!isCutscene) {
         ctx.fillStyle =
