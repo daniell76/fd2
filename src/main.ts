@@ -2740,10 +2740,40 @@ class FlameDragonWebApp {
       actor.mp = Math.max(0, actor.mp - spell.mpCost);
     }
 
+    // If the chosen tile hides a submerged `#121 沼澤怪物`, deflect safely to the nearest open passable tile
+    // so two units never stack and the player gets an eerie swamp-interference surprise!
+    let finalX = destX;
+    let finalY = destY;
+    const hiddenBlocker = this.activeUnits.find((u) => u.x === destX && u.y === destY);
+    if (hiddenBlocker) {
+      const ch = this.chapter;
+      const isFreeTile = (x: number, y: number): boolean => {
+        if (x < 0 || y < 0 || x >= ch.width || y >= ch.height) return false;
+        const t = getTerrainInfo(ch, x, y);
+        const passable = targetUnit.moveMode === 'fly' ? t.bonusIdx !== 5 : t.moveCostFoot < 99;
+        if (!passable) return false;
+        return !this.activeUnits.some((u) => u.x === x && u.y === y);
+      };
+      let found = false;
+      for (let r = 1; r <= 6 && !found; r++) {
+        for (let dy = -r; dy <= r && !found; dy++) {
+          for (let dx = -r; dx <= r && !found; dx++) {
+            if (Math.abs(dx) + Math.abs(dy) !== r) continue;
+            if (isFreeTile(destX + dx, destY + dy)) {
+              finalX = destX + dx;
+              finalY = destY + dy;
+              found = true;
+            }
+          }
+        }
+      }
+      this.spawnMapFlash(destX, destY, '#4ade80', tr('傳送受干擾！', '传送受干扰！', 'Warp Disrupted!'));
+    }
+
     await this.director.playTeleportFxOnUnits([targetUnit]);
-    targetUnit.x = destX;
-    targetUnit.y = destY;
-    await this.ensureTileVisibleOnMap(destX, destY, 160);
+    targetUnit.x = finalX;
+    targetUnit.y = finalY;
+    await this.ensureTileVisibleOnMap(finalX, finalY, 160);
     await this.director.playTeleportFxOnUnits([targetUnit]);
 
     const sourceLabel =
@@ -2751,7 +2781,7 @@ class FlameDragonWebApp {
         ? gd.items[actor.items[fromItemBagIdx]]?.nameZh ?? tr('傳送法杖', '传送法杖', 'Teleport Staff')
         : spell?.nameZh ?? tr('傳送術', '传送术', 'Teleport');
     this.logMessage(
-      `${this.assets.glyphsToHtml(actor.nameGlyphs, 'azure', 14, actor.nameZh)} ${tr('使用', '使用', 'used')} <strong>${sourceLabel}</strong> ${tr('將', '将', 'to teleport')} ${this.assets.glyphsToHtml(targetUnit.nameGlyphs, 'gold', 14, targetUnit.nameZh)} ${tr(`傳送至 (${destX}, ${destY})！`, `传送至 (${destX}, ${destY})！`, `to (${destX}, ${destY})!`)}`
+      `${this.assets.glyphsToHtml(actor.nameGlyphs, 'azure', 14, actor.nameZh)} ${tr('使用', '使用', 'used')} <strong>${sourceLabel}</strong> ${tr('將', '将', 'to teleport')} ${this.assets.glyphsToHtml(targetUnit.nameGlyphs, 'gold', 14, targetUnit.nameZh)} ${tr(`傳送至 (${finalX}, ${finalY})！`, `传送至 (${finalX}, ${finalY})！`, `to (${finalX}, ${finalY})!`)}`
     );
 
     // `#23 傳送術` (spell) awards support spell EXP (`fn_51478`: `floor(10 * targetEffLv / casterEffLv)`), whereas `#101 傳送法杖` (item) awards 0 EXP!
@@ -4842,8 +4872,11 @@ class FlameDragonWebApp {
         this.uiState === 'targeting_teleport_dest' ||
         (this.uiState === 'targeting_spell' && this.activeSpell?.targetType === 'ally') ||
         (this.uiState === 'targeting_use_item' && pendingUseItem?.useTarget !== 'enemy');
-      ctx.fillStyle = isFriendlyTarget ? 'rgba(82, 222, 151, 0.32)' : 'rgba(235, 68, 60, 0.32)';
-      ctx.strokeStyle = isFriendlyTarget ? 'rgba(128, 245, 182, 0.8)' : 'rgba(255, 128, 118, 0.75)';
+      // High-contrast separation between Cast Range (subtle outer grid) and Impact AoE (vivid glowing inner overlay):
+      //  - Friendly / Ally: Soft Sky Blue cast range vs. Vivid Luminous Emerald AoE impact
+      //  - Offensive / Enemy: Soft Deep Crimson cast range vs. Vivid Bright Gold/Amber AoE impact
+      ctx.fillStyle = isFriendlyTarget ? 'rgba(56, 189, 248, 0.22)' : 'rgba(220, 38, 38, 0.22)';
+      ctx.strokeStyle = isFriendlyTarget ? 'rgba(125, 211, 252, 0.58)' : 'rgba(248, 113, 113, 0.58)';
       ctx.lineWidth = 1;
       for (const key of this.targetTiles) {
         const [tx, ty] = key.split(',').map(Number);
@@ -4862,10 +4895,15 @@ class FlameDragonWebApp {
         this.selectedUnit
       ) {
         const blast = getSpellBlastTiles(this.selectedUnit.x, this.selectedUnit.y, hx, hy, this.activeSpell, ch);
-        ctx.fillStyle =
-          this.activeSpell.targetType === 'ally' ? 'rgba(92, 224, 154, 0.38)' : 'rgba(255, 186, 66, 0.42)';
+        const isAllySpell = this.activeSpell.targetType === 'ally';
+        ctx.fillStyle = isAllySpell ? 'rgba(34, 211, 128, 0.54)' : 'rgba(250, 204, 21, 0.56)';
+        ctx.strokeStyle = isAllySpell ? '#a7f3d0' : '#fef08a';
+        ctx.lineWidth = 2;
         for (const [bx, by] of blast) {
-          ctx.fillRect(ox + bx * tilePx + 2, oy + by * tilePx + 2, tilePx - 4, tilePx - 4);
+          const bdx = ox + bx * tilePx;
+          const bdy = oy + by * tilePx;
+          ctx.fillRect(bdx + 2, bdy + 2, tilePx - 4, tilePx - 4);
+          ctx.strokeRect(bdx + 2, bdy + 2, tilePx - 4, tilePx - 4);
         }
       } else if (
         this.uiState === 'targeting_use_item' &&
@@ -4875,10 +4913,15 @@ class FlameDragonWebApp {
       ) {
         const itemAoe = pendingUseItem.useAoe ?? 0;
         const blast = getAttackableCoordinates(hx, hy, 0, itemAoe, ch);
-        ctx.fillStyle =
-          pendingUseItem.useTarget === 'enemy' ? 'rgba(255, 186, 66, 0.42)' : 'rgba(92, 224, 154, 0.38)';
+        const isEnemyItem = pendingUseItem.useTarget === 'enemy';
+        ctx.fillStyle = isEnemyItem ? 'rgba(250, 204, 21, 0.56)' : 'rgba(34, 211, 128, 0.54)';
+        ctx.strokeStyle = isEnemyItem ? '#fef08a' : '#a7f3d0';
+        ctx.lineWidth = 2;
         for (const [bx, by] of blast) {
-          ctx.fillRect(ox + bx * tilePx + 2, oy + by * tilePx + 2, tilePx - 4, tilePx - 4);
+          const bdx = ox + bx * tilePx;
+          const bdy = oy + by * tilePx;
+          ctx.fillRect(bdx + 2, bdy + 2, tilePx - 4, tilePx - 4);
+          ctx.strokeRect(bdx + 2, bdy + 2, tilePx - 4, tilePx - 4);
         }
       }
     }

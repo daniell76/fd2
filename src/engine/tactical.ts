@@ -2370,7 +2370,8 @@ export function getValidTeleportDestinationTiles(
 ): [number, number][] {
   const occupied = new Set<string>();
   for (const u of units) {
-    if (isUnitActiveOnMap(u)) {
+    // Do not exclude submerged `#121 沼澤怪物` (at full HP) so Teleport overlay never leaks hidden swamp monster positions!
+    if (isUnitActiveOnMap(u) && !(u.uid === 121 && u.hp >= u.maxHp)) {
       occupied.add(coordKey(u.x, u.y));
     }
   }
