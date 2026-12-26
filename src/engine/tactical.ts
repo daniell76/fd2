@@ -1461,13 +1461,13 @@ export function classifyAiPassPriority(
  *  - Upgrades enemy `#16 神恩術` healers (including `#123 水魔神`) to `#36 聚元術` (Elemental Reform: 35% MaxHP, min 500, cap 3500).
  *  - Scales Named Bosses, Elemental Demons (`#122..#125`), & Space Demon (`#126`) against living party members' base stats (no equipment):
  *    - Floor: never lowers any stat below its original base value.
- *    - Named Story Bosses (`#117 卡特那`, `#118 萊汀`, `#119 薩卡`, `#28 達克塞`, `#120 瑪爾`, `#104 火龍`, `#105 雷龍`, `#127 暗黑龍`, Ch 29 `#126 空魔神`):
+ *    - Named Story Bosses (`#117 卡特那`, `#118 萊汀`, `#119 薩卡`, `#120 瑪爾`, `#104 火龍`, `#105 雷龍`, `#127 暗黑龍`, Ch 29 `#126 空魔神`):
  *      +25% HP/MP; AP/DX = max(base, top-10 avg); DP capped at +20% base.
  *    - Regular-chapter Elemental Demons (`chapterId < 29`, `#122..#125`): +25% HP/MP; AP/DX = max(base, top-10 avg); DP capped at +10% base.
  *    - Final chapter (`chapterId === 29`, `#122..#125`): +50% HP/MP; AP/DX = max(base, top-5 avg); DP capped at +15% base.
  *    - Final chapter (`chapterId === 29`, `#126 空魔神`): +50% HP/MP; AP/DX = max(base, top-3 avg); DP capped at +15% base.
  */
-const NAMED_STORY_BOSS_UIDS = new Set([28, 104, 105, 117, 118, 119, 120, 127]);
+const NAMED_STORY_BOSS_UIDS = new Set([104, 105, 117, 118, 119, 120, 127]);
 
 export function applyEnhancedBossScaling(
   unit: BattleUnit,
