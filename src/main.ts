@@ -183,6 +183,11 @@ class FlameDragonWebApp {
     return this.slots.filter(isUnitRenderedOnMap);
   }
 
+  /** True when `#121 沼澤怪物` (Swamp Monster) is still submerged/unrevealed at full HP in Ch 20. */
+  private isSubmergedSwampMonster(u: BattleUnit | null | undefined): boolean {
+    return Boolean(u && u.uid === 121 && u.hp >= u.maxHp);
+  }
+
   async mount(root: HTMLElement): Promise<void> {
     const langButtonsHtml = SUPPORTED_LOCALES.map(
       (loc) =>
@@ -581,7 +586,9 @@ class FlameDragonWebApp {
       this.openSpellBookPopup(this.selectedUnit);
     }
 
-    const hoveredUnit = this.activeUnits.find((u) => u.x === this.hoverTile[0] && u.y === this.hoverTile[1]);
+    const hoveredUnit = this.activeUnits.find(
+      (u) => u.x === this.hoverTile[0] && u.y === this.hoverTile[1] && !this.isSubmergedSwampMonster(u)
+    );
     const unitToInspect = this.selectedUnit ?? hoveredUnit ?? this.activeUnits.find((u) => u.faction === 'player') ?? null;
     if (unitToInspect) {
       this.updateInspectorPanel(unitToInspect);
@@ -1714,7 +1721,8 @@ class FlameDragonWebApp {
     this.hoverTile = [tx, ty];
     this.updateTerrainPanel(tx, ty);
 
-    const hoveredUnit = this.activeUnits.find((u) => u.x === tx && u.y === ty);
+    const rawHoveredUnit = this.activeUnits.find((u) => u.x === tx && u.y === ty);
+    const hoveredUnit = rawHoveredUnit && !this.isSubmergedSwampMonster(rawHoveredUnit) ? rawHoveredUnit : undefined;
     if (hoveredUnit) {
       this.updateInspectorPanel(hoveredUnit);
     } else if (this.selectedUnit) {
@@ -1725,11 +1733,11 @@ class FlameDragonWebApp {
     if (
       this.uiState === 'targeting_attack' &&
       this.selectedUnit &&
-      hoveredUnit &&
-      areHostile(this.selectedUnit.faction, hoveredUnit.faction) &&
+      rawHoveredUnit &&
+      areHostile(this.selectedUnit.faction, rawHoveredUnit.faction) &&
       this.targetTiles.has(coordKey(tx, ty))
     ) {
-      const fc = predictCombat(this.selectedUnit, hoveredUnit, this.chapter, this.assets.gameData);
+      const fc = predictCombat(this.selectedUnit, rawHoveredUnit, this.chapter, this.assets.gameData);
       this.forecastEl.innerHTML = `
         <div class="forecast-side">
           <div>${this.assets.glyphsToHtml(this.selectedUnit.nameGlyphs, 'gold', 16, this.selectedUnit.nameZh)}</div>
@@ -1737,7 +1745,7 @@ class FlameDragonWebApp {
         </div>
         <div class="forecast-vs">VS</div>
         <div class="forecast-side right">
-          <div>${this.assets.glyphsToHtml(hoveredUnit.nameGlyphs, 'crimson', 16, hoveredUnit.nameZh)}</div>
+          <div>${this.assets.glyphsToHtml(rawHoveredUnit.nameGlyphs, 'crimson', 16, rawHoveredUnit.nameZh)}</div>
           <div style="font-family:var(--font-mono); font-size:12px;">
             ${
               fc.canCounter
@@ -5132,6 +5140,7 @@ class FlameDragonWebApp {
         }
       }
       for (const u of this.activeUnits) {
+        if (this.isSubmergedSwampMonster(u)) continue;
         ctx.fillStyle = u.faction === 'player' ? '#58beff' : u.faction === 'ally' ? '#5ce09a' : '#ff5e54';
         ctx.fillRect(mx + u.x * miniScale, my + u.y * miniScale, miniScale, miniScale);
       }
@@ -5143,7 +5152,9 @@ class FlameDragonWebApp {
       ctx.strokeRect(Math.max(mx, vx), Math.max(my, vy), Math.min(mw, vw), Math.min(mh, vh));
 
       // 11. Authentic `FDOTHER[5][130]` Bottom-Left Terrain Micro-HUD!
-      const hoveredUnit = this.activeUnits.find((u) => u.x === this.hoverTile[0] && u.y === this.hoverTile[1]);
+      const hoveredUnit = this.activeUnits.find(
+        (u) => u.x === this.hoverTile[0] && u.y === this.hoverTile[1] && !this.isSubmergedSwampMonster(u)
+      );
       renderTacticalCornerHud(
         ctx,
         this.assets,

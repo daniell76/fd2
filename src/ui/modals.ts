@@ -220,7 +220,10 @@ export class ModalController {
         return;
       }
 
-      const list = tab === 'player' ? players : [...allies, ...enemies];
+      const list =
+        tab === 'player'
+          ? players
+          : [...allies, ...enemies.filter((u) => !(u.uid === 121 && u.hp >= u.maxHp))];
       const rows = list
         .map((u, i) => {
           const eq = getEquippedStats(u, this.assets.gameData);
