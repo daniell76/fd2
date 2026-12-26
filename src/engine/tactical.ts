@@ -1319,10 +1319,18 @@ export function computeEnemyCombatExp(
 ): number {
   if (!targetKilled && damageDealt <= 0) return 0;
   const actorEffLv = getUnitEffectiveExpLevel(actor, gd);
-  const expBase =
+  let expBase =
     enemyTarget.uid >= 68
       ? gd.unitDex[enemyTarget.uid]?.enemyStats?.expBase ?? 30
       : 35;
+  // In Enhanced Boss Mode, enhanced bosses (Named Story Bosses + Elemental & Space Demons) award +50% EXP!
+  if (
+    getEnhancedBossMode() &&
+    enemyTarget.faction === 'enemy' &&
+    (NAMED_STORY_BOSS_UIDS.has(enemyTarget.uid) || (enemyTarget.uid >= 122 && enemyTarget.uid <= 126))
+  ) {
+    expBase = Math.round(expBase * 1.5);
+  }
   const fullKillExp = Math.floor((expBase * Math.max(1, enemyTarget.level)) / actorEffLv);
   if (targetKilled) {
     return Math.max(1, fullKillExp);
