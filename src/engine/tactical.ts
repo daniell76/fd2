@@ -677,7 +677,6 @@ export function spawnChapterWave(
   gd: GameData,
   forcedExact = false
 ): { spawned: BattleUnit[]; nextSlotIndex: number } {
-  void party;
   const spawned: BattleUnit[] = [];
   let cursor = nextSlotIndex;
   const deployedBaseHids = new Set(
@@ -702,6 +701,7 @@ export function spawnChapterWave(
       : findNearestFreePassableTile(chapter, activeUnits, cu.x, cu.y, cu.moveMode);
 
     const unit = createBattleUnitFromChapterDef(cu, cursor, ux, uy, gd);
+    applyEnhancedBossScaling(unit, chapter.id, party, gd);
     slots[cursor] = unit;
     spawned.push(unit);
     cursor++;
@@ -1459,12 +1459,16 @@ export function classifyAiPassPriority(
 /**
  * Dynamic Enhanced Boss Scaling (`魔神強化模式`):
  *  - Upgrades enemy `#16 神恩術` healers (including `#123 水魔神`) to `#36 聚元術` (Elemental Reform: 35% MaxHP, min 500, cap 3500).
- *  - Scales Elemental Demons (`#122..#125`) & Space Demon (`#126`) against living party members' base stats (no equipment):
+ *  - Scales Named Bosses, Elemental Demons (`#122..#125`), & Space Demon (`#126`) against living party members' base stats (no equipment):
  *    - Floor: never lowers any stat below its original base value.
- *    - Regular chapters (`chapterId < 29`, `#122..#125`): +25% HP/MP; AP/DX = max(base, top-10 avg); DP capped at +10% base.
+ *    - Named Story Bosses (`#117 卡特那`, `#118 萊汀`, `#119 薩卡`, `#28 達克塞`, `#120 瑪爾`, `#104 火龍`, `#105 雷龍`, `#127 暗黑龍`, Ch 29 `#126 空魔神`):
+ *      +25% HP/MP; AP/DX = max(base, top-10 avg); DP capped at +20% base.
+ *    - Regular-chapter Elemental Demons (`chapterId < 29`, `#122..#125`): +25% HP/MP; AP/DX = max(base, top-10 avg); DP capped at +10% base.
  *    - Final chapter (`chapterId === 29`, `#122..#125`): +50% HP/MP; AP/DX = max(base, top-5 avg); DP capped at +15% base.
  *    - Final chapter (`chapterId === 29`, `#126 空魔神`): +50% HP/MP; AP/DX = max(base, top-3 avg); DP capped at +15% base.
  */
+const NAMED_STORY_BOSS_UIDS = new Set([28, 104, 105, 117, 118, 119, 120, 127]);
+
 export function applyEnhancedBossScaling(
   unit: BattleUnit,
   chapterId: number,
@@ -1480,12 +1484,23 @@ export function applyEnhancedBossScaling(
 
   const isElementalDemon = unit.uid >= 122 && unit.uid <= 125;
   const isSpaceDemon = unit.uid === 126;
-  if (!isElementalDemon && !(isSpaceDemon && chapterId === 29)) return;
+  const isNamedBoss = NAMED_STORY_BOSS_UIDS.has(unit.uid) || (isSpaceDemon && chapterId < 29);
+  if (!isElementalDemon && !isSpaceDemon && !isNamedBoss) return;
 
   const isFinalChapter = chapterId === 29;
-  const hpMpMult = isFinalChapter ? 1.5 : 1.25;
-  const dpCapMult = isFinalChapter ? 1.15 : 1.1;
-  const topN = isFinalChapter ? (isSpaceDemon ? 3 : 5) : 10;
+  let hpMpMult = 1.25;
+  let dpCapMult = 1.1;
+  let topN = 10;
+
+  if (isFinalChapter && (isElementalDemon || isSpaceDemon)) {
+    hpMpMult = 1.5;
+    dpCapMult = 1.15;
+    topN = isSpaceDemon ? 3 : 5;
+  } else if (isNamedBoss) {
+    hpMpMult = 1.25;
+    dpCapMult = 1.2;
+    topN = 10;
+  }
 
   unit.maxHp = Math.max(unit.maxHp, Math.round(unit.maxHp * hpMpMult));
   unit.hp = unit.maxHp;
