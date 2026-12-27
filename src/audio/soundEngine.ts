@@ -67,7 +67,7 @@ export const ENEMY_PHASE_BGM_BY_CHAPTER: readonly number[] = [
 ];
 
 /**
- * HD Remastered Edition Regional Biome BGM Overrides (`assets/hd_music/fdmus_21..27.mp3`),
+ * HD Remastered Edition Regional Biome BGM Overrides (`assets/hd_music/fdmus_21..28.mp3`),
  * giving distinct symphonic themes to major late-game regions while keeping 1995 Classic mode 100% authentic:
  *  - `21`: Frozen Snowfield / Glacial Fortress (Ch 16–17)
  *  - `22`: Mountain Chasm & Floating Sky (Ch 18, 22, 23, 24)
@@ -75,7 +75,8 @@ export const ENEMY_PHASE_BGM_BY_CHAPTER: readonly number[] = [
  *  - `24`: Volcanic Trial of Flame (Ch 25)
  *  - `25`: Ancient Mechanical Citadel (Ch 26–27)
  *  - `26`: Deep Abyssal Sanctum — Dark-Heroic Descent (Ch 28–29)
- *  - `27`: End of the Legend — Grand Finale 5-Demon Symphony (Final Ch 30)
+ *  - `27`: End of the Legend — Grand & Heroic Final Battle Symphony (Final Ch 30)
+ *  - `28`: Golden Castle Epilogue — Majestic Finale & Ending Scenario (Ch 30 Post-Battle & Map 30 Epilogue)
  */
 export const HD_PLAYER_PHASE_BIOME_BGM: Record<number, number> = {
   15: 21, // Ch 16 冰原之戰
@@ -101,6 +102,7 @@ const HD_BIOME_CLASSIC_FALLBACK: Record<number, number> = {
   25: 19,
   26: 19,
   27: 8,
+  28: 4,
 };
 
 /**
@@ -113,10 +115,10 @@ export function getChapterPhaseBgmSourceIndex(
   phase: 'player' | 'ally' | 'enemy' = 'player',
   isHd = false
 ): number {
-  // Cutscene maps: Map 32 (`序幕(一)`) starts at `18` (`Obj1+140066`), Map 31 (`序幕(二)`) uses `11` (`Obj1+140311`), Map 30 (`終幕`) uses `4` (`Obj1+146589`)
+  // Cutscene maps: Map 32 (`序幕(一)`) starts at `18` (`Obj1+140066`), Map 31 (`序幕(二)`) uses `11` (`Obj1+140311`), Map 30 (`終幕`) uses `4` (`Obj1+146589`, or HD Epilogue `28`)
   if (chapterId === 32) return 18;
   if (chapterId === 31) return 11;
-  if (chapterId === 30) return 4;
+  if (chapterId === 30) return isHd ? 28 : 4;
   if (chapterId >= 0 && chapterId < 30) {
     if (phase === 'enemy') {
       return ENEMY_PHASE_BGM_BY_CHAPTER[chapterId] ?? 12;

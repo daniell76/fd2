@@ -4209,8 +4209,9 @@ class FlameDragonWebApp {
     markChapterCleared(this.chapter.chapterNumber);
     await this.showPhaseBanner(tr('戰場勝利 · VICTORY!', '战场胜利 · VICTORY!', 'VICTORY!'));
 
-    // Authentic `FD2.EXE` `Obj1 + 136541` (`fn_88439(11, 0)`): Post-Battle Story Dialogue BGM (`FDMUS[11]`)!
-    this.sound.playBgmBySourceIndex(11);
+    // Authentic `FD2.EXE` `Obj1 + 136541` (`fn_88439(11, 0)`): Post-Battle Story Dialogue BGM (`FDMUS[11]`),
+    // or HD Epilogue Finale Symphony (`fdmus_28.mp3`) after defeating all bosses in Final Chapter 30!
+    this.sound.playBgmBySourceIndex(this.currentChapterId === 29 && this.assets.isHdMode() ? 28 : 11);
 
     // Sync surviving & fallen heroes before Post-Battle Directing so newly recruited heroes append cleanly!
     this.party = this.syncPartyFromBattlefield();
