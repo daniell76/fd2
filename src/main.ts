@@ -3418,8 +3418,16 @@ class FlameDragonWebApp {
     targets: { unit: BattleUnit; amount: number; isHeal: boolean; hit: boolean }[]
   ): Promise<void> {
     const tickScale = this.cutscene.getTickScale();
-    const stepMs = Math.max(20, Math.round(48 * tickScale));
+    // Authentic `FD2.EXE` `fn_50380` cadence (~76ms/frame at 1x, >=46ms even at 2x so every `FDOTHER[6]`
+    // buff/debuff/heal sprite — red skull, crimson X seal, binding crescent, starburst, shield blades — is clearly visible!)
+    const stepMs = Math.max(46, Math.round(76 * tickScale));
     const isEarthquake = spell.id >= 10 && spell.id <= 12;
+
+    if (targets.length > 0) {
+      // Ensure the target tile is smoothly centered in the viewport and give a brief settle beat after the cutaway closes
+      await this.ensureTileVisibleOnMap(targets[0].unit.x, targets[0].unit.y, 140);
+      await new Promise((r) => setTimeout(r, Math.max(60, Math.round(110 * tickScale))));
+    }
 
     if (isEarthquake) {
       this.playUiSfx('quake');
@@ -3757,20 +3765,25 @@ class FlameDragonWebApp {
       await this.playOnMapSpellAndNumbersAnim(spell, res.affected);
     }
 
-    // Flash inflicted status labels on surviving targets for status spells (`#22 封咒術`, `#26 毒擊術`, `#27 麻痺術`, `#35 暗邪鬼`)
-    if (spell.id === 22 || spell.id === 26 || spell.id === 27 || spell.id === 35) {
-      const stLabel =
-        spell.id === 22
-          ? tr('封咒!', '封咒!', 'SILENCE!')
-          : spell.id === 26
-            ? tr('中毒!', '中毒!', 'POISON!')
-            : spell.id === 27
-              ? tr('麻痺!', '麻痹!', 'PARALYZE!')
-              : tr('異常!', '异常!', 'AILMENT!');
-      const stColor = spell.id === 22 ? '#f87171' : spell.id === 26 ? '#a3e635' : '#facc15';
+    // Flash inflicted status / buff / cure labels on surviving targets so every support & ailment spell gives crisp on-map feedback
+    const mapBadgeBySpell: Record<number, { label: string; color: string }> = {
+      17: { label: tr('AP+15%!', 'AP+15%!', 'AP UP!'), color: '#4ade80' },
+      18: { label: tr('DP+15%!', 'DP+15%!', 'DP UP!'), color: '#60a5fa' },
+      19: { label: tr('命中/迴避UP!', '命中/回避UP!', 'HIT/EV UP!'), color: '#38bdf8' },
+      20: { label: tr('解毒!', '解毒!', 'CURED!'), color: '#bef264' },
+      21: { label: tr('祛麻!', '祛麻!', 'CURED!'), color: '#7dd3fc' },
+      22: { label: tr('封咒!', '封咒!', 'SILENCE!'), color: '#f87171' },
+      25: { label: tr('再行動!', '再行动!', 'RE-ACT!'), color: '#fde047' },
+      26: { label: tr('中毒!', '中毒!', 'POISON!'), color: '#a3e635' },
+      27: { label: tr('麻痺!', '麻痹!', 'PARALYZE!'), color: '#facc15' },
+      34: { label: tr('全能力UP!', '全能力UP!', 'ALL UP!'), color: '#4ade80' },
+      35: { label: tr('異常!', '异常!', 'AILMENT!'), color: '#f87171' },
+    };
+    const badge = mapBadgeBySpell[spell.id];
+    if (badge) {
       for (const entry of res.affected) {
         if (entry.hit && entry.unit.hp > 0) {
-          this.spawnMapFlash(entry.unit.x, entry.unit.y, stColor, stLabel);
+          this.spawnMapFlash(entry.unit.x, entry.unit.y, badge.color, badge.label);
         }
       }
     }
