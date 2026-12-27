@@ -117,6 +117,7 @@ class FlameDragonWebApp {
 
   // Selection & Tactical Overlays
   private selectedUnit: BattleUnit | null = null;
+  private lastFocusedReadyHeroId: string | null = null;
   private moveOrigin: [number, number] | null = null;
   private moveOriginDir: 0 | 1 | 2 | 3 = 0;
   private lastWalkPath: [number, number][] = [];
@@ -903,13 +904,29 @@ class FlameDragonWebApp {
       { passive: false }
     );
 
-    // Keyboard Shortcuts (Cross Menu navigation + Map cursor/camera)
+    // Keyboard Shortcuts (ESC back/cycle + Cross Menu navigation + Map cursor/camera)
     window.addEventListener('keydown', (ev) => {
+      // 1. If a generic modal (Overview / Save-Load / Codex / Chapter Select) is open, ESC closes it
+      const modalBackdrop = document.getElementById('modal-backdrop');
+      if (modalBackdrop && !modalBackdrop.classList.contains('hidden')) {
+        if (ev.key === 'Escape') {
+          const closeBtn = document.getElementById('btn-close-modal') as HTMLButtonElement | null;
+          if (closeBtn && closeBtn.style.display !== 'none' && !closeBtn.disabled) {
+            ev.preventDefault();
+            closeBtn.click();
+          }
+        }
+        return;
+      }
       if (!this.titleScreenEl.classList.contains('hidden')) return;
-      if (!document.getElementById('modal-backdrop')!.classList.contains('hidden')) return;
       if (!document.getElementById('dialogue-overlay')!.classList.contains('hidden')) return;
 
       if (this.crossMenu.isActive()) {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          this.handleRightClickCancel();
+          return;
+        }
         if (this.crossMenu.handleKeyDown(ev.key)) {
           ev.preventDefault();
           this.playUiSfx('cursor');
@@ -964,7 +981,19 @@ class FlameDragonWebApp {
         this.camX += step;
         this.clampCamera();
       } else if (ev.key === 'Escape') {
-        this.handleRightClickCancel();
+        ev.preventDefault();
+        if (
+          this.uiState === 'idle' &&
+          this.phase === 'player' &&
+          !this.crossMenu.isActive() &&
+          this.subPopupEl.classList.contains('hidden')
+        ) {
+          // Authentic 1995 DOS map shortcut: ESC on open map cycles to the next un-moved hero!
+          this.focusNextReadyHero();
+        } else {
+          // Close current menu / targeting overlay and step back to the previous menu
+          this.handleRightClickCancel();
+        }
       } else if (ev.key === 'Tab') {
         ev.preventDefault();
         this.focusNextReadyHero();
@@ -1249,8 +1278,11 @@ class FlameDragonWebApp {
     this.reachableMap.clear();
     const ready = this.activeUnits.filter((u) => u.faction === 'player' && !u.acted && !u.moved && u.paralyzeTurns === 0);
     if (ready.length === 0) return;
-    const curIdx = this.selectedUnit ? ready.findIndex((u) => u.runtimeId === this.selectedUnit!.runtimeId) : -1;
+    const refId = this.selectedUnit?.runtimeId ?? this.lastFocusedReadyHeroId;
+    const curIdx = refId ? ready.findIndex((u) => u.runtimeId === refId) : -1;
     const next = ready[(curIdx + 1) % ready.length];
+    this.lastFocusedReadyHeroId = next.runtimeId;
+    this.hoverTile = [next.x, next.y];
     this.playUiSfx('cursor');
     this.crossMenu.close();
     this.hideSubPopupAndForecast();
