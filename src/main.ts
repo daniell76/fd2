@@ -888,6 +888,10 @@ class FlameDragonWebApp {
     stage.addEventListener(
       'wheel',
       (ev) => {
+        // Allow native mouse-wheel scrolling inside the spell/item popup without zooming the battlefield!
+        if ((ev.target as HTMLElement | null)?.closest('#action-dock')) {
+          return;
+        }
         ev.preventDefault();
         if (!this.crossMenu.isActive()) {
           this.adjustZoom(ev.deltaY < 0 ? 0.25 : -0.25);
@@ -2488,10 +2492,12 @@ class FlameDragonWebApp {
     this.subPopupEl.innerHTML = `
       <div class="dos-popup-header">
         <span>${tr('選擇法術', '选择法术', 'Select Spell')}</span>
-        <span style="color:#7fe0ff;">MP ${u.mp}/${u.maxMp}</span>
+        <span class="dos-popup-header-right">
+          <span style="color:#7fe0ff;">MP ${u.mp}/${u.maxMp}</span>
+          <button class="dos-popup-close-x" id="act-back" type="button" title="${tr('返回選單 (右鍵)', '返回选单 (右键)', 'Close (Right-Click)')}">✕</button>
+        </span>
       </div>
       <div class="dos-popup-list">${btns}</div>
-      <button class="dos-popup-back" id="act-back" type="button">✕ ${tr('返回選單 (右鍵)', '返回选单 (右键)', 'Back (Right-Click)')}</button>
     `;
     this.positionSubPopupNearUnit(u, 'list');
 
@@ -2584,10 +2590,12 @@ class FlameDragonWebApp {
     this.subPopupEl.innerHTML = `
       <div class="dos-popup-header">
         <span>${modeTitle}</span>
-        <span style="color:#e8f1ff;">${u.items.length}/8</span>
+        <span class="dos-popup-header-right">
+          <span style="color:#e8f1ff;">${u.items.length}/8</span>
+          <button class="dos-popup-close-x" id="act-back" type="button" title="${tr('返回選單 (右鍵)', '返回选单 (右键)', 'Close (Right-Click)')}">✕</button>
+        </span>
       </div>
       <div class="dos-popup-list">${btns}</div>
-      <button class="dos-popup-back" id="act-back" type="button">✕ ${tr('返回選單 (右鍵)', '返回选单 (右键)', 'Back (Right-Click)')}</button>
     `;
     this.positionSubPopupNearUnit(u, 'list');
 
