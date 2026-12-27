@@ -10,7 +10,7 @@
  *  - Any on-map fallback for `#0..#7`, `#9`, `#32`
  */
 
-export type HdMapSpellElement = 'fire' | 'thunder' | 'earth' | 'dark' | 'holy';
+export type HdMapSpellElement = 'fire' | 'thunder' | 'earth' | 'dark' | 'holy' | 'poison_tick';
 
 export interface HdMapSpellOverlayState {
   spellId: number;
@@ -545,6 +545,69 @@ export function renderHdMapSpellOverlay(
         const ph = Math.max(tilePx * 4.4, cy + tilePx * 0.6);
         ctx.globalAlpha = alpha * 0.94;
         ctx.drawImage(hPillar, cx - pw / 2, cy - ph + tilePx * 0.35, pw, ph);
+      }
+      ctx.restore();
+    }
+    return;
+  }
+
+  // =========================================================================
+  // 6. POISON DAMAGE TICK — Rising Toxic Green Vapor Clouds & Acid Bubbles (~320ms)
+  // =========================================================================
+  if (element === 'poison_tick') {
+    for (let i = 0; i < sortedTargets.length; i++) {
+      const t = sortedTargets[i];
+      const cx = ox + (t.x + 0.5) * tilePx;
+      const cy = oy + (t.y + 0.65) * tilePx;
+      const fade = Math.min(clamp01(progress / 0.18), clamp01((1 - progress) / 0.35));
+
+      ctx.save();
+      // Subtle toxic green ground glow beneath feet
+      const glow = ctx.createRadialGradient(cx, cy, tilePx * 0.05, cx, cy, tilePx * 0.65);
+      glow.addColorStop(0, `rgba(132, 204, 22, ${(0.48 * fade).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(22, 101, 52, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, tilePx * 0.65, tilePx * 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 7 rising translucent emerald/lime vapor wisps drifting upward with gentle sway
+      for (let v = 0; v < 7; v++) {
+        const vs = seed + i * 29 + v * 13;
+        const localP = clamp01((progress - v * 0.04) / 0.78);
+        if (localP <= 0) continue;
+        const vFade = Math.sin(localP * Math.PI);
+        const sway = Math.sin(localP * Math.PI * 2.2 + hash01(vs) * 6.28) * tilePx * 0.14;
+        const vx = cx + (hash01(vs + 1) - 0.5) * tilePx * 0.72 + sway;
+        const vy = cy - localP * tilePx * (0.85 + hash01(vs + 2) * 0.55);
+        const vr = tilePx * (0.14 + localP * 0.16 + hash01(vs + 3) * 0.08);
+        const puff = ctx.createRadialGradient(vx, vy, vr * 0.1, vx, vy, vr);
+        puff.addColorStop(0, `rgba(190, 242, 100, ${(0.58 * vFade).toFixed(3)})`);
+        puff.addColorStop(0.55, `rgba(74, 222, 128, ${(0.34 * vFade).toFixed(3)})`);
+        puff.addColorStop(1, 'rgba(22, 101, 52, 0)');
+        ctx.fillStyle = puff;
+        ctx.beginPath();
+        ctx.arc(vx, vy, vr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 5 crisp bubbling acid-green droplets popping upward
+      ctx.globalCompositeOperation = 'lighter';
+      for (let b = 0; b < 5; b++) {
+        const bs = seed + i * 53 + b * 17;
+        const bp = clamp01((progress - b * 0.06) / 0.72);
+        if (bp <= 0) continue;
+        const bx = cx + (hash01(bs) - 0.5) * tilePx * 0.66;
+        const by = cy - bp * tilePx * (0.75 + hash01(bs + 4) * 0.45);
+        const br = Math.max(1.8, tilePx * (0.045 + hash01(bs + 7) * 0.035));
+        ctx.globalAlpha = Math.sin(bp * Math.PI) * 0.85;
+        ctx.strokeStyle = '#d9f99d';
+        ctx.fillStyle = 'rgba(132, 204, 22, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
       ctx.restore();
     }

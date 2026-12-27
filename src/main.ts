@@ -4494,7 +4494,8 @@ class FlameDragonWebApp {
         anyPoisoned = true;
         const psnDmg = Math.max(1, Math.floor(u.maxHp / 10));
         u.hp = Math.max(0, u.hp - psnDmg);
-        this.centerCameraOnTile(u.x, u.y);
+        await this.ensureTileVisibleOnMap(u.x, u.y, 100);
+        this.playUiSfx('bank:80:3');
         this.spawnMapFlash(u.x, u.y, '#a3e635', `${tr('中毒', '中毒', 'PSN')} -${psnDmg}`);
         this.logMessage(
           `${this.assets.glyphsToHtml(u.nameGlyphs, u.faction === 'player' ? 'gold' : 'crimson', 14, u.nameZh)} ${tr(
@@ -4504,6 +4505,38 @@ class FlameDragonWebApp {
           )}`
         );
         u.poisonTurns--;
+        this.updateTopHud();
+
+        // ~320ms toxic green vapor / classic poison dissolve animation over the poisoned unit so damage is unmistakable
+        if (this.assets.isHdMode()) {
+          const seed = (Date.now() % 100000) + u.x * 31 + u.y * 17;
+          await new Promise<void>((resolve) => {
+            const t0 = performance.now();
+            const durMs = 320;
+            const step = (now: number) => {
+              const p = Math.min(1, (now - t0) / durMs);
+              this.hdMapSpellOverlay = {
+                spellId: 26,
+                element: 'poison_tick',
+                targets: [{ x: u.x, y: u.y }],
+                progress: p,
+                seed,
+              };
+              if (p < 1) requestAnimationFrame(step);
+              else {
+                this.hdMapSpellOverlay = null;
+                resolve();
+              }
+            };
+            requestAnimationFrame(step);
+          });
+        } else {
+          for (let f = 0; f < 9; f++) {
+            this.mapSpellFxOverlays = [{ x: u.x, y: u.y, frameId: 138 + f }];
+            await new Promise((r) => setTimeout(r, 35));
+          }
+          this.mapSpellFxOverlays = [];
+        }
       }
       if (u.paralyzeTurns > 0 && u.paralyzeTurns < 90) u.paralyzeTurns--;
       if ((u.silenceTurns ?? 0) > 0) u.silenceTurns!--;
@@ -4512,7 +4545,6 @@ class FlameDragonWebApp {
       if ((u.mvBuffTurns ?? 0) > 0) u.mvBuffTurns!--;
     }
     if (anyPoisoned) {
-      await new Promise((r) => setTimeout(r, 260));
       await this.playDyingUnitsOnMapAnim();
       this.updateTopHud();
       if (this.checkBattleEndConditions()) return true;
