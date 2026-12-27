@@ -2,6 +2,12 @@ import './style.css';
 import { SoundEngine, getChapterPhaseBgmSourceIndex } from './audio/soundEngine';
 import { AssetManager } from './engine/assets';
 import {
+  getHdMapSpellElement,
+  preloadHdMapSpellAssets,
+  renderHdMapSpellOverlay,
+  type HdMapSpellOverlayState,
+} from './ui/hdMapSpellVfx';
+import {
   ScenarioDirector,
   type ActiveLightningFx,
   type ActiveSparkleFx,
@@ -114,6 +120,9 @@ class FlameDragonWebApp {
   private uiState: UiState = 'idle';
   private showHpBarsOnMap = true;
   private sfxEnabled = true;
+  private fastMapAoeSpells =
+    typeof localStorage !== 'undefined' ? localStorage.getItem('fd2_fast_map_aoe') !== '0' : true;
+  private hdMapSpellOverlay: HdMapSpellOverlayState | null = null;
 
   // Selection & Tactical Overlays
   private selectedUnit: BattleUnit | null = null;
@@ -252,6 +261,7 @@ class FlameDragonWebApp {
           <button class="btn btn-sm" id="btn-growth-top" type="button" title="切換升級能力成長：原版隨機 / 固定 (最大值 - 1)">🎲 隨機成長</button>
           <button class="btn btn-sm btn-gold" id="btn-boss-top" type="button" title="切換四大魔神與空魔神動態強化模式（含最終章五魔神復活戰與聚元術）">🔥 魔神強化</button>
           <button class="btn btn-sm btn-gold" id="btn-ai-top" type="button" title="切換 AI 行動順序：動態兩階段戰術排程 / 原版固定順位">🧠 戰術AI</button>
+          <button class="btn btn-sm btn-gold" id="btn-map-aoe-top" type="button" title="當攻擊法術命中超過 5 個目標時，改用地圖多目標法術動畫（HD 版為高畫質火焰/雷電/地震/暗咒特效）">⚡ 群法地圖</button>
           <button class="btn btn-sm" id="btn-anim-speed" type="button">動畫: 1x</button>
           <button class="btn btn-sm" id="btn-bgm-toggle" type="button">音樂: 開</button>
           <button class="btn btn-sm" id="btn-save-load" type="button">存取進度</button>
@@ -541,6 +551,14 @@ class FlameDragonWebApp {
     document.getElementById('btn-ai-title')?.classList.toggle('btn-gold', isSmartAi);
     document.getElementById('btn-ai-top')?.classList.toggle('btn-gold', isSmartAi);
 
+    setTxt(
+      'btn-map-aoe-top',
+      this.fastMapAoeSpells
+        ? tr('⚡ 群法地圖', '⚡ 群法地图', '⚡ Map AoE')
+        : tr('📜 群法戰畫', '📜 群法战画', '📜 Full Cutaway')
+    );
+    document.getElementById('btn-map-aoe-top')?.classList.toggle('btn-gold', this.fastMapAoeSpells);
+
     setTxt('btn-new-game', tr('新的傳奇 · New Legend', '新的传奇 · New Legend', 'New Legend (New Game)'));
     setTxt('btn-continue-game', tr('再續前緣 · Continue', '再续前缘 · Continue', 'Continue / Load Save'));
     setTxt('btn-chapter-select', tr('戰場回憶 · Chapter Select', '战场回忆 · Chapter Select', 'Chapter Select'));
@@ -709,7 +727,34 @@ class FlameDragonWebApp {
     }
   }
 
+  private toggleFastMapAoeSpells(): void {
+    this.fastMapAoeSpells = !this.fastMapAoeSpells;
+    try {
+      localStorage.setItem('fd2_fast_map_aoe', this.fastMapAoeSpells ? '1' : '0');
+    } catch {
+      /* ignore storage quota */
+    }
+    this.playUiSfx('confirm');
+    this.refreshLocaleUi();
+    if (this.chapter) {
+      this.logMessage(
+        this.fastMapAoeSpells
+          ? tr(
+              '⚡ 已啟用 <strong>群法地圖動畫 (>5目標)</strong>：攻擊魔法同時命中超過 5 名目標時，直接於地圖同時施放高畫質法術特效。',
+              '⚡ 已启用 <strong>群法地图动画 (>5目标)</strong>：攻击魔法同时命中超过 5 名目标时，直接于地图同时施放高画质法术特效。',
+              '⚡ Enabled <strong>Fast Map AoE (>5 targets)</strong>: attack spells hitting 6+ targets play simultaneous HD on-map effects.'
+            )
+          : tr(
+              '📜 已切回 <strong>完整逐一戰鬥法術動畫</strong>。',
+              '📜 已切回 <strong>完整逐一战斗法术动画</strong>。',
+              '📜 Restored <strong>Full Per-Target Spell Cutaways</strong>.'
+            )
+      );
+    }
+  }
+
   private bindUiEvents(): void {
+    preloadHdMapSpellAssets();
     // Edition Switcher Buttons (Title Screen & Top Toolbar)
     document.getElementById('btn-edition-title')?.addEventListener('click', () => this.toggleEditionMode());
     document.getElementById('btn-edition-top')?.addEventListener('click', () => this.toggleEditionMode());
@@ -721,6 +766,7 @@ class FlameDragonWebApp {
     document.getElementById('btn-boss-top')?.addEventListener('click', () => this.toggleEnhancedBossMode());
     document.getElementById('btn-ai-title')?.addEventListener('click', () => this.toggleSmartAiTurnOrder());
     document.getElementById('btn-ai-top')?.addEventListener('click', () => this.toggleSmartAiTurnOrder());
+    document.getElementById('btn-map-aoe-top')?.addEventListener('click', () => this.toggleFastMapAoeSpells());
 
     // Language Switcher Buttons (Title Screen & Top Toolbar)
     document.querySelectorAll<HTMLButtonElement>('[data-set-locale]').forEach((btn) => {
@@ -1402,6 +1448,7 @@ class FlameDragonWebApp {
     this.sparkleOverlays = [];
     this.explosionOverlays = [];
     this.mapSpellFxOverlays = [];
+    this.hdMapSpellOverlay = null;
     this.mapPopupOverlays = [];
     this.lightningOverlay = null;
     this.specialStripOverlay = null;
@@ -3429,7 +3476,55 @@ class FlameDragonWebApp {
       await new Promise((r) => setTimeout(r, Math.max(60, Math.round(110 * tickScale))));
     }
 
-    if (isEarthquake) {
+    const hdElement = this.assets.isHdMode() ? getHdMapSpellElement(spell.id) : null;
+
+    if (hdElement && targets.length > 0) {
+      // HD Remastered On-Map Multi-Target Spell VFX (Fire / Thunder+Seraph / Redesigned Earth / Standalone Dark Curse)
+      if (hdElement === 'earth') {
+        this.playUiSfx('quake');
+      } else if (spell.mapSfxIdx && spell.mapSfxIdx > 0) {
+        this.playUiSfx(`bank:80:${spell.mapSfxIdx}`);
+      } else {
+        this.playUiSfx('magic');
+      }
+      const durMs = Math.max(
+        520,
+        Math.round((hdElement === 'dark' ? 1280 : hdElement === 'earth' ? 1220 : 1180) * tickScale)
+      );
+      const seed = (Date.now() % 100000) + spell.id * 97;
+      const targetCoords = targets.map((t) => ({ x: t.unit.x, y: t.unit.y }));
+      await new Promise<void>((resolve) => {
+        const t0 = performance.now();
+        const step = (now: number) => {
+          const p = Math.min(1, (now - t0) / durMs);
+          this.hdMapSpellOverlay = {
+            spellId: spell.id,
+            element: hdElement,
+            targets: targetCoords,
+            progress: p,
+            seed,
+          };
+          // Tactile camera tremor for Earth & Thunder strikes
+          if (hdElement === 'earth' && p > 0.08 && p < 0.86) {
+            const amp = 7 * Math.sin(Math.min(1, (p - 0.08) / 0.78) * Math.PI);
+            this.screenShake = [Math.round(Math.sin(now * 0.09) * amp), Math.round(Math.cos(now * 0.11) * amp * 0.75)];
+          } else if (hdElement === 'thunder' && p > 0.12 && p < 0.78) {
+            const amp = 4.5 * (1 - p);
+            this.screenShake = [Math.round(Math.sin(now * 0.14) * amp), Math.round(Math.cos(now * 0.12) * amp * 0.6)];
+          } else {
+            this.screenShake = [0, 0];
+          }
+          if (p < 1) {
+            requestAnimationFrame(step);
+          } else {
+            this.hdMapSpellOverlay = null;
+            this.screenShake = [0, 0];
+            resolve();
+          }
+        };
+        requestAnimationFrame(step);
+      });
+    } else if (isEarthquake) {
       this.playUiSfx('quake');
       for (let i = 0; i < 14; i++) {
         this.screenShake = [(i % 2 === 0 ? -1 : 1) * 6, ((i >> 1) % 2 === 0 ? -1 : 1) * 5];
@@ -3448,6 +3543,7 @@ class FlameDragonWebApp {
         await new Promise((r) => setTimeout(r, stepMs));
       }
       this.mapSpellFxOverlays = [];
+    this.hdMapSpellOverlay = null;
     } else {
       if (spell.mapSfxIdx && spell.mapSfxIdx > 0) {
         this.playUiSfx(`bank:80:${spell.mapSfxIdx}`);
@@ -3688,6 +3784,7 @@ class FlameDragonWebApp {
     const isSpecialSkill = spell.id === 24 || (spell.id >= 28 && spell.id <= 30);
     const isSeraphSummon = spell.id === 32;
     const isSupportSummon = spell.id >= 33 && spell.id <= 35;
+    const useFastMapAoe = this.fastMapAoeSpells && res.affected.length > 5 && (isAttackCutaway || isSeraphSummon);
     const backdropEl = document.getElementById('cutscene-backdrop')!;
     const stageCanvas = document.getElementById('cutscene-canvas') as HTMLCanvasElement;
     const skipBtn = document.getElementById('btn-skip-cutscene') as HTMLButtonElement;
@@ -3711,7 +3808,7 @@ class FlameDragonWebApp {
       if (!playedSkillHd) {
         await this.playOnMapSpellAndNumbersAnim(spell, res.affected);
       }
-    } else if (!instant && res.affected.length > 0 && (isAttackCutaway || isSeraphSummon)) {
+    } else if (!instant && res.affected.length > 0 && (isAttackCutaway || isSeraphSummon) && !useFastMapAoe) {
       await this.cutscene.playMagicCutscene(
         caster,
         spell,
@@ -5195,9 +5292,12 @@ class FlameDragonWebApp {
       this.assets.drawExplosionFrame(ctx, ex.frameIdx, ox + ex.x * tilePx, oy + ex.y * tilePx, tilePx / 24);
     }
 
-    // 6b. Authentic `FD2.EXE` `fn_50380` On-Map Spell / Status FX (`FDOTHER[6]`)!
+    // 6b. Authentic `FD2.EXE` `fn_50380` On-Map Spell / Status FX (`FDOTHER[6]`) + HD Multi-Target Map Spell VFX!
     for (const mfx of this.mapSpellFxOverlays) {
       this.assets.drawMapSpellFxFrame(ctx, mfx.frameId, ox + mfx.x * tilePx, oy + mfx.y * tilePx, tilePx / 24);
+    }
+    if (this.hdMapSpellOverlay) {
+      renderHdMapSpellOverlay(ctx, this.hdMapSpellOverlay, ox, oy, tilePx, W, H);
     }
 
     // 6c. Authentic `FD2.EXE` `fn_57176` Bouncing Pixel Damage / Heal / `MISS` Numbers (`FDOTHER[5][94..118]`)!
