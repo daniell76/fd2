@@ -67,13 +67,15 @@ export const ENEMY_PHASE_BGM_BY_CHAPTER: readonly number[] = [
 ];
 
 /**
- * HD Remastered Edition Regional Biome BGM Overrides (`assets/hd_music/fdmus_21..25.mp3`),
+ * HD Remastered Edition Regional Biome BGM Overrides (`assets/hd_music/fdmus_21..27.mp3`),
  * giving distinct symphonic themes to major late-game regions while keeping 1995 Classic mode 100% authentic:
  *  - `21`: Frozen Snowfield / Glacial Fortress (Ch 16–17)
  *  - `22`: Mountain Chasm & Floating Sky (Ch 18, 22, 23, 24)
  *  - `23`: Eerie Misty Swamp (Ch 20 "Deathly Silence")
  *  - `24`: Volcanic Trial of Flame (Ch 25)
- *  - `25`: Ancient Mechanical Citadel (Ch 26–29)
+ *  - `25`: Ancient Mechanical Citadel (Ch 26–27)
+ *  - `26`: Deep Abyssal Sanctum — Dark-Heroic Descent (Ch 28–29)
+ *  - `27`: End of the Legend — Grand Finale 5-Demon Symphony (Final Ch 30)
  */
 export const HD_PLAYER_PHASE_BIOME_BGM: Record<number, number> = {
   15: 21, // Ch 16 冰原之戰
@@ -86,8 +88,9 @@ export const HD_PLAYER_PHASE_BIOME_BGM: Record<number, number> = {
   24: 24, // Ch 25 火焰的審判
   25: 25, // Ch 26 未知的迴廊
   26: 25, // Ch 27 命運的交會點
-  27: 25, // Ch 28 探索者
-  28: 25, // Ch 29 無邊的黑暗之中
+  27: 26, // Ch 28 探索者
+  28: 26, // Ch 29 無邊的黑暗之中
+  29: 27, // Ch 30 傳說的終章
 };
 
 const HD_BIOME_CLASSIC_FALLBACK: Record<number, number> = {
@@ -96,6 +99,8 @@ const HD_BIOME_CLASSIC_FALLBACK: Record<number, number> = {
   23: 3,
   24: 3,
   25: 19,
+  26: 19,
+  27: 8,
 };
 
 /**
