@@ -500,6 +500,15 @@ export class ModalController {
     const hasShopStock = !isCampOnlyChapter && (shopDef?.weaponShop.length > 0 || shopDef?.itemShop.length > 0);
     const hasSecretStock = !isCampOnlyChapter && (shopDef?.secretShop?.length ?? 0) > 0;
 
+    // Authentic `FD2.EXE` `GLOBAL_2_9913` (`isCampOnly`):
+    // Camp-Only chapters (after Ch 22, 23, 24, 27, 28, 29) have NO Weapon Shop, NO Item Shop, NO Church, NO Secret Shop —
+    // only `[0: 主營帳 (Party Gear & Save), 2: 營門出擊 (March to Next Chapter)]`!
+    const visibleFacilities: number[] = isCampOnlyChapter
+      ? [0, 2]
+      : hasSecretStock
+        ? [0, 1, 2, 3, 4, 5]
+        : [0, 1, 2, 3, 4];
+
     // `Obj2 + 9943`: 0 -> FDOTHER[12] ('camp'), 1 -> FDOTHER[62] ('ending'), 2 -> FDOTHER[63] ('town')
     const rawVariant = isCampOnlyChapter ? 0 : (shopDef?.secretTrigger?.[0] ?? 0);
     const campVariant: 0 | 1 | 2 = rawVariant === 2 ? 2 : rawVariant === 1 ? 1 : 0;
@@ -823,8 +832,7 @@ export class ModalController {
         ctx.fillRect(0, 0, targetW, targetH);
       }
 
-      // 3. Draw facility doorstep markers & clickable labels for facilities 0..5
-      const visibleFacilities = hasSecretStock ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4];
+      // 3. Draw facility doorstep markers & clickable labels ONLY for facilities available in this chapter
       const pulse = 0.5 + 0.5 * Math.sin(nowMs / 210);
       for (const fIdx of visibleFacilities) {
         const fx = CAMP_X_TABLE[campVariant][fIdx] * scale;
@@ -974,25 +982,28 @@ export class ModalController {
         }
       }
 
-      // Number shortcuts 1..6
+      // Number shortcuts 1..visibleFacilities.length
       if (ev.key >= '1' && ev.key <= '6') {
-        const idx = Number(ev.key) - 1;
-        if (idx < 5 || hasSecretStock) {
+        const chipIdx = Number(ev.key) - 1;
+        if (chipIdx >= 0 && chipIdx < visibleFacilities.length) {
           ev.preventDefault();
-          walkThorToFacility(idx, false);
+          walkThorToFacility(visibleFacilities[chipIdx], false);
           return;
         }
       }
 
-      // Arrow keys / WASD matching `FD2.EXE` `L187514..187612` (`Left` increments 0..4, `Right` decrements 4..0)
+      // Arrow keys / WASD cycling strictly through `visibleFacilities` (e.g. `[0, 2]` in Camp-Only chapters)
+      const navList = visibleFacilities.filter((f) => f !== 5);
       if (ev.key === 'ArrowLeft' || ev.key === 'a' || ev.key === 'A' || ev.key === 'ArrowDown' || ev.key === 's' || ev.key === 'S') {
         ev.preventDefault();
-        const nextIdx = facilityIdx >= 4 ? 0 : facilityIdx + 1;
-        walkThorToFacility(nextIdx, false);
+        const curPos = navList.indexOf(facilityIdx);
+        const nextFac = navList[(curPos + 1) % navList.length] ?? 0;
+        walkThorToFacility(nextFac, false);
       } else if (ev.key === 'ArrowRight' || ev.key === 'd' || ev.key === 'D' || ev.key === 'ArrowUp' || ev.key === 'w' || ev.key === 'W') {
         ev.preventDefault();
-        const prevIdx = facilityIdx <= 0 || facilityIdx > 4 ? 4 : facilityIdx - 1;
-        walkThorToFacility(prevIdx, false);
+        const curPos = navList.indexOf(facilityIdx);
+        const prevFac = navList[(curPos <= 0 ? navList.length - 1 : curPos - 1)] ?? 0;
+        walkThorToFacility(prevFac, false);
       } else if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
         enterFacility(facilityIdx);
@@ -1183,14 +1194,13 @@ export class ModalController {
       const prevDock = this.bodyEl.querySelector<HTMLElement>('.room-hero-dock');
       if (prevDock) savedDockScrollTop = prevDock.scrollTop;
       if (activeTab === 'map') {
-        const visibleFacilities = hasSecretStock ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4];
         const quickChipsHtml = visibleFacilities
-          .map((fIdx) => {
+          .map((fIdx, chipIdx) => {
             const m = getFacilityMeta(fIdx);
             const active = fIdx === facilityIdx;
             return `
               <button class="btn btn-sm ${active ? 'btn-gold' : ''}" data-camp-fac="${fIdx}" type="button">
-                ${fIdx + 1}. ${m.shortLabel}
+                ${chipIdx + 1}. ${m.shortLabel}
               </button>
             `;
           })
