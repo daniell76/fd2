@@ -2127,13 +2127,19 @@ class FlameDragonWebApp {
       return;
     }
 
-    if (this.uiState === 'unit_cross' && this.selectedUnit && this.moveOrigin) {
-      this.crossMenu.close();
-      this.selectedUnit.x = this.moveOrigin[0];
-      this.selectedUnit.y = this.moveOrigin[1];
-      this.selectedUnit.dir = this.moveOriginDir;
-      this.selectedUnit.moved = false;
-      this.selectPlayerUnit(this.selectedUnit);
+    if (this.uiState === 'unit_cross' && this.selectedUnit) {
+      if (this.moveOrigin) {
+        this.crossMenu.close();
+        this.selectedUnit.x = this.moveOrigin[0];
+        this.selectedUnit.y = this.moveOrigin[1];
+        this.selectedUnit.dir = this.moveOriginDir;
+        this.selectedUnit.moved = false;
+        this.selectPlayerUnit(this.selectedUnit);
+      } else {
+        // Movement was already committed by a non-undoable free action (e.g. Give Item):
+        // keep the unit action cross menu open so the player can Attack, Cast, Give more items, or Rest.
+        this.openUnitActionCrossMenu('bottom');
+      }
       return;
     }
 
@@ -2958,8 +2964,9 @@ class FlameDragonWebApp {
 
     if (this.uiState === 'targeting_give_ally' && this.selectedUnit && this.pendingGiveItemBagIdx !== null) {
       if (clickedUnit && clickedUnit.faction === 'player' && this.targetTiles.has(coordKey(tx, ty))) {
-        const [givenId] = this.selectedUnit.items.splice(this.pendingGiveItemBagIdx, 1);
-        syncUnitEquipmentIndices(this.selectedUnit, this.assets.gameData);
+        const giver = this.selectedUnit;
+        const [givenId] = giver.items.splice(this.pendingGiveItemBagIdx, 1);
+        syncUnitEquipmentIndices(giver, this.assets.gameData);
         clickedUnit.items.push(givenId);
         syncUnitEquipmentIndices(clickedUnit, this.assets.gameData);
         const it = this.assets.gameData.items[givenId];
@@ -2968,9 +2975,28 @@ class FlameDragonWebApp {
         this.hideSubPopupAndForecast();
         this.playUiSfx('chest');
         this.logMessage(
-          `${this.assets.glyphsToHtml(this.selectedUnit.nameGlyphs, 'gold', 14, this.selectedUnit.nameZh)} ${tr('將', '将', 'gave')} <strong>${it?.nameZh ?? tr('道具', '道具', 'Item')}</strong> ${tr('交給了', '交给了', 'to')} ${this.assets.glyphsToHtml(clickedUnit.nameGlyphs, 'gold', 14, clickedUnit.nameZh)}${tr('。', '。', '.')}`
+          `${this.assets.glyphsToHtml(giver.nameGlyphs, 'gold', 14, giver.nameZh)} ${tr('將', '将', 'gave')} <strong>${it?.nameZh ?? tr('道具', '道具', 'Item')}</strong> ${tr('交給了', '交给了', 'to')} ${this.assets.glyphsToHtml(clickedUnit.nameGlyphs, 'gold', 14, clickedUnit.nameZh)}${tr('。', '。', '.')}`
         );
-        await this.finishSelectedUnitTurn();
+        // Authentic `FD2.EXE`: Giving an item on the battlefield is a FREE action — it locks movement undo
+        // (`moved = true`, `moveOrigin = null`) so you can't teleport-trade back, but does NOT end the turn!
+        // The character can repeatedly give more items, or press ESC/right-click to Attack, Cast, Equip, or Rest.
+        giver.moved = true;
+        this.moveOrigin = null;
+        this.updateInspectorPanel(giver);
+        const canGiveMore =
+          giver.items.length > 0 &&
+          this.activeUnits.some(
+            (other) =>
+              other.faction === 'player' &&
+              other.runtimeId !== giver.runtimeId &&
+              manhattan(giver.x, giver.y, other.x, other.y) === 1 &&
+              other.items.length < 8
+          );
+        if (canGiveMore) {
+          this.openItemBagSelectionPopup(giver, 'give');
+        } else {
+          this.openUnitActionCrossMenu('bottom');
+        }
       } else {
         this.handleRightClickCancel();
       }
