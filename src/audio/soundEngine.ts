@@ -14,6 +14,7 @@ export type SfxKind =
   | 'slash'
   | 'hit'
   | 'crit'
+  | 'cutin_shing'
   | 'miss'
   | 'magic'
   | 'chant'
@@ -1559,6 +1560,34 @@ export class SoundEngine {
       case 'crit':
         tone(880, 220, 0.18, 'sawtooth', 0, 0.26);
         tone(190, 48, 0.22, 'square', 0.04, 0.26);
+        break;
+      case 'cutin_shing':
+        // Metallic sword-unsheathing friction + crystalline steel "SHING!" ring for Crit/Skill Cut-In banners
+        // 1. Upward sweeping metallic scabbard scrape (bandpass-filtered noise)
+        if (this.noiseBuffer) {
+          const scrape = ctx.createBufferSource();
+          scrape.buffer = this.noiseBuffer;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.setValueAtTime(6.5, now);
+          bp.frequency.setValueAtTime(1600, now);
+          bp.frequency.exponentialRampToValueAtTime(7400, now + 0.19);
+          const sg = ctx.createGain();
+          sg.gain.setValueAtTime(0.001, now);
+          sg.gain.linearRampToValueAtTime(0.32, now + 0.035);
+          sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+          scrape.connect(bp);
+          bp.connect(sg);
+          sg.connect(this.sfxGain);
+          scrape.start(now);
+          scrape.stop(now + 0.26);
+        }
+        // 2. Crystalline inharmonic steel overtones ("SHING!" shimmer ring)
+        tone(2480, 2720, 0.36, 'sine', 0.04, 0.14);
+        tone(3920, 4240, 0.44, 'triangle', 0.055, 0.11);
+        tone(5860, 6280, 0.34, 'sine', 0.07, 0.07);
+        // 3. Crisp low-mid blade-draw air whoosh
+        tone(220, 95, 0.09, 'sine', 0, 0.14);
         break;
       case 'miss':
         tone(340, 620, 0.09, 'sine', 0, 0.12);

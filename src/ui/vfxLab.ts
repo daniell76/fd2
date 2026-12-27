@@ -9317,6 +9317,7 @@ export class Modern25DCombatRenderer {
     if (triggeredNow && (this.activeCutInStartMs < 0 || this.elapsedMs < this.activeCutInStartMs)) {
       this.activeCutInStartMs = this.elapsedMs;
       this.activeCutInUnit = unit;
+      this.sound.playSfx('cutin_shing');
     }
     if (this.activeCutInStartMs < 0) return;
     const age = this.elapsedMs - this.activeCutInStartMs;
