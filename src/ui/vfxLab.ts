@@ -682,6 +682,8 @@ export class Modern25DCombatRenderer {
   private elapsedMs = 0;
   private hitStopRemainingMs = 0;
   private triggeredEvents = new Set<string>();
+  private activeCutInStartMs = -1;
+  private activeCutInUnit: 'thor' | 'bandit' = 'thor';
 
   private thorMaxHp = 38;
   private thorTargetHp = 38;
@@ -780,6 +782,7 @@ export class Modern25DCombatRenderer {
     this.elapsedMs = 0;
     this.hitStopRemainingMs = 0;
     this.triggeredEvents.clear();
+    this.activeCutInStartMs = -1;
     this.sparks = [];
     this.dust = [];
 
@@ -826,6 +829,7 @@ export class Modern25DCombatRenderer {
     this.elapsedMs = 0;
     this.hitStopRemainingMs = 0;
     this.triggeredEvents.clear();
+    this.activeCutInStartMs = -1;
     this.sparks = [];
     this.dust = [];
 
@@ -887,6 +891,7 @@ export class Modern25DCombatRenderer {
     this.elapsedMs = 0;
     this.hitStopRemainingMs = 0;
     this.triggeredEvents.clear();
+    this.activeCutInStartMs = -1;
     this.sparks = [];
     this.dust = [];
 
@@ -950,6 +955,7 @@ export class Modern25DCombatRenderer {
     this.elapsedMs = 0;
     this.hitStopRemainingMs = 0;
     this.triggeredEvents.clear();
+    this.activeCutInStartMs = -1;
     this.sparks = [];
     this.dust = [];
 
@@ -4534,9 +4540,7 @@ export class Modern25DCombatRenderer {
       ctx.restore();
     }
 
-    if (cutInProgress >= 0 && cutInProgress <= 1 && this.config.enableAnimeCutIn) {
-      this.drawAnimeCutInBanner(ctx, W, H, cutInProgress, cutInUnit);
-    }
+    this.renderCutInWithHold(ctx, W, H, cutInProgress >= 0 && cutInProgress <= 1, cutInUnit);
 
     this.drawModernDualHud(ctx, W, H);
   }
@@ -5010,9 +5014,7 @@ export class Modern25DCombatRenderer {
       this.drawForegroundLeaves(ctx, actorBgId);
       ctx.restore();
 
-      if (cutInProgress >= 0 && cutInProgress <= 1) {
-        this.drawAnimeCutInBanner(ctx, W, H, cutInProgress, isHeroAtk ? 'thor' : 'bandit');
-      }
+      this.renderCutInWithHold(ctx, W, H, cutInProgress >= 0 && cutInProgress <= 1, isHeroAtk ? 'thor' : 'bandit');
       this.drawModernDualHud(ctx, W, H);
       return;
     }
@@ -6121,9 +6123,7 @@ export class Modern25DCombatRenderer {
 
       this.drawDustAndSparks(ctx);
       ctx.restore();
-      if (cutInP >= 0 && cutInP <= 1) {
-        this.drawAnimeCutInBanner(ctx, W, H, cutInP, 'thor');
-      }
+      this.renderCutInWithHold(ctx, W, H, cutInP >= 0 && cutInP <= 1, 'thor');
       this.drawModernDualHud(ctx, W, H);
       return;
     }
@@ -6298,7 +6298,7 @@ export class Modern25DCombatRenderer {
       }
       this.drawDustAndSparks(ctx);
       ctx.restore();
-      if (cutInP >= 0 && cutInP <= 1) this.drawAnimeCutInBanner(ctx, W, H, cutInP, 'thor');
+      this.renderCutInWithHold(ctx, W, H, cutInP >= 0 && cutInP <= 1, 'thor');
       this.drawModernDualHud(ctx, W, H);
       return;
     }
@@ -6698,9 +6698,7 @@ export class Modern25DCombatRenderer {
         ctx.restore();
       }
 
-      if (cutInProgress >= 0 && cutInProgress <= 1) {
-        this.drawAnimeCutInBanner(ctx, W, H, cutInProgress, isRightCaster ? 'thor' : 'bandit');
-      }
+      this.renderCutInWithHold(ctx, W, H, cutInProgress >= 0 && cutInProgress <= 1, isRightCaster ? 'thor' : 'bandit');
       this.drawModernDualHud(ctx, W, H);
       return;
     }
@@ -9304,6 +9302,30 @@ export class Modern25DCombatRenderer {
     }
   }
 
+  /**
+   * Latches and holds the Anime Crit/Skill Cut-In banner for a full 1000ms (1.0s) once triggered
+   * so players can clearly appreciate the portrait art across all 124 unit choreographies.
+   */
+  private renderCutInWithHold(
+    ctx: CanvasRenderingContext2D,
+    W: number,
+    H: number,
+    triggeredNow: boolean,
+    unit: 'thor' | 'bandit'
+  ): void {
+    if (!this.config.enableAnimeCutIn) return;
+    if (triggeredNow && (this.activeCutInStartMs < 0 || this.elapsedMs < this.activeCutInStartMs)) {
+      this.activeCutInStartMs = this.elapsedMs;
+      this.activeCutInUnit = unit;
+    }
+    if (this.activeCutInStartMs < 0) return;
+    const age = this.elapsedMs - this.activeCutInStartMs;
+    const CUTIN_DURATION_MS = 1000;
+    if (age >= 0 && age <= CUTIN_DURATION_MS) {
+      this.drawAnimeCutInBanner(ctx, W, H, age / CUTIN_DURATION_MS, this.activeCutInUnit);
+    }
+  }
+
   private drawAnimeCutInBanner(
     ctx: CanvasRenderingContext2D,
     W: number,
@@ -9311,7 +9333,7 @@ export class Modern25DCombatRenderer {
     progress: number,
     unit: 'thor' | 'bandit' = 'thor'
   ): void {
-    const open = progress < 0.18 ? progress / 0.18 : progress > 0.82 ? (1 - progress) / 0.18 : 1;
+    const open = progress < 0.12 ? progress / 0.12 : progress > 0.88 ? (1 - progress) / 0.12 : 1;
     if (open <= 0.01) return;
 
     const bannerH = 175 * open;
