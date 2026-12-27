@@ -5220,13 +5220,20 @@ class FlameDragonWebApp {
       this.assets.drawSparkleFrame(ctx, sp.frameIdx, cx, cy, tilePx / 24);
     }
 
-    // 7. Directing FX: `FDOTHER[34]` Crystal Beam / `FDOTHER[45]` Golden Castle Rising!
+    // 7. Directing FX: `FDOTHER[34]` Crystal Beam / `FDOTHER[45]` Mech Awakening!
     if (this.specialStripOverlay) {
       const fx = this.specialStripOverlay;
-      const dw = Math.round(fx.frameW * (tilePx / 24));
-      const dh = Math.round(fx.frameH * (tilePx / 24));
-      const cx = Math.round(ox + (fx.tileX + 0.5) * tilePx - dw / 2);
-      const cy = Math.round(oy + (fx.tileY + 0.5) * tilePx - dh / 2);
+      const scale = tilePx / 24;
+      const dw = Math.round(fx.frameW * scale);
+      const dh = Math.round(fx.frameH * scale);
+      const cx =
+        fx.anchorOffsetX !== undefined
+          ? Math.round(ox + fx.tileX * tilePx + fx.anchorOffsetX * scale)
+          : Math.round(ox + (fx.tileX + 0.5) * tilePx - dw / 2);
+      const cy =
+        fx.anchorOffsetY !== undefined
+          ? Math.round(oy + fx.tileY * tilePx + fx.anchorOffsetY * scale)
+          : Math.round(oy + (fx.tileY + 0.5) * tilePx - dh / 2);
       ctx.drawImage(fx.img, fx.sx, 0, fx.frameW, fx.frameH, cx, cy, dw, dh);
     }
 

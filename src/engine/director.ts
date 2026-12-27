@@ -28,6 +28,9 @@ export interface ActiveSpecialStripFx {
   frameH: number;
   tileX: number;
   tileY: number;
+  /** Optional native-pixel offset from `(tileX * 24, tileY * 24)` when anchored via `FDOTHER` `ox/oy` (e.g. `FDOTHER[34]`). */
+  anchorOffsetX?: number;
+  anchorOffsetY?: number;
 }
 
 export interface DirectorHost {
@@ -503,10 +506,14 @@ export class ScenarioDirector {
     this.host.setScreenShake(0, 0);
   }
 
-  /** Plays a special `FDOTHER` strip (`34` = 6-Crystal Beam `101x101`, `45` = Golden Castle Rising `59x59`). */
+  /** Plays a special `FDOTHER` strip (`34` = 6-Crystal Beam `101` frames, `45` = Mech Awakening `59` frames). */
   async playSpecialStripOnMap(stripId: number, tileX: number, tileY: number): Promise<void> {
     const pack = await this.host.assets.loadSpecialStrip(stripId);
     if (!pack || !pack.strip.frames.length) return;
+    const f0 = pack.strip.frames[0];
+    const hasOriginAnchor = (f0.ox ?? 0) !== 0 || (f0.oy ?? 0) !== 0;
+    const baseOx = f0.ox ?? 0;
+    const baseOy = f0.oy ?? 0;
     this.host.sound.playSfx('magic');
     for (const fr of pack.strip.frames) {
       this.host.setSpecialStripOverlay({
@@ -516,6 +523,8 @@ export class ScenarioDirector {
         frameH: fr.h,
         tileX,
         tileY,
+        anchorOffsetX: hasOriginAnchor ? (fr.ox ?? baseOx) - baseOx : undefined,
+        anchorOffsetY: hasOriginAnchor ? (fr.oy ?? baseOy) - baseOy : undefined,
       });
       await this.sleep(Math.max(45, (fr.delay || 4) * 16));
     }
@@ -2508,7 +2517,14 @@ export class ScenarioDirector {
           await this.playChoreo(63);
           await this.host.playDialogueIndex(8);
           await this.playChoreo(64);
-          await this.playSpecialStripOnMap(34, 22, 21); // `FDOTHER[34]` 6-Crystal Sky Key Beam!
+          // Anchor `FDOTHER[34]` directly onto `#24 希爾法` (`slot 16`) at `(20, 12)` in the center of the altar
+          // and temporarily hide his map sprite so the 101-frame crystal-merging animation replaces him seamlessly!
+          const shelfa = this.host.getSlots()[16];
+          const beamX = shelfa ? shelfa.x : 20;
+          const beamY = shelfa ? shelfa.y : 12;
+          if (shelfa) shelfa.hidden = true;
+          await this.playSpecialStripOnMap(34, beamX, beamY); // `FDOTHER[34]` 6-Crystal Sky Key Beam!
+          if (shelfa) shelfa.hidden = false;
           this.grantItemToParty(100); // `#100 天空之鑰`!
           await this.host.playDialogueIndex(this.CreateSafeDlgIdx(ch, 10));
         } else {
