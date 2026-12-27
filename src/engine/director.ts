@@ -1052,8 +1052,11 @@ export class ScenarioDirector {
       }
 
       case 21: {
-        // Chapter 22 (`遠古的呼喚` — Golden Castle Awakening)
-        await this.host.panCameraSmooth(20, 30, 380);
+        // Chapter 22 (`遠古的呼喚` — Golden Castle Awakening):
+        // All 16 player slots start stacked at `(22, 32)` and fan out into formation via `Choreo 67`!
+        this.host.snapCameraToTile(22, 32);
+        await this.playChoreo(67);
+        await this.host.panCameraSmooth(22, 24, 380);
         await this.host.playDialogueIndex(0);
         this.focusSlot(0);
         break;
