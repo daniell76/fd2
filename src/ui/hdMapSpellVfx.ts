@@ -10,7 +10,7 @@
  *  - Any on-map fallback for `#0..#7`, `#9`, `#32`
  */
 
-export type HdMapSpellElement = 'fire' | 'thunder' | 'earth' | 'dark';
+export type HdMapSpellElement = 'fire' | 'thunder' | 'earth' | 'dark' | 'holy';
 
 export interface HdMapSpellOverlayState {
   spellId: number;
@@ -36,6 +36,8 @@ const HD_MAP_FX_FILES = [
   'fx_earth_eruption.webp',
   'fx_dark_curse_vortex.webp',
   'fx_curse_fog.webp',
+  'fx_divine_pillar.webp',
+  'fx_holy_nova.webp',
 ] as const;
 
 function getHdMapFxImage(file: string): HTMLImageElement | null {
@@ -65,6 +67,7 @@ export function getHdMapSpellElement(spellId: number): HdMapSpellElement | null 
   if ((spellId >= 4 && spellId <= 7) || spellId === 32) return 'thunder';
   if (spellId >= 10 && spellId <= 12) return 'earth';
   if (spellId === 9) return 'dark';
+  if (spellId === 8) return 'holy';
   return null;
 }
 
@@ -503,6 +506,45 @@ export function renderHdMapSpellOverlay(
         ctx.beginPath();
         ctx.arc(wx, wy, Math.max(1.5, tilePx * 0.045), 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+    return;
+  }
+
+  // =========================================================================
+  // 5. HOLY MAGIC (#8 聖光彈) — Descending Celestial Light Pillar + Radiant Halo (when battle anim is Off)
+  // =========================================================================
+  if (element === 'holy') {
+    const hPillar = getHdMapFxImage('fx_divine_pillar.webp');
+    const hNova = getHdMapFxImage('fx_holy_nova.webp');
+
+    ctx.save();
+    ctx.fillStyle = `rgba(18, 22, 42, ${(0.34 * env).toFixed(3)})`;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+    ctx.restore();
+
+    for (let i = 0; i < sortedTargets.length; i++) {
+      const t = sortedTargets[i];
+      const cx = ox + (t.x + 0.5) * tilePx;
+      const cy = oy + (t.y + 0.55) * tilePx;
+      const lIn = easeOutCubic(clamp01(progress / 0.22));
+      const lOut = clamp01((1 - progress) / 0.25);
+      const alpha = Math.min(lIn, lOut);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (hNova) {
+        const nw = tilePx * (1.8 + 0.5 * lIn);
+        const nh = nw * 0.72;
+        ctx.globalAlpha = alpha * 0.88;
+        ctx.drawImage(hNova, cx - nw / 2, cy - nh * 0.45, nw, nh);
+      }
+      if (hPillar) {
+        const pw = tilePx * (1.45 + 0.2 * Math.sin(progress * Math.PI));
+        const ph = Math.max(tilePx * 4.4, cy + tilePx * 0.6);
+        ctx.globalAlpha = alpha * 0.94;
+        ctx.drawImage(hPillar, cx - pw / 2, cy - ph + tilePx * 0.35, pw, ph);
       }
       ctx.restore();
     }
