@@ -623,6 +623,9 @@ class FlameDragonWebApp {
     this.playUiSfx('confirm');
     this.refreshLocaleUi();
     if (this.chapter) {
+      this.sound.playBgmBySourceIndex(
+        getChapterPhaseBgmSourceIndex(this.currentChapterId, this.phase, nextMode === 'hd')
+      );
       this.logMessage(
         nextMode === 'hd'
           ? tr(
@@ -1374,7 +1377,7 @@ class FlameDragonWebApp {
     if (this.assets.musicTracks.length > 0) {
       // Authentic `FD2.EXE` `Obj1 + 1147` (`fn_88439(M1[chapterId + 7779], 0)`):
       // Plays the chapter's Player Phase BGM from `PLAYER_PHASE_BGM_BY_CHAPTER[chapterId]`!
-      this.sound.playBgmBySourceIndex(getChapterPhaseBgmSourceIndex(chapterId, 'player'));
+      this.sound.playBgmBySourceIndex(getChapterPhaseBgmSourceIndex(chapterId, 'player', this.assets.isHdMode()));
     }
 
     const init = initChapterSlots(clonedData, this.party, this.assets.gameData);
@@ -4416,7 +4419,9 @@ class FlameDragonWebApp {
     // Exact `FD2.EXE` `L42279..42370`: Show Enemy Phase banner, clear `acted` (`fn_13622`),
     // and switch BGM to `ENEMY_PHASE_BGM_BY_CHAPTER[chapterId]` (`Obj1 + 42370: fn_88439(M1[chapterId + 7809], 0)`).
     this.phase = 'enemy';
-    this.sound.playBgmBySourceIndex(getChapterPhaseBgmSourceIndex(this.currentChapterId, 'enemy'));
+    this.sound.playBgmBySourceIndex(
+      getChapterPhaseBgmSourceIndex(this.currentChapterId, 'enemy', this.assets.isHdMode())
+    );
     this.updateTopHud();
     await this.showPhaseBanner(tr('敵軍行動 · ENEMY PHASE', '敌军行动 · ENEMY PHASE', 'ENEMY PHASE'));
     this.resetFactionActedFlags('player');
@@ -4433,7 +4438,9 @@ class FlameDragonWebApp {
     // and restore Player Phase BGM `PLAYER_PHASE_BGM_BY_CHAPTER[chapterId]` (`Obj1 + 42520: fn_88439(M1[chapterId + 7779], 0)`).
     this.turn += 1;
     this.phase = 'player';
-    this.sound.playBgmBySourceIndex(getChapterPhaseBgmSourceIndex(this.currentChapterId, 'player'));
+    this.sound.playBgmBySourceIndex(
+      getChapterPhaseBgmSourceIndex(this.currentChapterId, 'player', this.assets.isHdMode())
+    );
     this.resetFactionActedFlags('player');
     this.resetFactionActedFlags('ally');
     this.resetFactionActedFlags('enemy');

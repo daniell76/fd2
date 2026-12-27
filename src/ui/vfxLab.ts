@@ -684,15 +684,23 @@ export class Modern25DCombatRenderer {
   private triggeredEvents = new Set<string>();
   private cutInIntroRemainingMs = 0;
   private cutInIntroElapsedMs = 0;
+  private cutInIntroDelayMs = 0;
   private cutInIntroUnit: 'thor' | 'bandit' = 'thor';
   private cutInIntroSfxPlayed = false;
-  private readonly cutInIntroTotalMs = 1000;
+  private readonly cutInIntroTotalMs = 500;
+  private readonly cutInPreRollMs = 220;
 
   private armPreBattleCutIn(enabled: boolean, unit: 'thor' | 'bandit'): void {
     this.cutInIntroElapsedMs = 0;
     this.cutInIntroSfxPlayed = false;
     this.cutInIntroUnit = unit;
-    this.cutInIntroRemainingMs = enabled && this.config.enableAnimeCutIn ? this.cutInIntroTotalMs : 0;
+    if (enabled && this.config.enableAnimeCutIn) {
+      this.cutInIntroDelayMs = this.cutInPreRollMs;
+      this.cutInIntroRemainingMs = this.cutInIntroTotalMs;
+    } else {
+      this.cutInIntroDelayMs = 0;
+      this.cutInIntroRemainingMs = 0;
+    }
   }
 
   private thorMaxHp = 38;
@@ -1136,13 +1144,20 @@ export class Modern25DCombatRenderer {
     const W = ctx.canvas.width;
     const H = ctx.canvas.height;
 
-    const playingPreCutIn = this.cutInIntroRemainingMs > 0 && this.config.enableAnimeCutIn;
-    if (playingPreCutIn) {
+    // 1. Show initial battle screen briefly (`cutInIntroDelayMs`), THEN pause battle anim to show the 0.5s Cut-In,
+    //    then resume battle animation cleanly once the cut-in closes!
+    let playingPreCutIn = false;
+    if (this.cutInIntroDelayMs > 0 && this.config.enableAnimeCutIn) {
+      this.cutInIntroDelayMs = Math.max(0, this.cutInIntroDelayMs - dtMs);
+      this.elapsedMs += dtMs;
+      this.updateParticlesAndBars(dtMs, W, H);
+    } else if (this.cutInIntroRemainingMs > 0 && this.config.enableAnimeCutIn) {
+      playingPreCutIn = true;
       if (!this.cutInIntroSfxPlayed) {
         this.cutInIntroSfxPlayed = true;
         this.sound.playSfx('cutin_shing');
       }
-      // Pause battle animation (`elapsedMs = 0`) while the 1.0s Anime Crit/Skill Cut-In plays!
+      // Pause battle animation while the 0.5s Anime Crit/Skill Cut-In plays!
       this.cutInIntroElapsedMs += dtMs;
       this.cutInIntroRemainingMs = Math.max(0, this.cutInIntroRemainingMs - dtMs);
     } else if (this.hitStopRemainingMs > 0) {

@@ -67,21 +67,59 @@ export const ENEMY_PHASE_BGM_BY_CHAPTER: readonly number[] = [
 ];
 
 /**
+ * HD Remastered Edition Regional Biome BGM Overrides (`assets/hd_music/fdmus_21..25.mp3`),
+ * giving distinct symphonic themes to major late-game regions while keeping 1995 Classic mode 100% authentic:
+ *  - `21`: Frozen Snowfield / Glacial Fortress (Ch 16–17)
+ *  - `22`: Mountain Chasm & Floating Sky (Ch 18, 22, 23, 24)
+ *  - `23`: Eerie Misty Swamp (Ch 20 "Deathly Silence")
+ *  - `24`: Volcanic Trial of Flame (Ch 25)
+ *  - `25`: Ancient Mechanical Citadel (Ch 26–29)
+ */
+export const HD_PLAYER_PHASE_BIOME_BGM: Record<number, number> = {
+  15: 21, // Ch 16 冰原之戰
+  16: 21, // Ch 17 血與冰之刃
+  17: 22, // Ch 18 遙遠的彼岸
+  19: 23, // Ch 20 死亡般的沈寂
+  21: 22, // Ch 22 遠古的呼喚
+  22: 22, // Ch 23 向天空之旅
+  23: 22, // Ch 24 在天空的彼方
+  24: 24, // Ch 25 火焰的審判
+  25: 25, // Ch 26 未知的迴廊
+  26: 25, // Ch 27 命運的交會點
+  27: 25, // Ch 28 探索者
+  28: 25, // Ch 29 無邊的黑暗之中
+};
+
+const HD_BIOME_CLASSIC_FALLBACK: Record<number, number> = {
+  21: 19,
+  22: 19,
+  23: 3,
+  24: 3,
+  25: 19,
+};
+
+/**
  * Returns the authentic `FDMUS.DAT` `sourceIndex` for the given `chapterId` and turn `phase`,
  * matching `FD2.EXE` `Obj1 + 1147` (chapter start) and `fn_42150` (`Obj1 + 42370` Enemy Phase / `42520` Player Phase).
+ * In HD Remastered Edition (`isHd = true`), returns regional symphonic biome tracks (`21..25`) for Ch 16–29 Player Phase.
  */
 export function getChapterPhaseBgmSourceIndex(
   chapterId: number,
-  phase: 'player' | 'ally' | 'enemy' = 'player'
+  phase: 'player' | 'ally' | 'enemy' = 'player',
+  isHd = false
 ): number {
   // Cutscene maps: Map 32 (`序幕(一)`) starts at `18` (`Obj1+140066`), Map 31 (`序幕(二)`) uses `11` (`Obj1+140311`), Map 30 (`終幕`) uses `4` (`Obj1+146589`)
   if (chapterId === 32) return 18;
   if (chapterId === 31) return 11;
   if (chapterId === 30) return 4;
   if (chapterId >= 0 && chapterId < 30) {
-    return phase === 'enemy'
-      ? (ENEMY_PHASE_BGM_BY_CHAPTER[chapterId] ?? 12)
-      : (PLAYER_PHASE_BGM_BY_CHAPTER[chapterId] ?? 19);
+    if (phase === 'enemy') {
+      return ENEMY_PHASE_BGM_BY_CHAPTER[chapterId] ?? 12;
+    }
+    if (isHd && HD_PLAYER_PHASE_BIOME_BGM[chapterId] !== undefined) {
+      return HD_PLAYER_PHASE_BIOME_BGM[chapterId];
+    }
+    return PLAYER_PHASE_BGM_BY_CHAPTER[chapterId] ?? 19;
   }
   return 19;
 }
@@ -271,24 +309,41 @@ export class SoundEngine {
   }
 
   /**
-   * Plays a BGM track by its authentic `FDMUS.DAT` chunk `sourceIndex` (`1, 3, 4, 6, 8, 10..19`),
-   * matching `FD2.EXE` `fn_88439(sourceIndex, oneShotFlag)`.
+   * Plays a BGM track by its `sourceIndex` (`1, 3, 4, 6, 8, 10..19` authentic `FDMUS.DAT`, or `21..25` HD Biome Symphonies).
    */
   playBgmBySourceIndex(sourceIndex: number, loop = true): void {
     if (this.tracks.length === 0) return;
     const foundIdx = this.tracks.findIndex((t) => t.sourceIndex === sourceIndex);
     if (foundIdx >= 0) {
       this.playTrack(foundIdx, loop);
+      return;
+    }
+    // HD-only regional biome tracks (`21..25`): fall back to classic MIDI track index while playing `fdmus_${sourceIndex}.mp3` in HD mode
+    const fallbackSrc = HD_BIOME_CLASSIC_FALLBACK[sourceIndex];
+    if (fallbackSrc !== undefined) {
+      const fbIdx = this.tracks.findIndex((t) => t.sourceIndex === fallbackSrc);
+      if (fbIdx >= 0) {
+        this.playTrack(fbIdx, loop, sourceIndex);
+      }
     }
   }
 
-  playTrack(trackIdx: number, loop = true): void {
+  playTrack(trackIdx: number, loop = true, hdSourceOverride?: number): void {
     if (this.tracks.length === 0) return;
     const idx = ((trackIdx % this.tracks.length) + this.tracks.length) % this.tracks.length;
-    if (this.isPlayingMusic && this.currentTrackIdx === idx && this.loopCurrentTrack === loop && !this.muted) return;
+    const effectiveSrc = hdSourceOverride ?? this.tracks[idx]?.sourceIndex ?? -1;
+    if (
+      this.isPlayingMusic &&
+      this.currentTrackIdx === idx &&
+      this.currentSourceIndex === effectiveSrc &&
+      this.loopCurrentTrack === loop &&
+      !this.muted
+    ) {
+      return;
+    }
     this.stopMusic(true);
     this.currentTrackIdx = idx;
-    const sourceIndex = this.tracks[idx]?.sourceIndex ?? -1;
+    const sourceIndex = effectiveSrc;
     this.currentSourceIndex = sourceIndex;
     this.loopCurrentTrack = loop;
     if (this.muted) return;
