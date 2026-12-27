@@ -682,8 +682,18 @@ export class Modern25DCombatRenderer {
   private elapsedMs = 0;
   private hitStopRemainingMs = 0;
   private triggeredEvents = new Set<string>();
-  private activeCutInStartMs = -1;
-  private activeCutInUnit: 'thor' | 'bandit' = 'thor';
+  private cutInIntroRemainingMs = 0;
+  private cutInIntroElapsedMs = 0;
+  private cutInIntroUnit: 'thor' | 'bandit' = 'thor';
+  private cutInIntroSfxPlayed = false;
+  private readonly cutInIntroTotalMs = 1000;
+
+  private armPreBattleCutIn(enabled: boolean, unit: 'thor' | 'bandit'): void {
+    this.cutInIntroElapsedMs = 0;
+    this.cutInIntroSfxPlayed = false;
+    this.cutInIntroUnit = unit;
+    this.cutInIntroRemainingMs = enabled && this.config.enableAnimeCutIn ? this.cutInIntroTotalMs : 0;
+  }
 
   private thorMaxHp = 38;
   private thorTargetHp = 38;
@@ -782,7 +792,6 @@ export class Modern25DCombatRenderer {
     this.elapsedMs = 0;
     this.hitStopRemainingMs = 0;
     this.triggeredEvents.clear();
-    this.activeCutInStartMs = -1;
     this.sparks = [];
     this.dust = [];
 
@@ -811,6 +820,10 @@ export class Modern25DCombatRenderer {
     this.magicPhaseMode = 'full';
     this.magicMpCost = 4;
     this.activeStageBadge = '';
+    this.armPreBattleCutIn(
+      scenario === 'thor_crit' || scenario === 'bandit_crit' || scenario === 'hero_magic' || scenario === 'hero_skill',
+      scenario === 'bandit_crit' ? 'bandit' : 'thor'
+    );
   }
 
   /**
@@ -829,7 +842,6 @@ export class Modern25DCombatRenderer {
     this.elapsedMs = 0;
     this.hitStopRemainingMs = 0;
     this.triggeredEvents.clear();
-    this.activeCutInStartMs = -1;
     this.sparks = [];
     this.dust = [];
 
@@ -857,6 +869,7 @@ export class Modern25DCombatRenderer {
     this.thorStrikeDmg = opts.actorSide === 'right' && opts.hit ? Math.max(0, opts.damage) : 0;
     this.banditStrikeDmg = opts.actorSide === 'left' && opts.hit ? Math.max(0, opts.damage) : 0;
     this.activeStageBadge = '';
+    this.armPreBattleCutIn(opts.crit, opts.actorSide === 'right' ? 'thor' : 'bandit');
   }
 
   /**
@@ -891,7 +904,6 @@ export class Modern25DCombatRenderer {
     this.elapsedMs = 0;
     this.hitStopRemainingMs = 0;
     this.triggeredEvents.clear();
-    this.activeCutInStartMs = -1;
     this.sparks = [];
     this.dust = [];
 
@@ -919,6 +931,7 @@ export class Modern25DCombatRenderer {
     this.thorStrikeDmg = opts.casterSide === 'right' ? Math.max(0, opts.damage) : 0;
     this.banditStrikeDmg = opts.casterSide === 'left' ? Math.max(0, opts.damage) : 0;
     this.activeStageBadge = '';
+    this.armPreBattleCutIn(opts.phase !== 'target_only', opts.casterSide === 'right' ? 'thor' : 'bandit');
   }
 
   /**
@@ -955,7 +968,6 @@ export class Modern25DCombatRenderer {
     this.elapsedMs = 0;
     this.hitStopRemainingMs = 0;
     this.triggeredEvents.clear();
-    this.activeCutInStartMs = -1;
     this.sparks = [];
     this.dust = [];
 
@@ -983,6 +995,7 @@ export class Modern25DCombatRenderer {
     this.thorStrikeDmg = Math.max(0, opts.damage);
     this.banditStrikeDmg = 0;
     this.activeStageBadge = '';
+    this.armPreBattleCutIn(phase !== 'target_only', 'thor');
   }
 
   /** Floor for hero-side (`thor`) HP drain: `0` in live campaign combat so killed allies/heroes show 0 HP, `1` in Art Gallery demo. */
@@ -1123,7 +1136,16 @@ export class Modern25DCombatRenderer {
     const W = ctx.canvas.width;
     const H = ctx.canvas.height;
 
-    if (this.hitStopRemainingMs > 0) {
+    const playingPreCutIn = this.cutInIntroRemainingMs > 0 && this.config.enableAnimeCutIn;
+    if (playingPreCutIn) {
+      if (!this.cutInIntroSfxPlayed) {
+        this.cutInIntroSfxPlayed = true;
+        this.sound.playSfx('cutin_shing');
+      }
+      // Pause battle animation (`elapsedMs = 0`) while the 1.0s Anime Crit/Skill Cut-In plays!
+      this.cutInIntroElapsedMs += dtMs;
+      this.cutInIntroRemainingMs = Math.max(0, this.cutInIntroRemainingMs - dtMs);
+    } else if (this.hitStopRemainingMs > 0) {
       this.hitStopRemainingMs = Math.max(0, this.hitStopRemainingMs - dtMs);
     } else {
       this.elapsedMs += dtMs;
@@ -1168,6 +1190,18 @@ export class Modern25DCombatRenderer {
       ctx.restore();
     } else {
       this.renderModernScene(ctx, W, H);
+    }
+
+    // Draw the pre-battle 1.0s Anime Crit/Skill Cut-In Curtain on top of the paused battlefield, then resume battle anim!
+    if (playingPreCutIn) {
+      const p = Math.min(1, Math.max(0, this.cutInIntroElapsedMs / this.cutInIntroTotalMs));
+      const open = p < 0.12 ? p / 0.12 : p > 0.88 ? (1 - p) / 0.12 : 1;
+      ctx.save();
+      ctx.fillStyle = `rgba(4, 8, 20, ${(0.42 * open).toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+      this.drawAnimeCutInBanner(ctx, W, H, p, this.cutInIntroUnit);
+      this.drawModernDualHud(ctx, W, H);
     }
   }
 
@@ -9303,28 +9337,17 @@ export class Modern25DCombatRenderer {
   }
 
   /**
-   * Latches and holds the Anime Crit/Skill Cut-In banner for a full 1000ms (1.0s) once triggered
-   * so players can clearly appreciate the portrait art across all 124 unit choreographies.
+   * Cut-In now plays as a dedicated 1.0s pre-battle intro while the battle animation is paused (`cutInIntroRemainingMs`);
+   * mid-animation cut-in calls are suppressed so the cut-in never overlaps the attack choreography.
    */
   private renderCutInWithHold(
-    ctx: CanvasRenderingContext2D,
-    W: number,
-    H: number,
-    triggeredNow: boolean,
-    unit: 'thor' | 'bandit'
+    _ctx: CanvasRenderingContext2D,
+    _W: number,
+    _H: number,
+    _triggeredNow: boolean,
+    _unit: 'thor' | 'bandit'
   ): void {
-    if (!this.config.enableAnimeCutIn) return;
-    if (triggeredNow && (this.activeCutInStartMs < 0 || this.elapsedMs < this.activeCutInStartMs)) {
-      this.activeCutInStartMs = this.elapsedMs;
-      this.activeCutInUnit = unit;
-      this.sound.playSfx('cutin_shing');
-    }
-    if (this.activeCutInStartMs < 0) return;
-    const age = this.elapsedMs - this.activeCutInStartMs;
-    const CUTIN_DURATION_MS = 1000;
-    if (age >= 0 && age <= CUTIN_DURATION_MS) {
-      this.drawAnimeCutInBanner(ctx, W, H, age / CUTIN_DURATION_MS, this.activeCutInUnit);
-    }
+    // Handled in stepAndRender() as a pre-battle pause curtain before elapsedMs starts advancing.
   }
 
   private drawAnimeCutInBanner(
@@ -9366,7 +9389,8 @@ export class Modern25DCombatRenderer {
     ctx.strokeStyle = isBandit ? 'rgba(253, 224, 71, 0.32)' : 'rgba(125, 211, 252, 0.32)';
     for (let i = 0; i < 18; i++) {
       const ly = -bannerH * 0.45 + (i / 17) * bannerH * 0.9;
-      const offset = (this.elapsedMs * 3.5 + i * 190) % (W * 0.8);
+      const speedClock = this.cutInIntroRemainingMs > 0 ? this.cutInIntroElapsedMs : this.elapsedMs;
+      const offset = (speedClock * 3.5 + i * 190) % (W * 0.8);
       const lx = isBandit ? -W * 0.6 + offset : W * 0.34 - offset;
       ctx.lineWidth = 1.5 + (i % 3);
       ctx.beginPath();
