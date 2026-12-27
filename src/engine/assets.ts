@@ -369,6 +369,7 @@ export class AssetManager {
   private mapBackdropCache = new Map<string, HTMLImageElement>();
   private figaniStripCache = new Map<string, HTMLImageElement | null>();
   private hdRegionCache = new Map<string, HTMLCanvasElement>();
+  private terrainOverlayCache = new Map<string, { classic: HTMLCanvasElement; hd: HTMLCanvasElement | null; opaqueRatio: number }>();
   private hdBgImages = new Map<number, HTMLImageElement | 'loading' | 'none'>();
   private hdPortraitIds = new Set<number>();
   private hdPortraitAnimIds = new Set<number>();
@@ -1456,6 +1457,71 @@ export class AssetManager {
     }
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(tileset, sx, sy, 24, 24, dx, dy, tilePx, tilePx);
+  }
+
+  /**
+   * Draws the authentic `FD2.EXE` foreground decoration mask (`tid + 1`) for tall map decorations (`cellFlags & 0x80`:
+   * roofs, pillars, battlements, flame/energy columns, arches, and tree canopies) on top of units standing behind them.
+   * Unoccupied pixels (`#000000`, VGA palette index 0) are keyed to full transparency so the character behind the
+   * unoccupied part of the decoration remains clearly visible.
+   */
+  drawTerrainForegroundOverlay(
+    ctx: CanvasRenderingContext2D,
+    chapterId: number,
+    tileset: HTMLImageElement,
+    sx: number,
+    sy: number,
+    dx: number,
+    dy: number,
+    tilePx: number
+  ): void {
+    if (!tileset.complete || tileset.naturalWidth <= 0 || sy + 24 > tileset.naturalHeight) return;
+    const key = `fg_overlay:${tileset.src || chapterId}:${sx},${sy}`;
+    let entry = this.terrainOverlayCache.get(key);
+    if (!entry) {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const cctx = c.getContext('2d')!;
+      cctx.imageSmoothingEnabled = false;
+      cctx.drawImage(tileset, sx, sy, 24, 24, 0, 0, 24, 24);
+      const imgData = cctx.getImageData(0, 0, 24, 24);
+      const d = imgData.data;
+      let opaqueCount = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0 || (d[i] === 0 && d[i + 1] === 0 && d[i + 2] === 0)) {
+          d[i + 3] = 0;
+        } else {
+          opaqueCount++;
+        }
+      }
+      cctx.putImageData(imgData, 0, 0);
+      entry = {
+        classic: c,
+        hd: null,
+        opaqueRatio: opaqueCount / (24 * 24),
+      };
+      this.terrainOverlayCache.set(key, entry);
+    }
+
+    // Partial tall decorations (pillars, roofs, flames, battlements): unoccupied area is 100% transparent,
+    // and occupied pixels render slightly translucent (0.86) for crisp 2.5D depth + unit readability.
+    // Fully solid roof/bridge arches (>94% opaque): attenuate to 0.60 so the unit beneath never vanishes.
+    const fgAlpha = entry.opaqueRatio > 0.94 ? 0.6 : 0.86;
+    ctx.save();
+    ctx.globalAlpha = fgAlpha;
+    if (this.editionMode === 'hd') {
+      if (!entry.hd) {
+        entry.hd = this.getHdImage4x(`${key}:4x`, entry.classic);
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(entry.hd, 0, 0, 96, 96, dx, dy, tilePx, tilePx);
+    } else {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(entry.classic, 0, 0, 24, 24, dx, dy, tilePx, tilePx);
+    }
+    ctx.restore();
   }
 
   /** Draws a FIGANI combat/spell frame (using `4x` edge-directed HD frame + de-dithered shadow + portrait-guided face synthesis in HD mode). */

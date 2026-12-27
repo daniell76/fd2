@@ -4993,6 +4993,11 @@ class FlameDragonWebApp {
     // `M1[GLOBAL_2_14852] ^= 1` toggles every 1 BIOS tick (~55ms) and adds `+1` native pixel to X when `paralyzeTurns > 0`!
     const paralyzeShakePx = (Math.floor(nowMs / 55) & 1) * Math.max(1, Math.round(tilePx / 24));
 
+    // Track `0x80` tall-decoration tiles overlapped by any visible unit so Pass 5b draws the
+    // authentic transparent-keyed `tid + 1` foreground mask in front of them (preserving unoccupied transparency).
+    const overlappedFgTiles = new Set<string>();
+    const unitHudDraws: Array<{ u: BattleUnit; dx: number; dy: number; ry: number }> = [];
+
     for (const u of this.renderedUnits) {
       const rx = u.renderX ?? u.x;
       const ry = u.renderY ?? u.y;
@@ -5052,37 +5057,62 @@ class FlameDragonWebApp {
       const isDyingSpin = u.hp <= 0;
       const isParalyzed = !isDyingSpin && u.paralyzeTurns > 0;
       const spriteDx = isParalyzed ? dx + paralyzeShakePx : dx;
-      const cellFlags = !isMovingNow ? (ch.cells[u.y]?.[u.x]?.[4] ?? 0) : 0;
-      if ((cellFlags & 0x08) === 0) {
-        const isHalfBehindRoof = (cellFlags & 0x80) !== 0;
-        if (isHalfBehindRoof) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(dx, dy, tilePx, Math.round(tilePx * 0.54));
-          ctx.clip();
-        }
-        // Exact `FD2.EXE` `fn_10208` (`L10471..10613`) + `fn_13586` / `fn_13622`:
-        // - Unacted non-paralyzed units (Player, Ally, and Enemy) play the 4-beat `0 -> 1 -> 2 -> 1` idle stomping animation.
-        // - When any unit (Player, Ally, or Enemy) finishes its move/action (`u.acted === true`, `M1[unit+5] & 0x80`),
-        //   it renders greyed out (`fn_253526`) and stops idle stomping (`frame 0`) until `fn_13622` resets all units on phase switch!
-        // - Paralyzed units (`M1[unit+38] != 0`) lock their pose to frame `0` (`L10524`) and tremble horizontally (`v3 += GLOBAL_2_14852` at `L10479`)!
-        this.assets.drawUnitSprite(
-          ctx,
-          u.spriteGroup,
-          u.dir,
-          isDyingSpin || isParalyzed || u.acted ? 0 : isMovingNow ? walkFrame : idleFrame,
-          spriteDx,
-          dy,
-          tilePx,
-          !isDyingSpin && u.acted
-        );
-        if (isHalfBehindRoof) {
-          ctx.restore();
+
+      // Exact `FD2.EXE` `fn_10208` (`L10471..10613`) + `fn_13586` / `fn_13622`:
+      // - Unacted non-paralyzed units (Player, Ally, and Enemy) play the 4-beat `0 -> 1 -> 2 -> 1` idle stomping animation.
+      // - When any unit (Player, Ally, or Enemy) finishes its move/action (`u.acted === true`, `M1[unit+5] & 0x80`),
+      //   it renders greyed out (`fn_253526`) and stops idle stomping (`frame 0`) until `fn_13622` resets all units on phase switch!
+      // - Paralyzed units (`M1[unit+38] != 0`) lock their pose to frame `0` (`L10524`) and tremble horizontally (`v3 += GLOBAL_2_14852` at `L10479`)!
+      // - Units standing behind `0x80` / `0x88` tall map decorations (pillars, roofs, flames, battlements) are drawn unclipped here
+      //   and then cleanly masked in Pass 5b using the authentic transparent-keyed `tid + 1` foreground overlay!
+      this.assets.drawUnitSprite(
+        ctx,
+        u.spriteGroup,
+        u.dir,
+        isDyingSpin || isParalyzed || u.acted ? 0 : isMovingNow ? walkFrame : idleFrame,
+        spriteDx,
+        dy,
+        tilePx,
+        !isDyingSpin && u.acted
+      );
+
+      // Register any overlapped `0x80` foreground-decoration tiles (handles both stationary and walking units!)
+      const tx0 = Math.max(startCol, Math.floor(rx));
+      const tx1 = Math.min(endCol, Math.ceil(rx));
+      const ty0 = Math.max(startRow, Math.floor(ry));
+      const ty1 = Math.min(endRow, Math.ceil(ry));
+      for (let ty = ty0; ty <= ty1; ty++) {
+        for (let tx = tx0; tx <= tx1; tx++) {
+          const flg = ch.cells[ty]?.[tx]?.[4] ?? 0;
+          if ((flg & 0x80) !== 0) {
+            overlappedFgTiles.add(`${tx},${ty}`);
+          }
         }
       }
 
-      // Crisp HP micro-bar under unit (hidden during cutscenes & directing!)
-      if (this.showHpBarsOnMap && !isCutscene && this.uiState !== 'busy' && u.hp > 0 && (u.hp < u.maxHp || tilePx >= 36)) {
+      if (!isCutscene && u.hp > 0) {
+        unitHudDraws.push({ u, dx, dy, ry });
+      }
+    }
+
+    // 5b. Authentic `FD2.EXE` Tall Decoration Foreground Overlays (`tid + 1` with transparent `#000000` unoccupied area)
+    // Drawn AFTER unit sprites so pillars, diagonal roofs, battlements, and flame/plasma columns layer cleanly in front
+    // while leaving the unoccupied part of each decoration tile transparent so characters behind them remain visible!
+    for (const key of overlappedFgTiles) {
+      const [tx, ty] = key.split(',').map(Number);
+      const cell = ch.cells[ty]?.[tx];
+      if (!cell) continue;
+      const overlayTid = cell[0] + 1;
+      const osx = (overlayTid % tsCols) * 24;
+      const osy = Math.floor(overlayTid / tsCols) * 24;
+      const odx = ox + tx * tilePx;
+      const ody = oy + ty * tilePx;
+      this.assets.drawTerrainForegroundOverlay(ctx, ch.id, ts, osx, osy, odx, ody, tilePx);
+    }
+
+    // 5c. Crisp HP micro-bars & compact status badges (`毒`/`麻`/`封`) — drawn ABOVE foreground overlays for 100% readability!
+    for (const { u, dx, dy, ry } of unitHudDraws) {
+      if (this.showHpBarsOnMap && this.uiState !== 'busy' && (u.hp < u.maxHp || tilePx >= 36)) {
         const bw = tilePx - 6;
         const bh = Math.max(3, Math.round(tilePx * 0.08));
         const bx = dx + 3;
@@ -5095,8 +5125,7 @@ class FlameDragonWebApp {
         ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
       }
 
-      // Compact on-map status badges (`毒` Poison, `麻` Paralyze, `封` Silence) so ailments are immediately visible
-      if (!isCutscene && u.hp > 0 && (u.poisonTurns > 0 || u.paralyzeTurns > 0 || (u.silenceTurns ?? 0) > 0)) {
+      if (u.poisonTurns > 0 || u.paralyzeTurns > 0 || (u.silenceTurns ?? 0) > 0) {
         const pills: { ch: string; bg: string; fg: string }[] = [];
         if (u.poisonTurns > 0) pills.push({ ch: tr('毒', '毒', 'P'), bg: '#365314', fg: '#bef264' });
         if (u.paralyzeTurns > 0) pills.push({ ch: tr('麻', '麻', 'Z'), bg: '#713f12', fg: '#fde047' });
