@@ -6858,8 +6858,11 @@ export class Modern25DCombatRenderer {
     ctx.scale(camZoom, camZoom);
     ctx.translate(-W * 0.5, -H * 0.5);
 
+    const isFullScreenSupportSummon = Boolean(spellEntry && spellEntry.id >= 33 && spellEntry.id <= 35);
     this.drawTerrainBackdrop(ctx, W, H, targetBgId, 0, 0, targetHomeY);
-    this.drawGroundShadow(ctx, targetSpec.x, targetSpec.y, 210);
+    if (!isFullScreenSupportSummon) {
+      this.drawGroundShadow(ctx, targetSpec.x, targetSpec.y, 210);
+    }
 
     // Back-layer magic seal beneath Target
     if (spellP >= 0) {
@@ -6874,13 +6877,17 @@ export class Modern25DCombatRenderer {
       drawHdSpellEffect(ctx, W, H, spellEntry.id, targetHomeX, targetHomeY, spellP, !isRightCaster, getLoadedHdSpellAssets(), 'behind');
     }
 
-    this.renderCombatantWithBlend(
-      ctx,
-      targetPoses,
-      targetSpec,
-      '#ef4444',
-      Math.round((isRightCaster ? 620 : 720) * (target.displayScale ?? 1))
-    );
+    // Pure full-screen support/debuff summons (#33 風妖精, #34 破壞神, #35 暗邪鬼) showcase the summoned entity alone
+    // without rendering a dummy lead ally (e.g. Thor in slot 0) standing awkwardly in the background!
+    if (!isFullScreenSupportSummon) {
+      this.renderCombatantWithBlend(
+        ctx,
+        targetPoses,
+        targetSpec,
+        '#ef4444',
+        Math.round((isRightCaster ? 620 : 720) * (target.displayScale ?? 1))
+      );
+    }
 
     // Front-layer Phase B HD elemental spell / summon cutaway VFX (all 25 FDOTHER.DAT strips)!
     if (spellP >= 0) {
