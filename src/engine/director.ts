@@ -1124,8 +1124,8 @@ export class ScenarioDirector {
         // Chapter 23 (`向天空之旅`): Party arrives via Lightning Teleportation!
         const partySlots = this.host.getSlots().slice(0, ch.maxDeploy).filter((u): u is BattleUnit => Boolean(u));
         for (const u of partySlots) u.hidden = true;
-        this.host.snapCameraToTile(19, 34);
-        await this.playLightning(19, 34);
+        this.host.snapCameraToTile(20, 36);
+        await this.playLightning(20, 36);
         for (const u of partySlots) u.hidden = false;
         await this.host.playDialogueIndex(0);
         await this.host.panCameraSmooth(19, 30, 360);
@@ -1198,8 +1198,8 @@ export class ScenarioDirector {
         // 20 heroes materialize by lightning + `Choreo 85 x 3` + `dlg[0]` + `Wave 6` (`#116/#115` guards) & `Wave 7` (`#112/#115` guards)!
         const partySlots = this.host.getSlots().slice(0, ch.maxDeploy).filter((u): u is BattleUnit => Boolean(u));
         for (const u of partySlots) u.hidden = true;
-        this.host.snapCameraToTile(31, 18);
-        await this.playLightning(31, 18);
+        this.host.snapCameraToTile(35, 19);
+        await this.playLightning(35, 19);
         for (const u of partySlots) u.hidden = false;
         await this.playChoreo(85);
         await this.playChoreo(85);
