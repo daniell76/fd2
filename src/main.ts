@@ -2896,10 +2896,8 @@ class FlameDragonWebApp {
       await this.showUnitExpAndLevelUpDialogue(actor, expGain, levelUp);
     }
 
-    if (targetUnit.runtimeId !== actor.runtimeId && targetUnit.faction === 'player' && targetUnit.hp > 0) {
-      await this.checkUnitStepTileEvent(targetUnit);
-    }
-
+    // Authentic `FD2.EXE`: Teleporting an ally onto a `flag === 1` stop-on-tile event (e.g. Ch 25 `EV 55` at `(10, 1)`)
+    // does NOT trigger the event immediately — the teleported hero must take their own turn and Rest/act on that tile!
     this.resetAllUnitsToFrontView();
     this.updateTopHud();
     if (actor.hp > 0) this.updateInspectorPanel(actor);

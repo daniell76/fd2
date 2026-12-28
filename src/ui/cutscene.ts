@@ -195,9 +195,20 @@ export class CutscenePlayer {
   ): Promise<boolean> {
     if (outcome.strikes.length === 0) return false;
 
-    const atkIsHeroSide = outcome.attacker.faction !== 'enemy';
-    const defIsHeroSide = outcome.defender.faction !== 'enemy';
-    if (atkIsHeroSide === defIsHeroSide) return false;
+    // Support both standard Hero/Ally vs. Enemy battles AND scripted Player vs. Ally trial duels (e.g. Ch 25 Thor vs. `#104 火龍`)!
+    let atkIsHeroSide = outcome.attacker.faction !== 'enemy';
+    let defIsHeroSide = outcome.defender.faction !== 'enemy';
+    if (atkIsHeroSide === defIsHeroSide) {
+      if (outcome.attacker.faction === 'player' && outcome.defender.faction !== 'player') {
+        atkIsHeroSide = true;
+        defIsHeroSide = false;
+      } else if (outcome.defender.faction === 'player' && outcome.attacker.faction !== 'player') {
+        atkIsHeroSide = false;
+        defIsHeroSide = true;
+      } else {
+        return false;
+      }
+    }
 
     const rightUnit = atkIsHeroSide ? outcome.attacker : outcome.defender;
     const leftUnit = atkIsHeroSide ? outcome.defender : outcome.attacker;
@@ -209,8 +220,12 @@ export class CutscenePlayer {
       return false;
     }
 
-    const rightEntry = vfxAssets.manifestUnits.find((u) => u.uid === rightUnit.uid && u.side === 'player');
-    const leftEntry = vfxAssets.manifestUnits.find((u) => u.uid === leftUnit.uid && u.side === 'enemy');
+    const rightEntry =
+      vfxAssets.manifestUnits.find((u) => u.uid === rightUnit.uid && u.side === 'player') ??
+      vfxAssets.manifestUnits.find((u) => u.uid === rightUnit.uid);
+    const leftEntry =
+      vfxAssets.manifestUnits.find((u) => u.uid === leftUnit.uid && u.side === 'enemy') ??
+      vfxAssets.manifestUnits.find((u) => u.uid === leftUnit.uid);
     if (!rightEntry || !leftEntry) {
       return false;
     }

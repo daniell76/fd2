@@ -1763,17 +1763,22 @@ export class ScenarioDirector {
 
       case 55: {
         // EV 55 (Ch 25 step at `(10, 1)` — `fn_152538`):
-        // ONLY triggers when `#0 索爾` (`slot 0` / `baseHeroId === 0`) steps on `(10, 1)` while `flag[0] === 0`!
-        // Runs scripted 1v1 cutaway duel vs `#104 火龍` (`slot 17`); if `#104 火龍` is defeated, sets `flag[0] = 1`,
-        // calls `fn_8803()` (`applyDynamicMapTileSwaps` unlocking gate `(10, 0)`), & awards `#11 炎龍劍`!
-        if (this.flags[0] !== 0) return false;
-        const isSol = triggerUnit && (triggerUnit.slotIndex === 0 || (triggerUnit.baseHeroId ?? triggerUnit.uid) === 0);
+        // ONLY triggers when `#0/#32/#50 索爾` (Thor) finishes his turn (Rest/act) on `(10, 1)` while `flag[0] === 0`!
+        // `#104 火龍` (`slot 17`) emerges and attacks Thor first; Thor relies on counterattack to defeat it!
+        // If `#104 火龍` is defeated, sets `flag[0] = 1`, unlocks `(10, 0)`, and awards `#11 炎龍劍`!
+        if (this.flags[0] !== 0 || !triggerUnit) return false;
+        const isSol =
+          (triggerUnit.baseHeroId ?? triggerUnit.uid) === 0 ||
+          triggerUnit.uid === 0 ||
+          triggerUnit.uid === 32 ||
+          triggerUnit.uid === 50;
         if (!isSol) return false;
         const dragon = this.host.getSlots()[17];
         if (!dragon || dragon.hp <= 0) return false;
 
         await this.host.playDialogueIndex(0);
-        await this.host.playScriptedCutawayDuel(triggerUnit.slotIndex, 17);
+        // Authentic `FD2.EXE`: Fire Dragon (`slot 17`) attacks Thor, and Thor retaliates!
+        await this.host.playScriptedCutawayDuel(17, triggerUnit.slotIndex);
         if (dragon.hp <= 0 && triggerUnit.hp > 0) {
           this.flags[0] = 1;
           this.applyDynamicMapTileSwaps();
