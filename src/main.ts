@@ -443,6 +443,8 @@ class FlameDragonWebApp {
       playDialogueSegments: (segs) => this.playDialogueSegments(segs),
       playScriptedCutawayDuel: (aSlot, dSlot) => this.runScriptedDuel(aSlot, dSlot),
       playDyingUnitsOnMapAnim: () => this.playDyingUnitsOnMapAnim(),
+      promptFullBagItemChoice: (unit, incomingItemId, messageZh) =>
+        this.promptFullBagItemChoice(unit, incomingItemId, messageZh),
       logMessage: (html) => this.logMessage(html),
       updateHud: () => this.updateTopHud(),
     });

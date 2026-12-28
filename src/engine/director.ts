@@ -63,6 +63,7 @@ export interface DirectorHost {
   playDialogueSegments: (segs: DialogueSegment[]) => Promise<void>;
   playScriptedCutawayDuel: (attackerSlot: number, defenderSlot: number) => Promise<void>;
   playDyingUnitsOnMapAnim: () => Promise<void>;
+  promptFullBagItemChoice: (unit: BattleUnit, incomingItemId: number, messageZh: string) => Promise<number | null>;
   logMessage: (html: string) => void;
   updateHud: () => void;
 }
@@ -444,6 +445,49 @@ export class ScenarioDirector {
       if (idx >= 0) return { holder: p, bagIdx: idx };
     }
     return null;
+  }
+
+  /**
+   * Grants a key relic/weapon to `preferredUnit`, popping up the authentic 8/8 Bag-Full swap/discard modal
+   * if `preferredUnit`'s inventory is full so the player can choose what to swap or give up.
+   */
+  async grantItemWithBagPrompt(itemId: number, preferredUnit: BattleUnit): Promise<boolean> {
+    const it = this.host.assets.gameData.items[itemId];
+    if (!it) return false;
+    const itemName = getLocalizedItemName(itemId, it.nameZh);
+    if (preferredUnit.items.length < 8) {
+      preferredUnit.items.push(itemId);
+      this.host.sound.playSfx('chest');
+      this.host.logMessage(
+        `${tr('獲得關鍵寶物：', '获得关键宝物：', 'Obtained key relic: ')}${this.host.assets.glyphsToHtml(it.nameGlyphs, 'gold', 15, itemName)}！（${preferredUnit.nameZh}）`
+      );
+      return true;
+    }
+    const discardIdx = await this.host.promptFullBagItemChoice(
+      preferredUnit,
+      itemId,
+      tr(
+        `獲得「${itemName}」，但 ${preferredUnit.nameZh} 道具袋已滿（8/8）！請選擇要丟棄換取的道具，或放棄：`,
+        `获得「${itemName}」，但 ${preferredUnit.nameZh} 道具袋已满（8/8）！请选择要丢弃换取的道具，或放弃：`,
+        `Obtained "${itemName}", but ${preferredUnit.nameZh}'s bag is full (8/8)! Choose an item to swap out, or give it up:`
+      )
+    );
+    if (discardIdx !== null && discardIdx >= 0 && discardIdx < preferredUnit.items.length) {
+      preferredUnit.items[discardIdx] = itemId;
+      this.host.sound.playSfx('chest');
+      this.host.logMessage(
+        `${tr('獲得關鍵寶物：', '获得关键宝物：', 'Obtained key relic: ')}${this.host.assets.glyphsToHtml(it.nameGlyphs, 'gold', 15, itemName)}！（${preferredUnit.nameZh}）`
+      );
+      return true;
+    }
+    this.host.logMessage(
+      tr(
+        `${preferredUnit.nameZh} 放棄了「${itemName}」。`,
+        `${preferredUnit.nameZh} 放弃了「${itemName}」。`,
+        `${preferredUnit.nameZh} gave up "${itemName}".`
+      )
+    );
+    return false;
   }
 
   grantItemToParty(itemId: number, preferredUnit?: BattleUnit): boolean {
@@ -1796,16 +1840,8 @@ export class ScenarioDirector {
         if (dragon.hp <= 0 && triggerUnit.hp > 0) {
           this.flags[0] = 1;
           this.applyDynamicMapTileSwaps();
-          const bagWasFull = triggerUnit.items.length >= 8;
-          const gotSword = this.grantItemToParty(11, triggerUnit); // `#11 炎龍劍` (`GLOBAL_2_10059 = 11`)!
-          const swordHolder =
-            !bagWasFull
-              ? triggerUnit.nameZh
-              : this.host
-                  .getSlots()
-                  .find((u) => u && u.faction === 'player' && u.items.includes(11))?.nameZh ??
-                this.host.getParty().find((p) => p.items.includes(11))?.nameZh ??
-                '';
+          // Authentic `FD2.EXE`: If Thor's 8-slot bag is full, prompt the Bag-Full swap/discard modal for `#11 炎龍劍`!
+          const gotSword = await this.grantItemWithBagPrompt(11, triggerUnit);
           // Authentic `FD2.EXE`: EV 55 does NOT replay `dlg[5]` (which is Turn 6's Dragonkin reinforcement dialogue!)
           await this.host.playDialogueSegments([
             {
@@ -1816,24 +1852,18 @@ export class ScenarioDirector {
               lines: [],
               linesZhTw: [
                 gotSword
-                  ? bagWasFull && swordHolder
-                    ? `擊敗了火焰的守護巨龍！獲得傳說神兵「炎龍劍」！（${triggerUnit.nameZh} 道具袋已滿，已交由 ${swordHolder} 保管）`
-                    : `擊敗了火焰的守護巨龍！${triggerUnit.nameZh} 獲得了傳說神兵「炎龍劍」！`
-                  : `擊敗了火焰的守護巨龍，但全隊道具袋均已滿（8/8），無法收下「炎龍劍」！`,
+                  ? `擊敗了火焰的守護巨龍！${triggerUnit.nameZh} 獲得了傳說神兵「炎龍劍」！`
+                  : `擊敗了火焰的守護巨龍，${triggerUnit.nameZh} 放棄了「炎龍劍」。`,
               ],
               linesZhCn: [
                 gotSword
-                  ? bagWasFull && swordHolder
-                    ? `击败了火焰的守护巨龙！获得传说神兵「炎龙剑」！（${triggerUnit.nameZh} 道具袋已满，已交由 ${swordHolder} 保管）`
-                    : `击败了火焰的守护巨龙！${triggerUnit.nameZh} 获得了传说神兵「炎龙剑」！`
-                  : `击败了火焰的守护巨龙，但全队道具袋均已满（8/8），无法收下「炎龙剑」！`,
+                  ? `击败了火焰的守护巨龙！${triggerUnit.nameZh} 获得了传说神兵「炎龙剑」！`
+                  : `击败了火焰的守护巨龙，${triggerUnit.nameZh} 放弃了「炎龙剑」。`,
               ],
               linesEn: [
                 gotSword
-                  ? bagWasFull && swordHolder
-                    ? `Defeated the Guardian Fire Dragon and obtained the legendary Flame Dragon Sword! (${triggerUnit.nameZh}'s bag was full — stored with ${swordHolder}.)`
-                    : `Defeated the Guardian Fire Dragon! ${triggerUnit.nameZh} obtained the legendary Flame Dragon Sword!`
-                  : `Defeated the Guardian Fire Dragon, but every party member's bag is full (8/8) — cannot receive the Flame Dragon Sword!`,
+                  ? `Defeated the Guardian Fire Dragon! ${triggerUnit.nameZh} obtained the legendary Flame Dragon Sword!`
+                  : `Defeated the Guardian Fire Dragon, but ${triggerUnit.nameZh} gave up the Flame Dragon Sword.`,
               ],
             },
           ]);
