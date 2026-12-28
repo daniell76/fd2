@@ -1881,14 +1881,21 @@ export function resolveSpellCast(
         affected.push({ unit: u, amount: 0, isHeal: true, killed: false, hit: true });
         rawSpellExpTotal += Math.max(1, Math.floor((8 * targetEffLv) / casterEffLv));
       } else {
-        // Healing spells (`#13 治療術 70`, `#14 回復術 140`, `#15 再生術 260`, `#16 神恩術 500`, `#33 風妖精 800`):
+        // Healing spells (`#13 治療術 70`, `#14 回復術 140`, `#15 再生術 260`, `#16 神恩術 500`, `#33 風妖精 800`, `#36 聚元術 35%`):
         // Exact `FD2.EXE` `fn_72409..fn_74067`: heals `90%..100%` of `spell.power`!
+        // `#33 風妖精` (Wind Spirit) also purifies Poison, Paralysis, and Silence on all allies in AoE 3!
+        if (spell.id === 33) {
+          u.poisonTurns = 0;
+          u.paralyzeTurns = 0;
+          u.silenceTurns = 0;
+        }
         const beforeHp = u.hp;
         const rollPct = 90 + Math.floor(Math.random() * 11);
+        const baseHealPower = spell.id === 33 ? Math.max(800, spell.power || 0) : spell.power || 70;
         const healAmt =
           spell.id === 36
             ? Math.min(3500, Math.max(500, Math.floor(u.maxHp * 0.35)))
-            : Math.max(1, Math.floor(((spell.power || 70) * rollPct) / 100));
+            : Math.max(1, Math.floor((baseHealPower * rollPct) / 100));
         u.hp = Math.min(u.maxHp, u.hp + healAmt);
         const actualHealed = Math.max(0, u.hp - beforeHp);
         // Exact `FD2.EXE` `fn_51478`: `((40 * targetEffLv) // casterEffLv) * actualHealed // u.maxHp`
