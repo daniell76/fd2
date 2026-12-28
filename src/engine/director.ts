@@ -1954,9 +1954,8 @@ export class ScenarioDirector {
         triggerUnit!.items.splice(unitIdx, 1);
 
         await this.host.playDialogueIndex(3);
-        const tx = triggerUnit ? triggerUnit.x : 1;
-        const ty = triggerUnit ? triggerUnit.y : 46;
-        await this.playSpecialStripOnMap(45, tx, ty); // `FDOTHER[45]` 59-frame Awakening Animation!
+        // Play `FDOTHER[45]` directly on `#31 渥德`'s capsule at `(1, 45)` (1 tile above the `(1, 46)` trigger tile!)
+        await this.playSpecialStripOnMap(45, 1, 45); // `FDOTHER[45]` 59-frame Awakening Animation!
         this.flags[12] = 1;
         this.applyDynamicMapTileSwaps(); // Unlocks `(1, 44)` & `(1, 45)` from tiles `88, 90` to open floor `89, 91`!
         this.spawnWave(1, false); // Spawns `slot 84` `#31 渥德` at `(1, 45)`!
