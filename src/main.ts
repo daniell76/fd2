@@ -1615,6 +1615,8 @@ class FlameDragonWebApp {
       this.turn = save.turn ?? 1;
       this.openedChests = new Set(save.openedChests ?? []);
       this.director.resetChapterFlags(save.chapterFlags);
+      // Re-apply dynamic map tile swaps (`fn_8803`: e.g. Ch 26 Ward's empty dent `88->89, 90->91`, Ch 26 vault seals, Ch 25 gate)
+      this.director.applyDynamicMapTileSwaps();
       if (this.chapter && save.scheduledTurnEvents) {
         this.chapter.turnEvents = save.scheduledTurnEvents.map((te) => ({ ...te }));
       }
