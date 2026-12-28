@@ -1849,7 +1849,7 @@ export class ScenarioDirector {
               speakerNameZh: triggerUnit.nameZh,
               portraitId: triggerUnit.portraitId,
               boxPos: 'bottom',
-              lines: [],
+              lines: [[]],
               linesZhTw: [
                 gotSword
                   ? `擊敗了火焰的守護巨龍！${triggerUnit.nameZh} 獲得了傳說神兵「炎龍劍」！`
