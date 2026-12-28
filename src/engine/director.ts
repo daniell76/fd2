@@ -451,13 +451,16 @@ export class ScenarioDirector {
     if (!it) return false;
 
     let awarded = false;
+    let recipientName: string | null = null;
     if (preferredUnit && preferredUnit.faction === 'player' && preferredUnit.items.length < 8) {
       preferredUnit.items.push(itemId);
+      recipientName = preferredUnit.nameZh;
       awarded = true;
     } else {
       for (const u of this.host.getSlots()) {
         if (u && u.faction === 'player' && u.items.length < 8) {
           u.items.push(itemId);
+          recipientName = u.nameZh;
           awarded = true;
           break;
         }
@@ -466,6 +469,7 @@ export class ScenarioDirector {
         const pWithRoom = this.host.getParty().find((p) => p.items.length < 8);
         if (pWithRoom) {
           pWithRoom.items.push(itemId);
+          recipientName = pWithRoom.nameZh ?? null;
           awarded = true;
         }
       }
@@ -473,8 +477,18 @@ export class ScenarioDirector {
     if (!awarded) return false;
     this.host.sound.playSfx('chest');
     const itemName = getLocalizedItemName(itemId, it.nameZh);
+    const holderNote =
+      recipientName && preferredUnit && recipientName !== preferredUnit.nameZh
+        ? tr(
+            `（${preferredUnit.nameZh} 道具袋已滿，暫由 ${recipientName} 保管）`,
+            `（${preferredUnit.nameZh} 道具袋已满，暂由 ${recipientName} 保管）`,
+            ` (${preferredUnit.nameZh}'s bag was full; stored with ${recipientName})`
+          )
+        : recipientName
+          ? `（${recipientName}）`
+          : '';
     this.host.logMessage(
-      `${tr('獲得關鍵寶物：', '获得关键宝物：', 'Obtained key relic: ')}${this.host.assets.glyphsToHtml(it.nameGlyphs, 'gold', 15, itemName)}！`
+      `${tr('獲得關鍵寶物：', '获得关键宝物：', 'Obtained key relic: ')}${this.host.assets.glyphsToHtml(it.nameGlyphs, 'gold', 15, itemName)}！${holderNote}`
     );
     return true;
   }
@@ -1782,8 +1796,47 @@ export class ScenarioDirector {
         if (dragon.hp <= 0 && triggerUnit.hp > 0) {
           this.flags[0] = 1;
           this.applyDynamicMapTileSwaps();
-          this.grantItemToParty(11, triggerUnit); // `#11 炎龍劍` (`GLOBAL_2_10059 = 11`)!
-          await this.host.playDialogueIndex(this.CreateSafeDlgIdx(ch, 5));
+          const bagWasFull = triggerUnit.items.length >= 8;
+          const gotSword = this.grantItemToParty(11, triggerUnit); // `#11 炎龍劍` (`GLOBAL_2_10059 = 11`)!
+          const swordHolder =
+            !bagWasFull
+              ? triggerUnit.nameZh
+              : this.host
+                  .getSlots()
+                  .find((u) => u && u.faction === 'player' && u.items.includes(11))?.nameZh ??
+                this.host.getParty().find((p) => p.items.includes(11))?.nameZh ??
+                '';
+          // Authentic `FD2.EXE`: EV 55 does NOT replay `dlg[5]` (which is Turn 6's Dragonkin reinforcement dialogue!)
+          await this.host.playDialogueSegments([
+            {
+              speaker: triggerUnit.uid,
+              speakerNameZh: triggerUnit.nameZh,
+              portraitId: triggerUnit.portraitId,
+              boxPos: 'bottom',
+              lines: [],
+              linesZhTw: [
+                gotSword
+                  ? bagWasFull && swordHolder
+                    ? `擊敗了火焰的守護巨龍！獲得傳說神兵「炎龍劍」！（${triggerUnit.nameZh} 道具袋已滿，已交由 ${swordHolder} 保管）`
+                    : `擊敗了火焰的守護巨龍！${triggerUnit.nameZh} 獲得了傳說神兵「炎龍劍」！`
+                  : `擊敗了火焰的守護巨龍，但全隊道具袋均已滿（8/8），無法收下「炎龍劍」！`,
+              ],
+              linesZhCn: [
+                gotSword
+                  ? bagWasFull && swordHolder
+                    ? `击败了火焰的守护巨龙！获得传说神兵「炎龙剑」！（${triggerUnit.nameZh} 道具袋已满，已交由 ${swordHolder} 保管）`
+                    : `击败了火焰的守护巨龙！${triggerUnit.nameZh} 获得了传说神兵「炎龙剑」！`
+                  : `击败了火焰的守护巨龙，但全队道具袋均已满（8/8），无法收下「炎龙剑」！`,
+              ],
+              linesEn: [
+                gotSword
+                  ? bagWasFull && swordHolder
+                    ? `Defeated the Guardian Fire Dragon and obtained the legendary Flame Dragon Sword! (${triggerUnit.nameZh}'s bag was full — stored with ${swordHolder}.)`
+                    : `Defeated the Guardian Fire Dragon! ${triggerUnit.nameZh} obtained the legendary Flame Dragon Sword!`
+                  : `Defeated the Guardian Fire Dragon, but every party member's bag is full (8/8) — cannot receive the Flame Dragon Sword!`,
+              ],
+            },
+          ]);
         } else {
           return false; // Allow Sol to step again next turn if `#104 火龍` survived the round!
         }
