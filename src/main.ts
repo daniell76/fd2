@@ -3068,8 +3068,13 @@ class FlameDragonWebApp {
     }
 
     if (this.uiState === 'targeting_spell' && this.selectedUnit && this.activeSpell) {
-      if (this.targetTiles.has(coordKey(tx, ty))) {
-        if (this.activeSpell.id === 23) {
+      const sp = this.activeSpell;
+      const isSelfCentered = sp.castRange === 0 && !sp.isLinear;
+      const inSelfBlast =
+        isSelfCentered &&
+        manhattan(this.selectedUnit.x, this.selectedUnit.y, tx, ty) <= Math.max(0, sp.aoe);
+      if (this.targetTiles.has(coordKey(tx, ty)) || inSelfBlast) {
+        if (sp.id === 23) {
           // `#23 傳送術` Step 1: Must click self or an adjacent friendly unit (`dist <= 1`)!
           if (clickedUnit && !areHostile(this.selectedUnit.faction, clickedUnit.faction)) {
             this.beginTeleportDestinationSelection(clickedUnit, null);
@@ -3078,12 +3083,13 @@ class FlameDragonWebApp {
           }
           return;
         }
-        const sp = this.activeSpell;
+        const castX = isSelfCentered ? this.selectedUnit.x : tx;
+        const castY = isSelfCentered ? this.selectedUnit.y : ty;
         this.uiState = 'busy';
         this.targetTiles.clear();
         this.activeSpell = null;
         this.hideSubPopupAndForecast();
-        await this.performSpellCast(this.selectedUnit, sp, tx, ty);
+        await this.performSpellCast(this.selectedUnit, sp, castX, castY);
         await this.finishSelectedUnitTurn();
       } else {
         this.handleRightClickCancel();
@@ -5103,14 +5109,29 @@ class FlameDragonWebApp {
       }
 
       const [hx, hy] = this.hoverTile;
+      const isSelfCenteredSpell =
+        this.uiState === 'targeting_spell' &&
+        Boolean(this.activeSpell) &&
+        this.activeSpell!.id !== 23 &&
+        this.activeSpell!.castRange === 0 &&
+        !this.activeSpell!.isLinear;
       if (
         this.uiState === 'targeting_spell' &&
         this.activeSpell &&
         this.activeSpell.id !== 23 &&
-        this.targetTiles.has(coordKey(hx, hy)) &&
+        (isSelfCenteredSpell || this.targetTiles.has(coordKey(hx, hy))) &&
         this.selectedUnit
       ) {
-        const blast = getSpellBlastTiles(this.selectedUnit.x, this.selectedUnit.y, hx, hy, this.activeSpell, ch);
+        const blastCenterX = isSelfCenteredSpell ? this.selectedUnit.x : hx;
+        const blastCenterY = isSelfCenteredSpell ? this.selectedUnit.y : hy;
+        const blast = getSpellBlastTiles(
+          this.selectedUnit.x,
+          this.selectedUnit.y,
+          blastCenterX,
+          blastCenterY,
+          this.activeSpell,
+          ch
+        );
         const isAllySpell = this.activeSpell.targetType === 'ally';
         ctx.fillStyle = isAllySpell ? 'rgba(34, 211, 128, 0.54)' : 'rgba(250, 204, 21, 0.56)';
         ctx.strokeStyle = isAllySpell ? '#a7f3d0' : '#fef08a';
