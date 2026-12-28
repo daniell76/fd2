@@ -1246,6 +1246,9 @@ export function getSpellBlastTiles(
     }
     return res;
   }
+  if (spell.castRange === 0 && !spell.isLinear) {
+    return getAttackableCoordinates(casterX, casterY, 0, spell.aoe, chapter);
+  }
   return getAttackableCoordinates(targetX, targetY, 0, spell.aoe, chapter);
 }
 
@@ -3054,11 +3057,18 @@ export function chooseAiAction(
                 }
               }
             }
+          } else if (sp.castRange === 0 && !sp.isLinear) {
+            // Self-centered AoE spells (`#10 碎岩術`, `#11 地震術`, `#12 裂地術`):
+            // MUST always center on the caster's own tile `(node.x, node.y)` — never on a distant opponent's tile!
+            if (opponents.some((o) => manhattan(node.x, node.y, o.x, o.y) <= sp.aoe)) {
+              candidateTiles.push({ tx: node.x, ty: node.y });
+            }
           } else {
             for (const opp of opponents) {
               const d = manhattan(node.x, node.y, opp.x, opp.y);
-              const inRange = sp.castRange === 0 ? d <= sp.aoe : d >= 1 && d <= sp.castRange;
-              if (inRange) candidateTiles.push({ tx: opp.x, ty: opp.y });
+              if (d >= 1 && d <= sp.castRange) {
+                candidateTiles.push({ tx: opp.x, ty: opp.y });
+              }
             }
           }
 

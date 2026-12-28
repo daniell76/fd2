@@ -193,9 +193,16 @@ class FlameDragonWebApp {
     return this.slots.filter(isUnitRenderedOnMap);
   }
 
-  /** True when `#121 沼澤怪物` (Swamp Monster) is still submerged/unrevealed at full HP in Ch 20. */
+  /**
+   * True when a unit is concealed on the tactical map (invisible sprite, hidden from hover/minimap/overview):
+   *  - Ch 20 `#121 沼澤怪物` (Swamp Monster) while submerged at full HP.
+   *  - Ch 25 `#104 火龍` (Fire Dragon) sealed behind the volcano shrine at `(10, 0)` (`aiMode 8`) until Thor triggers EV 55!
+   */
   private isSubmergedSwampMonster(u: BattleUnit | null | undefined): boolean {
-    return Boolean(u && u.uid === 121 && u.hp >= u.maxHp);
+    if (!u) return false;
+    if (u.uid === 121 && u.hp >= u.maxHp) return true;
+    if (this.chapter?.id === 24 && u.uid === 104 && (u.aiMode & 0x3f) === 8) return true;
+    return false;
   }
 
   async mount(root: HTMLElement): Promise<void> {
@@ -5224,8 +5231,17 @@ class FlameDragonWebApp {
         continue;
       }
 
+      // Ch 25 (`ch.id === 24`) `#104 火龍` at `(10, 0)` is hidden behind the volcano shrine until Thor triggers EV 55!
+      if (ch.id === 24 && u.uid === 104 && (u.aiMode & 0x3f) === 8) {
+        continue;
+      }
+
+      // Colossal map-art Dragons (`#104 火龍`, `#105 雷龍`, `#127 暗黑龍`) have 0 frames in `FDICON.B24` because
+      // their giant dragon bodies are painted directly into the Ch 29 map tiles — never draw a fallback `#106`/`#126` sprite!
+      const isMapArtDragon = u.uid === 104 || u.uid === 105 || u.uid === 127;
+
       // Subtle faction ring beneath feet (tactical battlefields only; pure sprite art on story cutscene maps!)
-      if (!isCutscene) {
+      if (!isCutscene && !isMapArtDragon) {
         ctx.fillStyle =
           u.faction === 'player'
             ? 'rgba(52, 160, 248, 0.42)'
@@ -5255,16 +5271,18 @@ class FlameDragonWebApp {
       // - Paralyzed units (`M1[unit+38] != 0`) lock their pose to frame `0` (`L10524`) and tremble horizontally (`v3 += GLOBAL_2_14852` at `L10479`)!
       // - Units standing behind `0x80` / `0x88` tall map decorations (pillars, roofs, flames, battlements) are drawn unclipped here
       //   and then cleanly masked in Pass 5b using the authentic transparent-keyed `tid + 1` foreground overlay!
-      this.assets.drawUnitSprite(
-        ctx,
-        u.spriteGroup,
-        u.dir,
-        isDyingSpin || isParalyzed || u.acted ? 0 : isMovingNow ? walkFrame : idleFrame,
-        spriteDx,
-        dy,
-        tilePx,
-        !isDyingSpin && u.acted
-      );
+      if (!isMapArtDragon) {
+        this.assets.drawUnitSprite(
+          ctx,
+          u.spriteGroup,
+          u.dir,
+          isDyingSpin || isParalyzed || u.acted ? 0 : isMovingNow ? walkFrame : idleFrame,
+          spriteDx,
+          dy,
+          tilePx,
+          !isDyingSpin && u.acted
+        );
+      }
 
       // Register any overlapped `0x80` foreground-decoration tiles (handles both stationary and walking units!)
       const tx0 = Math.max(startCol, Math.floor(rx));
