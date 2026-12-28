@@ -1831,7 +1831,7 @@ export function resolveSpellCast(
   let rawSpellExpTotal = 0;
 
   for (const u of units) {
-    if (!isUnitActiveOnMap(u) || !blast.has(coordKey(u.x, u.y))) continue;
+    if (!isUnitActiveOnMap(u) || isUntargetableEventUnit(u, chapter) || !blast.has(coordKey(u.x, u.y))) continue;
     const validTarget = isSupport ? !areHostile(caster.faction, u.faction) : areHostile(caster.faction, u.faction);
     if (!validTarget) continue;
 
@@ -2361,6 +2361,12 @@ export function evaluateChapterBattleStatus(
   return 'ongoing';
 }
 
+export function isUntargetableEventUnit(u: BattleUnit, chapter: ChapterData): boolean {
+  // Ch 25 (`火焰的審判`): `#104 火龍` (`slot 17`, `aiMode = 8`) is sealed inside the volcano shrine at `(10, 0)`
+  // and ONLY fights Thor in the scripted 1v1 trial duel (`EV 55`) — never targeted by enemies, AI, or AoE spells!
+  return chapter.id === 24 && u.uid === 104 && (u.aiMode & 0x3f) === 8;
+}
+
 export interface AiDecision {
   destX: number;
   destY: number;
@@ -2745,8 +2751,12 @@ export function chooseAiAction(
 
   const stats = getEquippedStats(unit, gd);
   const hasWeapon = canUnitAttack(unit, gd);
-  const friendlyUnits = units.filter((u) => isUnitActiveOnMap(u) && !areHostile(unit.faction, u.faction));
-  const opponents = units.filter((u) => isUnitActiveOnMap(u) && areHostile(unit.faction, u.faction));
+  const friendlyUnits = units.filter(
+    (u) => isUnitActiveOnMap(u) && !isUntargetableEventUnit(u, chapter) && !areHostile(unit.faction, u.faction)
+  );
+  const opponents = units.filter(
+    (u) => isUnitActiveOnMap(u) && !isUntargetableEventUnit(u, chapter) && areHostile(unit.faction, u.faction)
+  );
 
   // In `FD2.EXE` (`fn_15007 @15174..15204` -> `fn_20208` -> `fn_16951 @17090..17225`):
   // ALL combat modes (`0, 1, 2, 3, 5, 10, 11`) evaluate `fn_16951` across all reachable tiles within `unit.mv`!
