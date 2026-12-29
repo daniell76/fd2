@@ -150,30 +150,19 @@ const GLYPH_HEX: Record<GlyphColor, string> = {
 };
 
 // Cache-busting version for HD Screens (`hd_screens/*.png`), HD Battle BGs (`hd_bgs/bg_*.png`), and HD VFX units
-export const HD_ASSET_VERSION = '?v=143';
+export const HD_ASSET_VERSION = '?v=144';
 
 // Battle Stage Background IDs repainted in HD (`public/assets/hd_bgs/bg_*.png`)
 const HD_REPAINTED_BG_IDS = new Set<number>([
-  4, 5, 6, 9, 10, 14, 16, 18, 19, 21, 25, 28, 29, 31, 33, 38, 40, 42, 44, 45, 48, 49, 50, 51, 52, 53, 55,
+  4, 5, 6, 7, 8, 9, 10, 14, 16, 17, 18, 19, 21, 22, 25, 27, 28, 29, 30, 31, 32, 33, 35, 38, 40, 41, 42, 43, 44, 45, 47, 48, 49, 50, 51, 52, 53, 55,
 ]);
 
-// Biome-matched fallback map for DOS bgIds (`0..55`) that share a terrain theme with one of the 27 HD battle BGs
+// Biome-matched fallback map for generic (`0`) or blank-in-DOS (`34, 36, 37`) battle background slots
 const HD_BG_FALLBACK_MAP: Record<number, number> = {
   0: 4,   // Speed-lines / generic outdoor -> Village Meadow
-  7: 45,  // Wooden dock / water bridge -> Castle Stone Bridge
-  8: 9,   // Wooden canyon bridge -> Mountain Pass
-  17: 21, // Castle garden terrace -> Castle Battlement
-  22: 21, // Castle battlement magic circle -> Castle Battlement
-  27: 5,  // Dark blue-bark forest -> Deep Forest
-  30: 31, // Red cavern lava grate -> Lava Iron Grate
-  32: 33, // Ancient steel sanctuary grid -> Steel Sanctuary
-  34: 33, // Ancient fortress interior -> Steel Sanctuary
-  35: 29, // Floating sky marble platform -> Fortress Hallway
-  36: 33, // Ancient fortress interior -> Steel Sanctuary
-  37: 33, // Ancient fortress interior -> Steel Sanctuary
-  41: 42, // Snowy woods -> Frozen Coast / Snowfield
-  43: 6,  // Harbor stone pier -> Coastal Beach
-  47: 33, // Ancient metallic grid -> Steel Sanctuary
+  34: 33, // Blank in DOS atlas (Ch 28 ancient fortress interior) -> Steel Sanctuary
+  36: 33, // Blank in DOS atlas (Ch 30 ancient fortress interior) -> Steel Sanctuary
+  37: 33, // Blank in DOS atlas (Ch 30 ancient fortress interior) -> Steel Sanctuary
 };
 
 /** Resolves any 1995 DOS battle background ID (`0..55`) to an existing HD repainted `bg_*.png` ID (zero 404s). */
