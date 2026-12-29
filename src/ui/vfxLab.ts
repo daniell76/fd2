@@ -5,6 +5,7 @@ import type { FigAniStrip } from '../types';
 import {
   HD_SPELL_CATALOG,
   defaultSpellIdForUnit,
+  drawHdSpell09CasterReaper,
   drawHdSpellEffect,
   ensureHdSpellAssets,
   getHdSpellEntry,
@@ -6701,6 +6702,12 @@ export class Modern25DCombatRenderer {
 
       // Rotating 3D Perspective Arcane/Holy/Fire Magic Circle beneath Caster!
       this.drawMagicCastCircle(ctx, casterHomeX, casterHomeY - 12, p, element);
+
+      // Authentic `#09 咒殺術` (Death Curse): Grim Reaper looms ominously on the CASTER (attacker) side during Stage 1,
+      // before transitioning to the Haunted Emerald Pillar & Wraith Skull on the TARGET side in Stage 2!
+      if (spellEntry?.id === 9) {
+        drawHdSpell09CasterReaper(ctx, W, H, casterHomeX, casterHomeY, p, isRightCaster, getLoadedHdSpellAssets());
+      }
 
       this.drawGroundShadow(ctx, casterSpec.x, casterSpec.y, 215);
       this.renderCombatantWithBlend(

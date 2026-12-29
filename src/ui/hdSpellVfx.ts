@@ -206,13 +206,13 @@ export const HD_SPELL_CATALOG: HdSpellEntry[] = [
     dosHeroStrip: 44,
     sfxBank: 90,
     element: 'arcane',
-    hitTimesMs: [340, 760, 1080],
-    durationMs: 1560,
+    hitTimesMs: [260, 620, 920],
+    durationMs: 1280,
     paintedSprite: 'spell_09_reaper.webp',
     secondarySprite: 'spell_09_skull.webp',
     accentColor: '#a3e635',
-    summaryZh: '赤紅死神揮鐮斬裂 → 怨綠光柱升起嚎叫骷髏幽魂 (sp_044)',
-    summaryEn: 'Crimson Grim Reaper scythe slash → cursed emerald pillar & wraith skull (sp_044)',
+    summaryZh: '施法端浮現赤紅死神 → 目標端降下怨綠光柱與嚎叫骷髏幽魂 (sp_044)',
+    summaryEn: 'Crimson Grim Reaper looms over caster → cursed emerald pillar & wraith skull strike target (sp_044)',
   },
   {
     id: 32,
@@ -923,6 +923,85 @@ function drawFirePillarInstance(
  * and orbiting plasma spheres wrap cleanly BOTH behind and in front of the defending combatant!
  * `progress` runs `0..1` inside the active spell window.
  */
+/**
+ * Renders the authentic Stage 1 `#09 咒殺術` Grim Reaper apparition looming over the **caster (attacker side)**
+ * before transitioning to the target's Haunted Skull Pillar on Stage 2!
+ */
+export function drawHdSpell09CasterReaper(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  casterX: number,
+  groundY: number,
+  p: number,
+  casterIsHeroSide: boolean,
+  imgs: HdSpellImageMap
+): void {
+  const rImg = imgs.reaper;
+  if (!rImg || rImg.naturalWidth <= 0) return;
+  const sc = Math.min(W / 1600, H / 900);
+  const rp = clamp01((p - 0.08) / 0.86);
+  if (rp <= 0) return;
+
+  const baseFade = rp < 0.22 ? rp / 0.22 : rp > 0.78 ? clamp01((1 - rp) / 0.22) : 1;
+  const rh = 640 * sc;
+  const rw = (rh * rImg.naturalWidth) / rImg.naturalHeight;
+  // Loom ominously behind/over the caster, facing toward the opposing side
+  const dir = casterIsHeroSide ? -1 : 1;
+  const rx = casterX - dir * 55 * sc;
+  const ry = groundY - rh * 0.94;
+
+  // 3 ominous ghostly spectral flicker/flash beats in the middle window
+  let flickerAlpha = 1.0;
+  let flashBoost = 0.0;
+  if (rp >= 0.2 && rp <= 0.78) {
+    const mp = (rp - 0.2) / 0.58;
+    const wave = Math.sin(mp * Math.PI * 6);
+    flickerAlpha = 0.6 + 0.4 * (wave * 0.5 + 0.5);
+    flashBoost = Math.pow(Math.max(0, wave), 3) * 0.65;
+  }
+
+  ctx.save();
+  // Necrotic dark-emerald veil over caster screen
+  ctx.fillStyle = `rgba(8, 18, 10, ${0.46 * baseFade})`;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle eerie necrotic emerald backlight aura behind the still looming shroud
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  const wg = ctx.createRadialGradient(rx, ry + rh * 0.44, 24 * sc, rx, ry + rh * 0.44, rw * 0.54);
+  wg.addColorStop(0, `rgba(132, 204, 22, ${(0.26 + flashBoost * 0.36) * baseFade})`);
+  wg.addColorStop(0.55, `rgba(22, 101, 52, ${(0.18 + flashBoost * 0.22) * baseFade})`);
+  wg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = wg;
+  ctx.beginPath();
+  ctx.arc(rx, ry + rh * 0.44, rw * 0.54, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Stationary Grim Reaper apparition facing toward the opposing side
+  ctx.save();
+  ctx.translate(rx, ry + rh * 0.5);
+  if (!casterIsHeroSide) ctx.scale(-1, 1);
+  ctx.globalAlpha = clamp01(baseFade * flickerAlpha * 0.96);
+  ctx.drawImage(rImg, -rw * 0.5, -rh * 0.5, rw, rh);
+  if (flashBoost > 0.02) {
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = clamp01(baseFade * flashBoost);
+    ctx.drawImage(rImg, -rw * 0.5, -rh * 0.5, rw, rh);
+  }
+  ctx.restore();
+
+  if (flashBoost > 0.18) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = `rgba(190, 242, 100, ${baseFade * (flashBoost - 0.18) * 0.22})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 export function drawHdSpellEffect(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -2480,7 +2559,8 @@ export function drawHdSpellEffect(
   }
 
   // =========================================================================
-  // #09 咒殺術 Death Curse (sp_044) — Crimson Grim Reaper + Haunted Skull Pillar!
+  // #09 咒殺術 Death Curse (sp_044) — Target-Side Haunted Emerald Coffin Pillar + Screaming Wraith Skull!
+  // (The Crimson Grim Reaper apparition now looms on Stage 1 Caster/Attacker side via `drawHdSpell09CasterReaper`!)
   // =========================================================================
   if (spellId === 9) {
     if (!drawFront) {
@@ -2491,108 +2571,42 @@ export function drawHdSpellEffect(
     ctx.fillStyle = `rgba(8, 18, 10, ${0.58 * dim})`;
     ctx.fillRect(0, 0, W, H);
 
-    // Phase 1 (0..0.50): Authentic FD2 `sp_044 F0` ominous stationary Grim Reaper apparition:
-    //   Fade in smoothly -> rock-still brooding presence with brief ghostly flash/flicker pulses -> fade out cleanly
-    //   (zero sideways slide, zero vertical wobble, zero rotation tilt!).
-    if (p < 0.52) {
-      const rp = p / 0.52;
-      const baseFade = rp < 0.22 ? rp / 0.22 : rp > 0.76 ? clamp01((1 - rp) / 0.24) : 1;
-      const rImg = imgs.reaper;
-      if (rImg && rImg.naturalWidth > 0) {
-        const rh = 650 * sc;
-        const rw = (rh * rImg.naturalWidth) / rImg.naturalHeight;
-        // Looming overhead apparition locked strictly stationary (`sc` scaled; hood left-of-scythe framing target!)
-        const rx = targetX - dir * 55 * sc;
-        const ry = groundY - rh * 0.92;
+    // Full Stage 2 Target Impact (0..1.0): Translucent Haunted Emerald Coffin Pillar + Screaming Wraith Skull!
+    const cp = p;
+    const cFade = cp < 0.14 ? cp / 0.14 : cp > 0.78 ? (1 - cp) / 0.22 : 1;
+    const pW = 240 * sc * (0.85 + 0.15 * Math.sin(cp * Math.PI));
+    const pTop = -20 * sc;
+    const colGrad = ctx.createLinearGradient(targetX - pW, 0, targetX + pW, 0);
+    colGrad.addColorStop(0, 'rgba(34, 80, 18, 0)');
+    colGrad.addColorStop(0.14, `rgba(74, 134, 34, ${0.52 * cFade})`);
+    colGrad.addColorStop(0.5, `rgba(163, 230, 53, ${0.44 * cFade})`);
+    colGrad.addColorStop(0.86, `rgba(74, 134, 34, ${0.52 * cFade})`);
+    colGrad.addColorStop(1, 'rgba(34, 80, 18, 0)');
+    ctx.fillStyle = colGrad;
+    ctx.fillRect(targetX - pW, pTop, pW * 2, groundY - pTop + 18 * sc);
 
-        // 3 ominous ghostly spectral flicker/flash beats in the middle window (`rp = 0.22..0.76`)
-        let flickerAlpha = 1.0;
-        let flashBoost = 0.0;
-        if (rp >= 0.22 && rp <= 0.76) {
-          const mp = (rp - 0.22) / 0.54; // 0..1 across 3 crisp haunting flashes
-          const wave = Math.sin(mp * Math.PI * 6); // 3 bright peaks / 3 dim troughs
-          flickerAlpha = 0.58 + 0.42 * (wave * 0.5 + 0.5);
-          flashBoost = Math.pow(Math.max(0, wave), 3) * 0.65;
-        }
+    // Floor elliptic dark-jade seal ring
+    ctx.save();
+    ctx.translate(targetX, groundY - 6 * sc);
+    ctx.scale(1, 0.25);
+    ctx.strokeStyle = `rgba(190, 242, 100, ${0.8 * cFade})`;
+    ctx.lineWidth = 9 * sc;
+    ctx.beginPath();
+    ctx.arc(0, 0, pW * 0.88, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
 
-        const finalAlpha = clamp01(baseFade * flickerAlpha * 0.96);
-
-        // Subtle eerie necrotic emerald backlight aura behind the still looming shroud
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        const wg = ctx.createRadialGradient(rx, ry + rh * 0.44, 24 * sc, rx, ry + rh * 0.44, rw * 0.54);
-        wg.addColorStop(0, `rgba(132, 204, 22, ${(0.24 + flashBoost * 0.36) * baseFade})`);
-        wg.addColorStop(0.55, `rgba(22, 101, 52, ${(0.16 + flashBoost * 0.22) * baseFade})`);
-        wg.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = wg;
-        ctx.beginPath();
-        ctx.arc(rx, ry + rh * 0.44, rw * 0.54, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // Stationary Reaper sprite (`ZERO translation wobble, ZERO tilt!`)
-        ctx.save();
-        ctx.translate(rx, ry + rh * 0.5);
-        if (targetIsHeroSide) ctx.scale(-1, 1);
-        ctx.globalAlpha = finalAlpha;
-        ctx.drawImage(rImg, -rw * 0.5, -rh * 0.5, rw, rh);
-        // Brief additive spectral glow flash between fades echoing `FD2.EXE` strobe frames
-        if (flashBoost > 0.02) {
-          ctx.globalCompositeOperation = 'screen';
-          ctx.globalAlpha = clamp01(baseFade * flashBoost);
-          ctx.drawImage(rImg, -rw * 0.5, -rh * 0.5, rw, rh);
-        }
-        ctx.restore();
-
-        // Brief eerie soft emerald atmospheric flash pulse across the screen on strobe peaks
-        if (flashBoost > 0.18) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'screen';
-          ctx.fillStyle = `rgba(190, 242, 100, ${baseFade * (flashBoost - 0.18) * 0.22})`;
-          ctx.fillRect(0, 0, W, H);
-          ctx.restore();
-        }
-      }
-    }
-
-    // Phase 2 (0.40..1.0): Translucent Haunted Emerald Coffin Pillar + Screaming Wraith Skull!
-    if (p >= 0.40) {
-      const cp = (p - 0.40) / 0.60;
-      const cFade = cp < 0.14 ? cp / 0.14 : cp > 0.78 ? (1 - cp) / 0.22 : 1;
-      const pW = 240 * sc * (0.85 + 0.15 * Math.sin(cp * Math.PI));
-      const pTop = -20 * sc;
-      const colGrad = ctx.createLinearGradient(targetX - pW, 0, targetX + pW, 0);
-      colGrad.addColorStop(0, 'rgba(34, 80, 18, 0)');
-      colGrad.addColorStop(0.14, `rgba(74, 134, 34, ${0.52 * cFade})`);
-      colGrad.addColorStop(0.5, `rgba(163, 230, 53, ${0.44 * cFade})`);
-      colGrad.addColorStop(0.86, `rgba(74, 134, 34, ${0.52 * cFade})`);
-      colGrad.addColorStop(1, 'rgba(34, 80, 18, 0)');
-      ctx.fillStyle = colGrad;
-      ctx.fillRect(targetX - pW, pTop, pW * 2, groundY - pTop + 18 * sc);
-
-      // Floor elliptic dark-jade seal ring
+    // Painted hovering screaming ghost skull rising straight up inside the emerald cylinder!
+    const sImg = imgs.skull;
+    if (sImg && sImg.naturalWidth > 0) {
+      const sH = 440 * sc;
+      const sW = (sH * sImg.naturalWidth) / sImg.naturalHeight;
+      const riseY = groundY - 210 * sc - cp * 210 * sc;
       ctx.save();
-      ctx.translate(targetX, groundY - 6 * sc);
-      ctx.scale(1, 0.25);
-      ctx.strokeStyle = `rgba(190, 242, 100, ${0.8 * cFade})`;
-      ctx.lineWidth = 9 * sc;
-      ctx.beginPath();
-      ctx.arc(0, 0, pW * 0.88, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = clamp01(Math.sin(Math.min(1, cp * 1.15) * Math.PI) * 1.15);
+      ctx.drawImage(sImg, targetX - sW * 0.5, riseY - sH * 0.5, sW, sH);
       ctx.restore();
-
-      // Painted hovering screaming ghost skull rising straight up inside the emerald cylinder!
-      const sImg = imgs.skull;
-      if (sImg && sImg.naturalWidth > 0) {
-        const sH = 440 * sc;
-        const sW = (sH * sImg.naturalWidth) / sImg.naturalHeight;
-        const riseY = groundY - 210 * sc - cp * 210 * sc;
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        ctx.globalAlpha = clamp01(Math.sin(Math.min(1, cp * 1.15) * Math.PI) * 1.15);
-        ctx.drawImage(sImg, targetX - sW * 0.5, riseY - sH * 0.5, sW, sH);
-        ctx.restore();
-      }
     }
     ctx.restore();
     return;
