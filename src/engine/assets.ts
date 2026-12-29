@@ -662,7 +662,7 @@ export class AssetManager {
    *      - HD mode: 3-layer multi-speed depth parallax (`map_bg_valley_far.png`, `map_bg_valley_mid.png`, `map_bg_valley_near.png`)
    *      - Classic mode: authentic 1995 DOS `FDOTHER[16+17]` (`map_bg_valley.png`)
    *  - Ch 24 (`23`): `FDOTHER[55]` High-Altitude Sky & Clouds (`map_bg_sky.png`)
-   *  - Ch 25 (`24`): `FDOTHER[15]` Molten Lava Abyss (`map_bg_lava.png`)
+   *  - Ch 25 (`24`) & Ch 26 (`25`): `FDOTHER[15]` Molten Lava Abyss (`map_bg_lava.png`)
    */
   getMapBackdropInfo(
     chapterId: number
@@ -672,7 +672,7 @@ export class AssetManager {
         ? 'valley'
         : chapterId === 23
           ? 'sky'
-          : chapterId === 24
+          : chapterId === 24 || chapterId === 25
             ? 'lava'
             : null;
     if (!kind) return null;
