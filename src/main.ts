@@ -4215,7 +4215,37 @@ class FlameDragonWebApp {
     await this.ensureTileVisibleOnMap(tx, ty, 100);
     await this.waitMapBeat(45);
 
-    // 1. Reusable spell-casting weapons & relics (`useEffect 12, 14..16, 20..24`: `#56 魔法杖`, `#60 龍之杖`, `#79 光束砲`, `#99 雷神鞭`, `#101 傳送法杖`, `#210..#214`, etc.)
+    // 0. `#79 光束炮` (`useEffect === 24`, `#113 光束砲座` Beam Turret):
+    //    Fires `#113`'s own dedicated 15-tile orthogonal piercing Laser Beam Cannon animation (`performAttack`)
+    //    instead of `#3 天火術` (Heaven's Fire meteors)!
+    if (item.useEffect === 24 || item.id === 79) {
+      const rawRange = item.useRange ?? 31;
+      const effRange = (rawRange & 0x10) !== 0 ? rawRange & 0x0f : rawRange;
+      const dx = Math.sign(tx - actor.x);
+      const dy = Math.sign(ty - actor.y);
+      const beamTargets = this.activeUnits
+        .filter((u) => {
+          if (!areHostile(actor.faction, u.faction) || u.hp <= 0) return false;
+          const rx = u.x - actor.x;
+          const ry = u.y - actor.y;
+          if (dx !== 0) return ry === 0 && Math.sign(rx) === dx && Math.abs(rx) >= 1 && Math.abs(rx) <= effRange;
+          if (dy !== 0) return rx === 0 && Math.sign(ry) === dy && Math.abs(ry) >= 1 && Math.abs(ry) <= effRange;
+          return false;
+        })
+        .sort((a, b) => manhattan(actor.x, actor.y, a.x, a.y) - manhattan(actor.x, actor.y, b.x, b.y));
+      if (beamTargets.length === 0 && fallbackTarget && fallbackTarget.hp > 0) {
+        beamTargets.push(fallbackTarget);
+      }
+      for (const target of beamTargets) {
+        if (actor.hp <= 0) break;
+        if (target.hp <= 0) continue;
+        await this.ensureTileVisibleOnMap(target.x, target.y, 90);
+        await this.performAttack(actor, target);
+      }
+      return;
+    }
+
+    // 1. Reusable spell-casting weapons & relics (`useEffect 12, 14..16, 20..23`: `#56 魔法杖`, `#60 龍之杖`, `#99 雷神鞭`, `#101 傳送法杖`, `#210..#214`, etc.)
     const eqSpellId = getItemEquivalentSpellId(item);
     if (eqSpellId !== null) {
       const sp = gd.spells[eqSpellId];
