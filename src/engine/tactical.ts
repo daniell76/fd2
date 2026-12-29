@@ -1647,16 +1647,28 @@ export function resolveCombat(
     strikeStats: EquippedStats,
     target: BattleUnit
   ) => {
-    const hit = target.paralyzeTurns > 0 ? true : Math.random() * 100 < hitPct;
+    const isBeamCannon = strikeStats.weapon?.id === 79; // #79 光束炮 (#113 光束砲座): baseAp=0, baseDx=0 -> fixed 90% hit, 450 beam power ignoring physical DP!
+    const effHitPct = isBeamCannon ? 90 : hitPct;
+    const hit = target.paralyzeTurns > 0 ? true : Math.random() * 100 < effHitPct;
     if (!hit) {
       strikes.push({ fromAttacker: fromAtk, hit: false, crit: false, damage: 0, targetHpAfter: target.hp });
       return;
     }
-    const crit = Math.random() * 100 < critPct;
-    const usedDp = crit ? Math.floor(targetEffDp / 2) : targetEffDp;
-    const rawDiff = Math.max(1, strikeEffAp - usedDp);
+    const crit = isBeamCannon ? false : Math.random() * 100 < critPct;
     const rollPct = 90 + Math.floor(Math.random() * 11); // 90..100%
-    const dmg = Math.max(1, Math.floor((rawDiff * rollPct) / 100));
+    let dmg: number;
+    if (isBeamCannon) {
+      const effTargetClassId =
+        target.uid >= 68 ? gd.unitDex[target.uid]?.enemyStats?.heroClassEquiv ?? target.classId : target.classId;
+      const targetClassDef = gd.heroClasses.find((c) => c.id === effTargetClassId);
+      const tenths = targetClassDef?.magicDamageTakenTenths ?? 10;
+      const rawBeam = Math.floor((Math.max(450, strikeStats.weapon?.ap ?? 450) * rollPct) / 100);
+      dmg = Math.max(1, Math.floor((rawBeam * tenths) / 10));
+    } else {
+      const usedDp = crit ? Math.floor(targetEffDp / 2) : targetEffDp;
+      const rawDiff = Math.max(1, strikeEffAp - usedDp);
+      dmg = Math.max(1, Math.floor((rawDiff * rollPct) / 100));
+    }
     target.hp = Math.max(0, target.hp - dmg);
 
     let statusInflicted: 'poison' | 'paralyze' | undefined;
