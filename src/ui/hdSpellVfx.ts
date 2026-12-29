@@ -976,9 +976,11 @@ export function drawHdSpell09CasterReaper(
   ctx.restore();
 
   // Stationary Grim Reaper apparition facing toward the opposing side
+  // (Raw `spell_09_reaper.webp` faces RIGHT with scythe extended right: keep unflipped for Enemy casters on the left,
+  //  and flip horizontally when a Hero caster on the right casts `#09 咒殺術`!)
   ctx.save();
   ctx.translate(rx, ry + rh * 0.5);
-  if (!casterIsHeroSide) ctx.scale(-1, 1);
+  if (casterIsHeroSide) ctx.scale(-1, 1);
   ctx.globalAlpha = clamp01(baseFade * flickerAlpha * 0.96);
   ctx.drawImage(rImg, -rw * 0.5, -rh * 0.5, rw, rh);
   if (flashBoost > 0.02) {
