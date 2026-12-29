@@ -661,6 +661,8 @@ export interface CampaignStrikeOptions {
   leftMaxMp: number;
   leftMp: number;
   targetHpAfter: number;
+  /** When true (e.g. targets 2..N of a multi-target `#113 光束砲座` piercing beam), skips Stage 1 launch and plays Stage 2 speed-line transit -> Stage 3 target hit! */
+  rangedSkipLaunch?: boolean;
 }
 
 interface PoseRenderSpec {
@@ -740,6 +742,7 @@ export class Modern25DCombatRenderer {
   private magicCasterSide: 'right' | 'left' = 'right';
   private magicPhaseMode: 'full' | 'chant_only' | 'target_only' = 'full';
   private magicMpCost = 4;
+  private rangedSkipLaunch = false;
 
   // Reusable offscreen scratch canvas so hit-flash & afterimage tinting only affects
   // the character sprite's own alpha silhouette (never painting a square over the background).
@@ -839,6 +842,7 @@ export class Modern25DCombatRenderer {
     this.magicCasterSide = 'right';
     this.magicPhaseMode = 'full';
     this.magicMpCost = 4;
+    this.rangedSkipLaunch = false;
     this.activeStageBadge = '';
     this.armPreBattleCutIn(
       scenario === 'thor_crit' || scenario === 'bandit_crit' || scenario === 'hero_magic' || scenario === 'hero_skill',
@@ -888,6 +892,7 @@ export class Modern25DCombatRenderer {
     this.strikeExpectedTargetHp = Math.max(0, opts.targetHpAfter);
     this.thorStrikeDmg = opts.actorSide === 'right' && opts.hit ? Math.max(0, opts.damage) : 0;
     this.banditStrikeDmg = opts.actorSide === 'left' && opts.hit ? Math.max(0, opts.damage) : 0;
+    this.rangedSkipLaunch = Boolean(opts.rangedSkipLaunch);
     this.activeStageBadge = '';
     this.armPreBattleCutIn(opts.crit, opts.actorSide === 'right' ? 'thor' : 'bandit');
   }
@@ -1067,10 +1072,10 @@ export class Modern25DCombatRenderer {
     const leftUid = this.vfxAssets.leftUnit.uid;
     const enemyBossExtra = leftUid === 119 ? 600 : leftUid === 117 || leftUid === 126 ? 300 : 0;
     if (this.scenario === 'thor_crit' || this.scenario === 'thor_single') {
-      return this.vfxAssets.rightUnit.isRemote ? 2850 : 2600 + heroFlyExtra;
+      return this.vfxAssets.rightUnit.isRemote ? (this.rangedSkipLaunch ? 1730 : 2850) : 2600 + heroFlyExtra;
     }
     if (this.scenario === 'bandit_crit' || this.scenario === 'bandit_single') {
-      return this.vfxAssets.leftUnit.isRemote ? 2850 : 2600 + enemyBossExtra;
+      return this.vfxAssets.leftUnit.isRemote ? (this.rangedSkipLaunch ? 1730 : 2850) : 2600 + enemyBossExtra;
     }
     if (this.vfxAssets.rightUnit.isRemote || this.vfxAssets.leftUnit.isRemote) {
       return 4850 + enemyBossExtra;
@@ -4634,6 +4639,10 @@ export class Modern25DCombatRenderer {
 
     const stage1End = 1120;
     const bridgeEnd = 1460;
+    if (this.rangedSkipLaunch) {
+      localT += stage1End;
+      totalDur += stage1End;
+    }
 
     const banditHomeX = W * 0.29;
     const banditHomeY = H * 0.70;

@@ -344,6 +344,172 @@ export class CutscenePlayer {
     return true;
   }
 
+  /**
+   * Plays a multi-target `#113 光束砲座` (`#79 光束炮`) piercing laser beam cutscene:
+   *  - Fires the cannon ONCE on Target 0 (Stage 1 Launch -> Stage 2 Beam Transit -> Stage 3 Target Hit),
+   *  - Then loops cleanly through Targets 1..N-1 with Stage 2 Beam Transit -> Stage 3 Target Hit
+   *    (matching `#30 音速刃` Midi's Sonic Blade and `#24 破龍擊` Thor's Dragon Slayer!).
+   */
+  async playLaserCannonBeamCutscene(
+    outcomes: CombatOutcome[],
+    backdropEl: HTMLElement,
+    canvas: HTMLCanvasElement,
+    skipBtn: HTMLButtonElement
+  ): Promise<void> {
+    if (outcomes.length === 0) return;
+    if (this.speedMode === 0) {
+      const anyHit = outcomes.some((o) => o.strikes.some((s) => s.hit));
+      this.sound.playSfx(anyHit ? 'hit' : 'miss');
+      return;
+    }
+
+    if (this.assets.isHdMode()) {
+      const playedHd = await this.playHd25DLaserCannonBeamCutscene(outcomes, backdropEl, canvas, skipBtn);
+      if (playedHd) return;
+    }
+
+    // Classic 1995 DOS fallback: play outcomes in sequence
+    for (const o of outcomes) {
+      await this.playCombatCutscene(o, backdropEl, canvas, skipBtn);
+    }
+  }
+
+  private async playHd25DLaserCannonBeamCutscene(
+    outcomes: CombatOutcome[],
+    backdropEl: HTMLElement,
+    canvas: HTMLCanvasElement,
+    skipBtn: HTMLButtonElement
+  ): Promise<boolean> {
+    const first = outcomes[0];
+    if (!first) return false;
+    const actor = first.attacker;
+    const atkIsHeroSide = actor.faction !== 'enemy';
+
+    let vfxAssets;
+    try {
+      vfxAssets = await ensureVfxManifestLoaded(this.assets);
+    } catch {
+      return false;
+    }
+
+    const actorEntry =
+      vfxAssets.manifestUnits.find((u) => u.uid === actor.uid && u.side === (atkIsHeroSide ? 'player' : 'enemy')) ??
+      vfxAssets.manifestUnits.find((u) => u.uid === actor.uid);
+    if (!actorEntry) return false;
+
+    const targetEntries = outcomes.map((o) => {
+      const def = o.defender;
+      const defSide: 'player' | 'enemy' = def.faction !== 'enemy' ? 'player' : 'enemy';
+      return (
+        vfxAssets.manifestUnits.find((u) => u.uid === def.uid && u.side === defSide) ??
+        vfxAssets.manifestUnits.find((u) => u.uid === def.uid) ??
+        null
+      );
+    });
+    if (targetEntries.some((e) => !e)) return false;
+
+    const actorBgId = first.atkTaiId || first.bgId || 4;
+    try {
+      await Promise.all([
+        loadUnitSlotIntoVfxAssets(this.assets, vfxAssets, atkIsHeroSide ? 'player' : 'enemy', actorEntry),
+        loadTerrainBgIntoVfxAssets(vfxAssets, atkIsHeroSide ? 'hero' : 'enemy', actorBgId),
+      ]);
+    } catch {
+      return false;
+    }
+
+    const windowEl = canvas.closest('.cutscene-window');
+    canvas.classList.add('hd-25d-stage');
+    windowEl?.classList.add('hd-25d-stage');
+    canvas.width = 1600;
+    canvas.height = 900;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    backdropEl.classList.remove('hidden');
+
+    let skipped = false;
+    const onSkip = () => {
+      skipped = true;
+    };
+    skipBtn.addEventListener('click', onSkip, { once: true });
+
+    const renderer = new Modern25DCombatRenderer(vfxAssets, this.sound);
+    const speedScale = this.speedMode === 2 ? 2.0 : 1.0;
+
+    try {
+      for (let i = 0; i < outcomes.length; i++) {
+        if (skipped) break;
+        const outcome = outcomes[i];
+        const target = outcome.defender;
+        const targetEntry = targetEntries[i]!;
+        const targetBgId = outcome.defTaiId || outcome.bgId || 4;
+
+        await Promise.all([
+          loadUnitSlotIntoVfxAssets(this.assets, vfxAssets, atkIsHeroSide ? 'enemy' : 'player', targetEntry),
+          loadTerrainBgIntoVfxAssets(vfxAssets, atkIsHeroSide ? 'enemy' : 'hero', targetBgId),
+        ]);
+
+        const strike = outcome.strikes.find((s) => s.fromAttacker) ?? outcome.strikes[0];
+        if (!strike) continue;
+
+        const rightUnit = atkIsHeroSide ? actor : target;
+        const leftUnit = atkIsHeroSide ? target : actor;
+        const rightStartHp = atkIsHeroSide ? outcome.attackerStartHp : outcome.defenderStartHp;
+        const leftStartHp = atkIsHeroSide ? outcome.defenderStartHp : outcome.attackerStartHp;
+        const effectiveBarDrain = strike.hit ? Math.max(0, outcome.defenderStartHp - strike.targetHpAfter) : 0;
+
+        renderer.startCampaignStrike({
+          actorSide: atkIsHeroSide ? 'right' : 'left',
+          hit: strike.hit,
+          crit: strike.crit,
+          damage: effectiveBarDrain,
+          rightName: rightUnit.nameZh,
+          rightLevel: rightUnit.level,
+          rightMaxHp: rightUnit.maxHp,
+          rightHp: rightStartHp,
+          rightMaxMp: rightUnit.maxMp,
+          rightMp: rightUnit.mp,
+          leftName: leftUnit.nameZh,
+          leftLevel: leftUnit.level,
+          leftMaxHp: leftUnit.maxHp,
+          leftHp: leftStartHp,
+          leftMaxMp: leftUnit.maxMp,
+          leftMp: leftUnit.mp,
+          targetHpAfter: strike.targetHpAfter,
+          rangedSkipLaunch: i > 0,
+        });
+
+        await new Promise<void>((resolve) => {
+          let lastMs: number | null = null;
+          renderer.stepAndRender(ctx, 0, false);
+          const tick = (now: number) => {
+            if (skipped) {
+              resolve();
+              return;
+            }
+            const rawDt = lastMs === null ? 16 : Math.max(0, now - lastMs);
+            lastMs = now;
+            renderer.stepAndRender(ctx, rawDt * speedScale, false);
+            if (renderer.isFinished()) {
+              renderer.snapCampaignTargetHp();
+              renderer.stepAndRender(ctx, 0, false);
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+      }
+    } finally {
+      skipBtn.removeEventListener('click', onSkip);
+      canvas.classList.remove('hd-25d-stage');
+      windowEl?.classList.remove('hd-25d-stage');
+      backdropEl.classList.add('hidden');
+    }
+    return true;
+  }
+
   async playCombatCutscene(
     outcome: CombatOutcome,
     backdropEl: HTMLElement,

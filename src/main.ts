@@ -4216,8 +4216,8 @@ class FlameDragonWebApp {
     await this.waitMapBeat(45);
 
     // 0. `#79 光束炮` (`useEffect === 24`, `#113 光束砲座` Beam Turret):
-    //    Fires `#113`'s own dedicated 15-tile orthogonal piercing Laser Beam Cannon animation (`performAttack`)
-    //    instead of `#3 天火術` (Heaven's Fire meteors)!
+    //    Fires `#113`'s own dedicated 15-tile orthogonal piercing Laser Beam Cannon animation ONCE,
+    //    then loops through all targets with beam-transit -> target-hit (just like Midi's Sonic Blade / Thor's Dragon Slayer)!
     if (item.useEffect === 24 || item.id === 79) {
       const rawRange = item.useRange ?? 31;
       const effRange = (rawRange & 0x10) !== 0 ? rawRange & 0x0f : rawRange;
@@ -4236,11 +4236,31 @@ class FlameDragonWebApp {
       if (beamTargets.length === 0 && fallbackTarget && fallbackTarget.hp > 0) {
         beamTargets.push(fallbackTarget);
       }
-      for (const target of beamTargets) {
-        if (actor.hp <= 0) break;
-        if (target.hp <= 0) continue;
-        await this.ensureTileVisibleOnMap(target.x, target.y, 90);
-        await this.performAttack(actor, target);
+      if (beamTargets.length === 0) return;
+
+      const outcomes = beamTargets.map((target) => resolveCombat(actor, target, this.chapter!, gd));
+      await this.cutscene.playLaserCannonBeamCutscene(
+        outcomes,
+        document.getElementById('cutscene-backdrop')!,
+        document.getElementById('cutscene-canvas') as HTMLCanvasElement,
+        document.getElementById('btn-skip-cutscene') as HTMLButtonElement
+      );
+
+      await this.playDyingUnitsOnMapAnim();
+      this.resetAllUnitsToFrontView();
+
+      const atkHtml = this.assets.glyphsToHtml(actor.nameGlyphs, actor.faction === 'player' ? 'gold' : 'crimson', 14, actor.nameZh);
+      for (const outcome of outcomes) {
+        const def = outcome.defender;
+        const dmg = outcome.strikes.filter((s) => s.fromAttacker).reduce((acc, s) => acc + s.damage, 0);
+        const defHtml = this.assets.glyphsToHtml(def.nameGlyphs, def.faction === 'player' ? 'gold' : 'crimson', 14, def.nameZh);
+        this.logMessage(
+          tr(
+            `${atkHtml} 發射光束炮擊中 ${defHtml} 造成 <strong>${dmg}</strong> 傷害${def.hp <= 0 ? '（擊破！）' : ''}。`,
+            `${atkHtml} 发射光束炮击中 ${defHtml} 造成 <strong>${dmg}</strong> 伤害${def.hp <= 0 ? '（击破！）' : ''}。`,
+            `${atkHtml} fired Laser Beam at ${defHtml} for <strong>${dmg}</strong> damage${def.hp <= 0 ? ' (Defeated!)' : ''}.`
+          )
+        );
       }
       return;
     }
