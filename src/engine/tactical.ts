@@ -1763,28 +1763,40 @@ export function resolveCombat(
     }
   }
 
-  // Cumulative Effective-Damage & Kill EXP (fixing original 1995 `FD2.EXE`'s `GLOBAL_2_16072 = exp` 2nd-hit overwrite bug!):
-  // Calculates EXP from the total effective HP removed across ALL hits (`defenderStartHp - defender.hp`),
-  // or awards full kill EXP (`fullKillExp`) when `defender.hp <= 0`!
+  // Per-Strike Cumulative Combat EXP (fixing both original 1995 `FD2.EXE`'s `GLOBAL_2_16072 = exp` 2nd-hit
+  // overwrite bug AND multi-hit kill EXP where earlier non-lethal hit(s) + final killing blow both award EXP!):
+  const computeStrikesExp = (
+    actor: BattleUnit,
+    enemyTarget: BattleUnit,
+    enemyStartHp: number,
+    actorStrikes: typeof strikes
+  ): number => {
+    let total = 0;
+    let hpCursor = enemyStartHp;
+    for (const s of actorStrikes) {
+      if (!s.hit) continue;
+      const effDmg = Math.max(0, hpCursor - s.targetHpAfter);
+      const killed = s.targetHpAfter <= 0;
+      total += computeEnemyCombatExp(actor, enemyTarget, effDmg, killed, gd);
+      hpCursor = s.targetHpAfter;
+      if (killed) break;
+    }
+    return total;
+  };
+
   if (!skipFinalBlowExp && attacker.faction === 'player' && attacker.hp > 0 && attacker.level < getUnitLevelCap(attacker)) {
-    const effectiveAtkDmg = Math.max(0, defenderStartHp - defender.hp);
-    const anyAtkHit = strikes.some((s) => s.fromAttacker && s.hit);
-    if (anyAtkHit || defender.hp <= 0) {
-      const rawExp = computeEnemyCombatExp(attacker, defender, effectiveAtkDmg, defender.hp <= 0, gd);
-      expGained = Math.min(99, rawExp);
-      if (expGained > 0) {
-        levelUp = applyExpAndCheckLevelUp(attacker, expGained, gd);
-      }
+    const atkStrikes = strikes.filter((s) => s.fromAttacker);
+    const rawExp = computeStrikesExp(attacker, defender, defenderStartHp, atkStrikes);
+    expGained = Math.min(99, rawExp);
+    if (expGained > 0) {
+      levelUp = applyExpAndCheckLevelUp(attacker, expGained, gd);
     }
   } else if (!skipFinalBlowExp && defender.faction === 'player' && defender.hp > 0 && defender.level < getUnitLevelCap(defender)) {
-    const effectiveDefDmg = Math.max(0, attackerStartHp - attacker.hp);
-    const anyDefHit = strikes.some((s) => !s.fromAttacker && s.hit);
-    if (anyDefHit || attacker.hp <= 0) {
-      const rawExp = computeEnemyCombatExp(defender, attacker, effectiveDefDmg, attacker.hp <= 0, gd);
-      expGained = Math.min(99, rawExp);
-      if (expGained > 0) {
-        levelUp = applyExpAndCheckLevelUp(defender, expGained, gd);
-      }
+    const defStrikes = strikes.filter((s) => !s.fromAttacker);
+    const rawExp = computeStrikesExp(defender, attacker, attackerStartHp, defStrikes);
+    expGained = Math.min(99, rawExp);
+    if (expGained > 0) {
+      levelUp = applyExpAndCheckLevelUp(defender, expGained, gd);
     }
   }
 
