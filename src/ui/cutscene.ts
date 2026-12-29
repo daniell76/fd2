@@ -244,13 +244,6 @@ export class CutscenePlayer {
       return false;
     }
 
-    const isBossDuel = Boolean(outcome.attacker.isBoss || outcome.defender.isBoss);
-    const prevSourceIdx = this.sound.getCurrentSourceIndex();
-    const prevLoop = this.sound.isCurrentLooping();
-    if (isBossDuel && prevSourceIdx !== 18) {
-      this.sound.playBgmBySourceIndex(18);
-    }
-
     const windowEl = canvas.closest('.cutscene-window');
     canvas.classList.add('hd-25d-stage');
     windowEl?.classList.add('hd-25d-stage');
@@ -336,9 +329,6 @@ export class CutscenePlayer {
       backdropEl.classList.add('hidden');
       canvas.classList.remove('hd-25d-stage');
       windowEl?.classList.remove('hd-25d-stage');
-      if (isBossDuel && prevSourceIdx > 0 && prevSourceIdx !== 18) {
-        this.sound.playBgmBySourceIndex(prevSourceIdx, prevLoop);
-      }
     }
 
     return true;
@@ -599,21 +589,8 @@ export class CutscenePlayer {
       else dispAtkHp = strike.targetHpAfter;
     }
 
-    // Authentic `FD2.EXE` `fn_89499` (`Obj1 + 89525` & `89652`):
-    // If either combatant is a Boss (`isBoss`), switch cutaway BGM to `FDMUS[18]` (`fn_88439(18, 0)`) and restore on exit!
-    const isBossDuel = Boolean(outcome.attacker.isBoss || outcome.defender.isBoss);
-    const prevSourceIdx = this.sound.getCurrentSourceIndex();
-    const prevLoop = this.sound.isCurrentLooping();
-    if (isBossDuel && prevSourceIdx !== 18) {
-      this.sound.playBgmBySourceIndex(18);
-    }
-    try {
-      await this.runTimelineOnCanvas(allSteps, outcome.bgId, backdropEl, canvas, skipBtn);
-    } finally {
-      if (isBossDuel && prevSourceIdx > 0 && prevSourceIdx !== 18) {
-        this.sound.playBgmBySourceIndex(prevSourceIdx, prevLoop);
-      }
-    }
+    // Keep chapter Player/Enemy Phase BGM playing continuously during battle cutaways (no jarring mid-battle track swap/restart).
+    await this.runTimelineOnCanvas(allSteps, outcome.bgId, backdropEl, canvas, skipBtn);
   }
 
   /**
@@ -726,19 +703,7 @@ export class CutscenePlayer {
 
     // Authentic `FD2.EXE` `fn_108221` (`Obj1 + 108230` & `108785`):
     // If caster or any target is a Boss (`isBoss`), switch cutaway BGM to `FDMUS[18]` (`fn_88439(18, 0)`) and restore on exit!
-    const isBossMagic = Boolean(caster.isBoss || affected.some((a) => a.unit.isBoss));
-    const prevSourceIdx = this.sound.getCurrentSourceIndex();
-    const prevLoop = this.sound.isCurrentLooping();
-    if (isBossMagic && prevSourceIdx !== 18) {
-      this.sound.playBgmBySourceIndex(18);
-    }
-    try {
-      await this.runTimelineOnCanvas(steps, primaryBgId, backdropEl, canvas, skipBtn);
-    } finally {
-      if (isBossMagic && prevSourceIdx > 0 && prevSourceIdx !== 18) {
-        this.sound.playBgmBySourceIndex(prevSourceIdx, prevLoop);
-      }
-    }
+    await this.runTimelineOnCanvas(steps, primaryBgId, backdropEl, canvas, skipBtn);
   }
 
   /**
@@ -888,13 +853,6 @@ export class CutscenePlayer {
       return false;
     }
 
-    const isBossMagic = Boolean(caster.isBoss || affected.some((a) => a.unit.isBoss));
-    const prevSourceIdx = this.sound.getCurrentSourceIndex();
-    const prevLoop = this.sound.isCurrentLooping();
-    if (isBossMagic && prevSourceIdx !== 18) {
-      this.sound.playBgmBySourceIndex(18);
-    }
-
     const windowEl = canvas.closest('.cutscene-window');
     canvas.classList.add('hd-25d-stage');
     windowEl?.classList.add('hd-25d-stage');
@@ -984,9 +942,6 @@ export class CutscenePlayer {
       canvas.classList.remove('hd-25d-stage');
       windowEl?.classList.remove('hd-25d-stage');
       backdropEl.classList.add('hidden');
-      if (isBossMagic && prevSourceIdx > 0 && prevSourceIdx !== 18) {
-        this.sound.playBgmBySourceIndex(prevSourceIdx, prevLoop);
-      }
     }
     return true;
   }
@@ -1175,13 +1130,6 @@ export class CutscenePlayer {
       return false;
     }
 
-    const isBossSkill = Boolean(caster.isBoss || affected.some((a) => a.unit.isBoss));
-    const prevSourceIdx = this.sound.getCurrentSourceIndex();
-    const prevLoop = this.sound.isCurrentLooping();
-    if (isBossSkill && prevSourceIdx !== 18) {
-      this.sound.playBgmBySourceIndex(18);
-    }
-
     const windowEl = canvas.closest('.cutscene-window');
     canvas.classList.add('hd-25d-stage');
     windowEl?.classList.add('hd-25d-stage');
@@ -1261,9 +1209,6 @@ export class CutscenePlayer {
       canvas.classList.remove('hd-25d-stage');
       windowEl?.classList.remove('hd-25d-stage');
       backdropEl.classList.add('hidden');
-      if (isBossSkill && prevSourceIdx > 0 && prevSourceIdx !== 18) {
-        this.sound.playBgmBySourceIndex(prevSourceIdx, prevLoop);
-      }
     }
     return true;
   }
