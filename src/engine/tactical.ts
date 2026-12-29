@@ -1271,12 +1271,16 @@ export function predictCombat(
   const attackerCritPct = Math.max(0, Math.min(80, aStats.critBonus));
 
   // FD2.EXE `fn_61660`: Counterattack ONLY triggers when adjacent (`dist === 1`), defender is not paralyzed,
-  // defender `canUnitAttack`, defender's equipped weapon has `minRange === 1`, and defender is NOT a
-  // `#113 光束砲座` laser turret (its `#79 光束炮` `useEffect === 24` is a turn-action beam only and never retaliates!).
+  // defender `canUnitAttack`, defender's equipped weapon has `minRange === 1`, and NEITHER combatant is a
+  // `#113 光束砲座` laser turret (its `#79 光束炮` `useEffect === 24` beam never retaliates AND never triggers retaliation!).
   const dist = manhattan(attacker.x, attacker.y, defender.x, defender.y);
-  const isLaserTurret = defender.uid === 113 || dStats.weapon?.useEffect === 24;
+  const isLaserTurretCombat =
+    attacker.uid === 113 ||
+    defender.uid === 113 ||
+    aStats.weapon?.useEffect === 24 ||
+    dStats.weapon?.useEffect === 24;
   const canCounter =
-    !isLaserTurret &&
+    !isLaserTurretCombat &&
     canUnitAttack(defender, gd) &&
     defender.paralyzeTurns === 0 &&
     dist === 1 &&
