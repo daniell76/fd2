@@ -2891,30 +2891,71 @@ export function chooseAiAction(
             }
           }
         }
-      } else if ((item.useEffect === 20 || item.useEffect === 21) && opponents.length > 0) {
+      } else if (
+        (item.useEffect === 20 || item.useEffect === 21 || item.useEffect === 24) &&
+        opponents.length > 0
+      ) {
         const eqSpellId = getItemEquivalentSpellId(item);
         const eqSpell = eqSpellId !== null ? gd.spells[eqSpellId] : undefined;
         if (!eqSpell) continue;
-        const useRange = item.useRange ?? 2;
-        const useAoe = item.useAoe ?? 0;
-        const perHitScore = item.useVal >= 2 ? 18 : 8; // Matches `ExtSim` verification (`#56/#38 = 8`, `#11/#29/#51/#60/#99 = 18`)!
-        for (const opp of opponents) {
-          const d = manhattan(unit.x, unit.y, opp.x, opp.y);
-          if (d < 1 || d > useRange) continue;
-          const hitOpps = opponents.filter((o) => manhattan(o.x, o.y, opp.x, opp.y) <= useAoe);
-          const itemScore = perHitScore * Math.max(1, hitOpps.length);
-          const subTie = hitOpps.length + (1 - opp.hp / Math.max(1, opp.maxHp));
-          if (itemScore > bestItemScore || (itemScore === bestItemScore && subTie > bestItemSubTie)) {
-            bestItemScore = itemScore;
-            bestItemSubTie = subTie;
-            bestItemDecision = {
-              destX: unit.x,
-              destY: unit.y,
-              targetUnit: opp,
-              useItemBagIdx: bagIdx,
-              itemTargetX: opp.x,
-              itemTargetY: opp.y,
-            };
+        // Authentic `FD2.EXE` `rec[3]` range flags: bit `0x10` = linear orthogonal ray (`#79 光束炮`: `useRange = 31 = 0x10 | 15` -> 15-tile piercing beam!)
+        const rawUseRange = item.useRange ?? 2;
+        const isLinearItem = (rawUseRange & 0x10) !== 0;
+        const useRange = isLinearItem ? rawUseRange & 0x0f : rawUseRange;
+        const useAoe = isLinearItem ? 0 : (item.useAoe ?? 0);
+        const perHitScore = item.useVal >= 2 || item.useEffect === 24 ? 18 : 8; // Matches `ExtSim` verification (`#56/#38 = 8`, `#11/#29/#51/#60/#79/#99 = 18`)!
+
+        if (isLinearItem) {
+          const dirs = [
+            [0, -1],
+            [0, 1],
+            [-1, 0],
+            [1, 0],
+          ] as const;
+          for (const [dx, dy] of dirs) {
+            const hitOpps = opponents.filter((o) => {
+              const rx = o.x - unit.x;
+              const ry = o.y - unit.y;
+              if (dx !== 0) return ry === 0 && Math.sign(rx) === dx && Math.abs(rx) >= 1 && Math.abs(rx) <= useRange;
+              return rx === 0 && Math.sign(ry) === dy && Math.abs(ry) >= 1 && Math.abs(ry) <= useRange;
+            });
+            if (hitOpps.length === 0) continue;
+            hitOpps.sort((a, b) => manhattan(unit.x, unit.y, a.x, a.y) - manhattan(unit.x, unit.y, b.x, b.y));
+            const lead = hitOpps[0];
+            const itemScore = perHitScore * hitOpps.length;
+            const subTie = hitOpps.length + (1 - lead.hp / Math.max(1, lead.maxHp));
+            if (itemScore > bestItemScore || (itemScore === bestItemScore && subTie > bestItemSubTie)) {
+              bestItemScore = itemScore;
+              bestItemSubTie = subTie;
+              bestItemDecision = {
+                destX: unit.x,
+                destY: unit.y,
+                targetUnit: lead,
+                useItemBagIdx: bagIdx,
+                itemTargetX: lead.x,
+                itemTargetY: lead.y,
+              };
+            }
+          }
+        } else {
+          for (const opp of opponents) {
+            const d = manhattan(unit.x, unit.y, opp.x, opp.y);
+            if (d < 1 || d > useRange) continue;
+            const hitOpps = opponents.filter((o) => manhattan(o.x, o.y, opp.x, opp.y) <= useAoe);
+            const itemScore = perHitScore * Math.max(1, hitOpps.length);
+            const subTie = hitOpps.length + (1 - opp.hp / Math.max(1, opp.maxHp));
+            if (itemScore > bestItemScore || (itemScore === bestItemScore && subTie > bestItemSubTie)) {
+              bestItemScore = itemScore;
+              bestItemSubTie = subTie;
+              bestItemDecision = {
+                destX: unit.x,
+                destY: unit.y,
+                targetUnit: opp,
+                useItemBagIdx: bagIdx,
+                itemTargetX: opp.x,
+                itemTargetY: opp.y,
+              };
+            }
           }
         }
       }

@@ -4220,12 +4220,16 @@ class FlameDragonWebApp {
     if (eqSpellId !== null) {
       const sp = gd.spells[eqSpellId];
       if (sp) {
+        // Decode `FD2.EXE` `rec[3]` range flags (`0x10` = linear orthogonal ray, low 4 bits = range `1..15`, e.g. `#79 光束炮` `31 = 0x10 | 15`)
+        const rawRange = item.useRange ?? sp.castRange;
+        const isLinearItem = (rawRange & 0x10) !== 0;
+        const effRange = isLinearItem ? rawRange & 0x0f : rawRange;
         const customSp: SpellDef = {
           ...sp,
           mpCost: 0,
-          castRange: item.useRange ?? sp.castRange,
-          aoe: item.useAoe ?? sp.aoe,
-          isLinear: (item.useAoe ?? 0) > 0 ? false : sp.isLinear,
+          castRange: effRange,
+          aoe: isLinearItem ? 0 : (item.useAoe ?? sp.aoe),
+          isLinear: isLinearItem ? true : (item.useAoe ?? 0) > 0 ? false : sp.isLinear,
         };
         await this.performSpellCast(actor, customSp, tx, ty, { fromItem: true });
         return;
