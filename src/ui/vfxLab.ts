@@ -1038,7 +1038,8 @@ export class Modern25DCombatRenderer {
       const sid = this.previewSpellId ?? defaultSpellIdForUnit(caster.uid, el, caster.magicNameZh);
       const sp = getHdSpellEntry(sid);
       const stage2Dur = sp ? sp.durationMs + 340 : 1770;
-      return this.magicPhaseMode === 'target_only' ? stage2Dur : 1380 + stage2Dur;
+      const stage1Dur = sid === 9 ? 1680 : 1380;
+      return this.magicPhaseMode === 'target_only' ? stage2Dur : stage1Dur + stage2Dur;
     }
     if (this.scenario === 'hero_skill') {
       const sk = this.vfxAssets.rightUnit.rangedSkill;
@@ -6583,7 +6584,6 @@ export class Modern25DCombatRenderer {
   private renderModernMagicScene(ctx: CanvasRenderingContext2D, W: number, H: number, startMs: number): void {
     const isEn = getLocale() === 'en';
     const localT = Math.max(0, this.elapsedMs - startMs);
-    const stage1End = this.magicPhaseMode === 'target_only' ? 0 : 1380;
     const isRightCaster = this.magicCasterSide === 'right';
     const heroBgId = this.vfxAssets.heroBgId;
     const enemyBgId = this.vfxAssets.enemyBgId;
@@ -6597,6 +6597,7 @@ export class Modern25DCombatRenderer {
     const activeSpellId =
       this.previewSpellId ?? defaultSpellIdForUnit(caster.uid, baseElement, caster.magicNameZh);
     const spellEntry = getHdSpellEntry(activeSpellId);
+    const stage1End = this.magicPhaseMode === 'target_only' ? 0 : spellEntry?.id === 9 ? 1680 : 1380;
     const element = spellEntry?.element ?? baseElement;
     const spellName = isEn
       ? (spellEntry
@@ -6703,12 +6704,6 @@ export class Modern25DCombatRenderer {
       // Rotating 3D Perspective Arcane/Holy/Fire Magic Circle beneath Caster!
       this.drawMagicCastCircle(ctx, casterHomeX, casterHomeY - 12, p, element);
 
-      // Authentic `#09 咒殺術` (Death Curse): Grim Reaper looms ominously on the CASTER (attacker) side during Stage 1,
-      // before transitioning to the Haunted Emerald Pillar & Wraith Skull on the TARGET side in Stage 2!
-      if (spellEntry?.id === 9) {
-        drawHdSpell09CasterReaper(ctx, W, H, casterHomeX, casterHomeY, p, isRightCaster, getLoadedHdSpellAssets());
-      }
-
       this.drawGroundShadow(ctx, casterSpec.x, casterSpec.y, 215);
       this.renderCombatantWithBlend(
         ctx,
@@ -6717,6 +6712,12 @@ export class Modern25DCombatRenderer {
         element === 'holy' ? '#fde047' : '#f97316',
         Math.round((isRightCaster ? 720 : 620) * (caster.displayScale ?? 1))
       );
+
+      // Authentic `#09 咒殺術` (Death Curse): Towering Crimson Grim Reaper materializes prominently beside the caster
+      // in Stage 1 (drawn AFTER the caster so neither hides the other!), then Stage 2 strikes the target with the skull pillar!
+      if (spellEntry?.id === 9) {
+        drawHdSpell09CasterReaper(ctx, W, H, casterHomeX, casterHomeY, p, isRightCaster, getLoadedHdSpellAssets());
+      }
 
       // Luminous mana convergence pillar around caster at chant peak
       if (p >= 0.44) {

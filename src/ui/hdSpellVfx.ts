@@ -940,42 +940,38 @@ export function drawHdSpell09CasterReaper(
   const rImg = imgs.reaper;
   if (!rImg || rImg.naturalWidth <= 0) return;
   const sc = Math.min(W / 1600, H / 900);
-  const rp = clamp01((p - 0.08) / 0.86);
+  const rp = clamp01((p - 0.04) / 0.90);
   if (rp <= 0) return;
 
-  const baseFade = rp < 0.22 ? rp / 0.22 : rp > 0.78 ? clamp01((1 - rp) / 0.22) : 1;
-  const rh = 640 * sc;
+  const baseFade = rp < 0.18 ? rp / 0.18 : rp > 0.80 ? clamp01((1 - rp) / 0.20) : 1;
+  const rh = 660 * sc;
   const rw = (rh * rImg.naturalWidth) / rImg.naturalHeight;
-  // Loom ominously behind/over the caster, facing toward the opposing side
-  const dir = casterIsHeroSide ? -1 : 1;
-  const rx = casterX - dir * 55 * sc;
-  const ry = groundY - rh * 0.94;
+  // Position the towering Grim Reaper prominently beside & slightly above the caster (toward screen center)
+  // so BOTH the caster and the Reaper are 100% clearly visible side-by-side on Stage 1!
+  const rx = casterX + (casterIsHeroSide ? -210 : 210) * sc;
+  const ry = groundY - rh * 0.96;
 
   // 3 ominous ghostly spectral flicker/flash beats in the middle window
   let flickerAlpha = 1.0;
   let flashBoost = 0.0;
-  if (rp >= 0.2 && rp <= 0.78) {
-    const mp = (rp - 0.2) / 0.58;
+  if (rp >= 0.18 && rp <= 0.80) {
+    const mp = (rp - 0.18) / 0.62;
     const wave = Math.sin(mp * Math.PI * 6);
-    flickerAlpha = 0.6 + 0.4 * (wave * 0.5 + 0.5);
+    flickerAlpha = 0.62 + 0.38 * (wave * 0.5 + 0.5);
     flashBoost = Math.pow(Math.max(0, wave), 3) * 0.65;
   }
 
   ctx.save();
-  // Necrotic dark-emerald veil over caster screen
-  ctx.fillStyle = `rgba(8, 18, 10, ${0.46 * baseFade})`;
-  ctx.fillRect(0, 0, W, H);
-
-  // Subtle eerie necrotic emerald backlight aura behind the still looming shroud
+  // Subtle eerie necrotic emerald backlight aura behind the towering Reaper
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  const wg = ctx.createRadialGradient(rx, ry + rh * 0.44, 24 * sc, rx, ry + rh * 0.44, rw * 0.54);
-  wg.addColorStop(0, `rgba(132, 204, 22, ${(0.26 + flashBoost * 0.36) * baseFade})`);
+  const wg = ctx.createRadialGradient(rx, ry + rh * 0.44, 24 * sc, rx, ry + rh * 0.44, rw * 0.56);
+  wg.addColorStop(0, `rgba(132, 204, 22, ${(0.28 + flashBoost * 0.38) * baseFade})`);
   wg.addColorStop(0.55, `rgba(22, 101, 52, ${(0.18 + flashBoost * 0.22) * baseFade})`);
   wg.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = wg;
   ctx.beginPath();
-  ctx.arc(rx, ry + rh * 0.44, rw * 0.54, 0, Math.PI * 2);
+  ctx.arc(rx, ry + rh * 0.44, rw * 0.56, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
