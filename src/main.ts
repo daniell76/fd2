@@ -3497,6 +3497,8 @@ class FlameDragonWebApp {
       // HD Remastered On-Map Multi-Target Spell VFX (Fire / Thunder+Seraph / Redesigned Earth / Standalone Dark Curse)
       if (hdElement === 'earth') {
         this.playUiSfx('quake');
+      } else if (hdElement === 'dark') {
+        this.playUiSfx('death_curse_soul');
       } else if (spell.mapSfxIdx && spell.mapSfxIdx > 0) {
         this.playUiSfx(`bank:80:${spell.mapSfxIdx}`);
       } else {

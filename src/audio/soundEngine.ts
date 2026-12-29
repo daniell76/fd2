@@ -15,6 +15,7 @@ export type SfxKind =
   | 'hit'
   | 'crit'
   | 'cutin_shing'
+  | 'death_curse_soul'
   | 'miss'
   | 'magic'
   | 'chant'
@@ -1651,6 +1652,58 @@ export class SoundEngine {
         // 3. Crisp low-mid blade-draw air whoosh
         tone(220, 95, 0.09, 'sine', 0, 0.14);
         break;
+      case 'death_curse_soul': {
+        // Haunted soul-deprivation SFX for `#09 咒殺術` (Death Curse):
+        // 1. Deep ominous sub-bass dread pull (`96Hz -> 38Hz`)
+        tone(96, 38, 0.95, 'sine', 0, 0.28);
+        tone(142, 54, 0.85, 'triangle', 0.03, 0.14);
+
+        // 2. Two detuned ghostly wailing voices (minor-second / tritone spectral cry with eerie 7.5Hz vibrato)
+        const makeWail = (fStart: number, fPeak: number, fEnd: number, delay: number, peakGain: number) => {
+          const osc = ctx.createOscillator();
+          const lfo = ctx.createOscillator();
+          const lfoGain = ctx.createGain();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(fStart, now + delay);
+          osc.frequency.exponentialRampToValueAtTime(fPeak, now + delay + 0.18);
+          osc.frequency.exponentialRampToValueAtTime(fEnd, now + delay + 0.92);
+          lfo.type = 'sine';
+          lfo.frequency.setValueAtTime(7.5, now + delay);
+          lfoGain.gain.setValueAtTime(22, now + delay);
+          lfo.connect(lfoGain).connect(osc.frequency);
+          g.gain.setValueAtTime(0.001, now + delay);
+          g.gain.linearRampToValueAtTime(peakGain, now + delay + 0.12);
+          g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.96);
+          osc.connect(g).connect(this.sfxGain!);
+          osc.start(now + delay);
+          lfo.start(now + delay);
+          osc.stop(now + delay + 0.98);
+          lfo.stop(now + delay + 0.98);
+        };
+        makeWail(720, 920, 240, 0.02, 0.19);
+        makeWail(765, 980, 226, 0.05, 0.15); // Eerie dissonant beating harmonic
+
+        // 3. Hollow rushing phantom breath / soul-siphon wind (resonant bandpass noise sweeping up then down)
+        if (this.noiseBuffer) {
+          const breath = ctx.createBufferSource();
+          breath.buffer = this.noiseBuffer;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.setValueAtTime(5.2, now);
+          bp.frequency.setValueAtTime(420, now);
+          bp.frequency.exponentialRampToValueAtTime(1750, now + 0.28);
+          bp.frequency.exponentialRampToValueAtTime(340, now + 0.92);
+          const bg = ctx.createGain();
+          bg.gain.setValueAtTime(0.001, now);
+          bg.gain.linearRampToValueAtTime(0.24, now + 0.16);
+          bg.gain.exponentialRampToValueAtTime(0.001, now + 0.94);
+          breath.connect(bp).connect(bg).connect(this.sfxGain!);
+          breath.start(now);
+          breath.stop(now + 0.96);
+        }
+        break;
+      }
       case 'miss':
         tone(340, 620, 0.09, 'sine', 0, 0.12);
         break;

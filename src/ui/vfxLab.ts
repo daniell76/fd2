@@ -6799,9 +6799,12 @@ export class Modern25DCombatRenderer {
       if (s2 >= ht) {
         const isLast = hi === hitTimes.length - 1;
         this.fireOnce(`magic_hit_${hi}`, () => {
-          const mSfx: SfxKind = spellEntry
-            ? (`bank:${spellEntry.sfxBank}:${hi === 0 ? 1 : isLast ? 2 : 1}` as SfxKind)
-            : ((caster.sfxProfile?.magicHitSfx?.[hi] ?? caster.sfxProfile?.magicHitSfx?.[0] ?? 'bank:83:1') as SfxKind);
+          const mSfx: SfxKind =
+            spellEntry?.id === 9
+              ? 'death_curse_soul'
+              : spellEntry
+                ? (`bank:${spellEntry.sfxBank}:${hi === 0 ? 1 : isLast ? 2 : 1}` as SfxKind)
+                : ((caster.sfxProfile?.magicHitSfx?.[hi] ?? caster.sfxProfile?.magicHitSfx?.[0] ?? 'bank:83:1') as SfxKind);
           this.sound.playSfx(mSfx);
           if (this.config.enableHitStopAndSparks && isLast) {
             this.hitStopRemainingMs = spellEntry?.isSummon ? 85 : 75;
