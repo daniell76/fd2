@@ -136,6 +136,7 @@ export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private musicAnalyser: AnalyserNode | null = null;
   private midiFadeGain: GainNode | null = null;
   private hdBassBoost: BiquadFilterNode | null = null;
   private hdPresenceBoost: BiquadFilterNode | null = null;
@@ -188,6 +189,18 @@ export class SoundEngine {
 
   setTracks(tracks: MusicTrack[]): void {
     this.tracks = tracks;
+  }
+
+  /** Returns a live Web Audio FFT AnalyserNode tapped onto the BGM bus for retro LED spectrum visualizers. */
+  getMusicAnalyser(): AnalyserNode | null {
+    if (!this.ctx || !this.musicGain) return null;
+    if (!this.musicAnalyser) {
+      this.musicAnalyser = this.ctx.createAnalyser();
+      this.musicAnalyser.fftSize = 256;
+      this.musicAnalyser.smoothingTimeConstant = 0.78;
+      this.musicGain.connect(this.musicAnalyser);
+    }
+    return this.musicAnalyser;
   }
 
   setSfxBanks(payload: SfxBanksPayload | null): void {

@@ -88,6 +88,10 @@ class MappingGalleryApp {
   private activeMusicSourceIdx: number | null = null;
   private musicLoop = true;
   private hdAudioEl: HTMLAudioElement | null = null;
+  private hdAudioCtx: AudioContext | null = null;
+  private hdAudioAnalyser: AnalyserNode | null = null;
+  private eqPeaks: number[] = new Array(28).fill(0);
+  private eqLevels: number[] = new Array(28).fill(0);
 
   private rootEl!: HTMLElement;
 
@@ -659,6 +663,23 @@ class MappingGalleryApp {
     if (useHd) {
       if (!this.hdAudioEl) {
         this.hdAudioEl = new Audio();
+        this.hdAudioEl.crossOrigin = 'anonymous';
+      }
+      if (!this.hdAudioCtx) {
+        const AudioCtx =
+          window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          this.hdAudioCtx = new AudioCtx();
+          const src = this.hdAudioCtx.createMediaElementSource(this.hdAudioEl);
+          this.hdAudioAnalyser = this.hdAudioCtx.createAnalyser();
+          this.hdAudioAnalyser.fftSize = 256;
+          this.hdAudioAnalyser.smoothingTimeConstant = 0.76;
+          src.connect(this.hdAudioAnalyser);
+          this.hdAudioAnalyser.connect(this.hdAudioCtx.destination);
+        }
+      }
+      if (this.hdAudioCtx && this.hdAudioCtx.state === 'suspended') {
+        void this.hdAudioCtx.resume().catch(() => {});
       }
       this.hdAudioEl.src = `assets/hd_music/fdmus_${sourceIndex}.mp3`;
       this.hdAudioEl.loop = shouldLoop;
@@ -762,6 +783,21 @@ class MappingGalleryApp {
             <button class="gal-btn sm" id="mus-stop-btn" type="button" ${activeTrack ? '' : 'disabled'}>⏹ ${tr('停止', '停止', 'Stop')}</button>
           </div>
           <div id="mus-audio-scrubber-slot" style="width:100%;"></div>
+          <div style="
+            width:100%; padding:10px 12px 8px; border-radius:10px;
+            background:linear-gradient(180deg, #04070d 0%, #090f1a 100%);
+            border:1.5px solid rgba(51,65,85,0.85);
+            box-shadow:inset 0 2px 10px rgba(0,0,0,0.85);
+          ">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; font-family:var(--font-mono); font-size:10px; color:#64748b; letter-spacing:0.08em;">
+              <span>STEREO SPECTRUM ANALYZER · LED LEVEL METER</span>
+              <span style="color:#4ade80;">● ${activeTrack ? (useHdActive ? 'HI-FI SYMPHONIC' : '1995 OPL/MIDI') : 'STANDBY'}</span>
+            </div>
+            <canvas id="mus-retro-eq-canvas" width="960" height="108" style="display:block; width:100%; height:96px; border-radius:4px;"></canvas>
+            <div style="display:flex; justify-content:space-between; margin-top:4px; padding:0 4px; font-family:var(--font-mono); font-size:9.5px; color:#475569;">
+              <span>60Hz</span><span>150Hz</span><span>400Hz</span><span>1kHz</span><span>2.4kHz</span><span>6kHz</span><span>14kHz</span>
+            </div>
+          </div>
         </div>
 
         ${groups.map(renderGroup).join('')}
@@ -2137,8 +2173,115 @@ class MappingGalleryApp {
   // =========================================================================
   // 60FPS ANIMATION LOOP: LIVE DUEL STAGE + DUAL PORTRAIT/SPRITE INSPECTORS
   // =========================================================================
+  private renderRetroLedSpectrum(): void {
+    const canvas = document.getElementById('mus-retro-eq-canvas') as HTMLCanvasElement | null;
+    if (!canvas || this.activeTab !== 'music') return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const bands = this.eqLevels.length; // 28 LED columns
+    const segs = 14; // 14 segmented LED bricks per column
+
+    const catalog = this.getMusicCatalog();
+    const activeTrack = catalog.find((t) => t.sourceIndex === this.activeMusicSourceIdx) ?? null;
+    const useHd = activeTrack ? this.musicMode === 'hd' || Boolean(activeTrack.hdOnly) : this.musicMode === 'hd';
+    const isPlayingHd = Boolean(useHd && this.hdAudioEl && !this.hdAudioEl.paused && !this.hdAudioEl.ended);
+    const isPlayingClassic = Boolean(!useHd && activeTrack);
+    const analyser = isPlayingHd ? this.hdAudioAnalyser : isPlayingClassic ? this.sound.getMusicAnalyser() : null;
+
+    if (analyser && (isPlayingHd || isPlayingClassic)) {
+      const bins = new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteFrequencyData(bins);
+      const maxBin = Math.min(bins.length - 1, 96);
+      for (let i = 0; i < bands; i++) {
+        const t0 = Math.pow(i / bands, 1.35);
+        const t1 = Math.pow((i + 1) / bands, 1.35);
+        const b0 = Math.floor(t0 * maxBin);
+        const b1 = Math.max(b0 + 1, Math.ceil(t1 * maxBin));
+        let sum = 0;
+        let cnt = 0;
+        for (let b = b0; b < b1 && b < bins.length; b++) {
+          sum += bins[b];
+          cnt++;
+        }
+        const trebleBoost = 1.0 + (i / bands) * 0.45;
+        const raw = cnt > 0 ? Math.min(1, (sum / cnt / 230) * trebleBoost) : 0;
+        this.eqLevels[i] = raw > this.eqLevels[i] ? raw : Math.max(0, this.eqLevels[i] - 0.045);
+        if (this.eqLevels[i] > this.eqPeaks[i]) {
+          this.eqPeaks[i] = this.eqLevels[i];
+        } else {
+          this.eqPeaks[i] = Math.max(this.eqLevels[i], this.eqPeaks[i] - 0.012);
+        }
+      }
+    } else {
+      for (let i = 0; i < bands; i++) {
+        this.eqLevels[i] = Math.max(0, this.eqLevels[i] - 0.05);
+        this.eqPeaks[i] = Math.max(0, this.eqPeaks[i] - 0.02);
+      }
+    }
+
+    ctx.fillStyle = '#050810';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.25)';
+    ctx.lineWidth = 1;
+    for (let g = 1; g < 4; g++) {
+      const gy = Math.round((H * g) / 4) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(W, gy);
+      ctx.stroke();
+    }
+
+    const padX = 10;
+    const padY = 6;
+    const colGap = 5;
+    const rowGap = 2.5;
+    const colW = (W - padX * 2 - colGap * (bands - 1)) / bands;
+    const segH = (H - padY * 2 - rowGap * (segs - 1)) / segs;
+
+    for (let i = 0; i < bands; i++) {
+      const x = padX + i * (colW + colGap);
+      const litSegs = Math.round(this.eqLevels[i] * segs);
+      const peakSeg = Math.min(segs - 1, Math.floor(this.eqPeaks[i] * segs));
+
+      for (let s = 0; s < segs; s++) {
+        const y = H - padY - (s + 1) * segH - s * rowGap;
+        const isLit = s < litSegs;
+        const isPeak = this.eqPeaks[i] > 0.04 && s === peakSeg;
+
+        let onColor = '#22c55e';
+        let glowColor = 'rgba(34, 197, 94, 0.65)';
+        if (s >= Math.floor(segs * 0.78)) {
+          onColor = '#ef4444';
+          glowColor = 'rgba(239, 68, 68, 0.80)';
+        } else if (s >= Math.floor(segs * 0.55)) {
+          onColor = '#facc15';
+          glowColor = 'rgba(250, 204, 21, 0.72)';
+        }
+
+        if (isLit || isPeak) {
+          ctx.save();
+          ctx.fillStyle = isPeak && !isLit ? '#fef08a' : onColor;
+          ctx.shadowColor = glowColor;
+          ctx.shadowBlur = isPeak ? 8 : 5;
+          ctx.fillRect(x, y, colW, segH);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = 'rgba(30, 41, 59, 0.34)';
+          ctx.fillRect(x, y, colW, segH);
+        }
+      }
+    }
+  }
+
   private animLoop(nowMs: number): void {
     this.lastRafMs = nowMs;
+    if (this.activeTab === 'music') {
+      this.renderRetroLedSpectrum();
+    }
     if (this.activeTab === 'duel') {
       const cycle = Math.floor(nowMs / 160) % 16;
       const pFrame = cycle === 15 ? 3 : cycle < 8 ? [0, 1, 2, 1][cycle % 4] : 0;
