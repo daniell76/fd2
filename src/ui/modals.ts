@@ -959,47 +959,33 @@ export class ModalController {
           }
         }
 
-        // Floating building nameplate badge
-        const badgeText = meta.shortLabel;
-        const fontPx = Math.round(9.5 * scale);
-        ctx.font = `700 ${fontPx}px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`;
-        const textW = ctx.measureText(badgeText).width;
-        const padX = 5 * scale;
-        const badgeW = textW + padX * 2;
-        const badgeH = 13 * scale;
-        const anchorX = hdZone ? hdZone.labelAnchor[0] * scale : fx + boxPx / 2;
-        const anchorY = hdZone ? hdZone.labelAnchor[1] * scale - badgeH / 2 : fy >= 152 * scale ? fy - badgeH - 3 * scale : fy + boxPx + 2 * scale;
-        const bx = Math.max(2 * scale, Math.min(targetW - badgeW - 2 * scale, anchorX - badgeW / 2));
-        const by = Math.max(2 * scale, Math.min(targetH - badgeH - 2 * scale, anchorY));
+        // Floating building nameplate badge — only shown when hovered or when Thor is standing there
+        if (isSelected || isHovered) {
+          const badgeText = meta.shortLabel;
+          const fontPx = Math.round(9.5 * scale);
+          ctx.font = `700 ${fontPx}px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`;
+          const textW = ctx.measureText(badgeText).width;
+          const padX = 5 * scale;
+          const badgeW = textW + padX * 2;
+          const badgeH = 13 * scale;
+          const anchorX = hdZone ? hdZone.labelAnchor[0] * scale : fx + boxPx / 2;
+          const anchorY = hdZone ? hdZone.labelAnchor[1] * scale - badgeH / 2 : fy >= 152 * scale ? fy - badgeH - 3 * scale : fy + boxPx + 2 * scale;
+          const bx = Math.max(2 * scale, Math.min(targetW - badgeW - 2 * scale, anchorX - badgeW / 2));
+          const by = Math.max(2 * scale, Math.min(targetH - badgeH - 2 * scale, anchorY));
 
-        ctx.fillStyle = isSelected
-          ? 'rgba(24, 18, 8, 0.92)'
-          : isHovered
-            ? 'rgba(14, 24, 38, 0.90)'
-            : 'rgba(10, 13, 20, 0.78)';
-        ctx.strokeStyle = isSelected
-          ? '#f5d06c'
-          : isHovered
-            ? '#7cc8ff'
-            : meta.enabled
-              ? 'rgba(212, 168, 86, 0.55)'
-              : 'rgba(130, 136, 150, 0.35)';
-        ctx.lineWidth = Math.max(1, 1.1 * scale);
-        ctx.beginPath();
-        ctx.roundRect(bx, by, badgeW, badgeH, 3 * scale);
-        ctx.fill();
-        ctx.stroke();
+          ctx.fillStyle = isSelected ? 'rgba(24, 18, 8, 0.92)' : 'rgba(14, 24, 38, 0.90)';
+          ctx.strokeStyle = isSelected ? '#f5d06c' : '#7cc8ff';
+          ctx.lineWidth = Math.max(1, 1.1 * scale);
+          ctx.beginPath();
+          ctx.roundRect(bx, by, badgeW, badgeH, 3 * scale);
+          ctx.fill();
+          ctx.stroke();
 
-        ctx.fillStyle = isSelected
-          ? '#ffe28a'
-          : !meta.enabled
-            ? '#7c8292'
-            : isHovered
-              ? '#b8e2ff'
-              : '#e6dec8';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(badgeText, bx + badgeW / 2, by + badgeH / 2 + 0.5 * scale);
+          ctx.fillStyle = isSelected ? '#ffe28a' : !meta.enabled ? '#7c8292' : '#b8e2ff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badgeText, bx + badgeW / 2, by + badgeH / 2 + 0.5 * scale);
+        }
         ctx.restore();
       }
 
