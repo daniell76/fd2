@@ -150,7 +150,7 @@ const GLYPH_HEX: Record<GlyphColor, string> = {
 };
 
 // Cache-busting version for HD Screens (`hd_screens/*.png`), HD Battle BGs (`hd_bgs/bg_*.png`), and HD VFX units
-export const HD_ASSET_VERSION = '?v=150';
+export const HD_ASSET_VERSION = '?v=151';
 
 // Battle Stage Background IDs repainted in HD (`public/assets/hd_bgs/bg_*.png`)
 const HD_REPAINTED_BG_IDS = new Set<number>([
@@ -650,7 +650,7 @@ export class AssetManager {
    *  - Ch 18 (`17`), Ch 22 (`21`), Ch 23 (`22`):
    *      - HD mode: 3-layer multi-speed depth parallax (`map_bg_valley_far.png`, `map_bg_valley_mid.png`, `map_bg_valley_near.png`)
    *      - Classic mode: authentic 1995 DOS `FDOTHER[16+17]` (`map_bg_valley.png`)
-   *  - Ch 24 (`23`): `FDOTHER[55]` High-Altitude Sky & Clouds (`map_bg_sky.png`)
+   *  - Ch 24 (`23`), Ch 29 (`28`), Ch 30 (`29`): `FDOTHER[55]` High-Altitude Sky & Clouds (`map_bg_sky.png`)
    *  - Ch 25 (`24`) & Ch 26 (`25`): `FDOTHER[15]` Molten Lava Abyss (`map_bg_lava.png`)
    */
   getMapBackdropInfo(
@@ -659,7 +659,7 @@ export class AssetManager {
     const kind: 'valley' | 'sky' | 'lava' | null =
       chapterId === 17 || chapterId === 21 || chapterId === 22
         ? 'valley'
-        : chapterId === 23
+        : chapterId === 23 || chapterId === 28 || chapterId === 29
           ? 'sky'
           : chapterId === 24 || chapterId === 25
             ? 'lava'
@@ -704,7 +704,7 @@ export class AssetManager {
     const pad = String(chapterId).padStart(2, '0');
     const [data, tileset] = await Promise.all([
       fetch(`assets/chapters/ch_${pad}.json`).then((r) => r.json() as Promise<ChapterData>),
-      loadImage(`assets/tilesets/map_${pad}.png`),
+      loadImage(`assets/tilesets/map_${pad}.png${HD_ASSET_VERSION}`),
     ]);
     applyLocaleToGameState(this.gameData, data);
     const entry = { data, tileset };
