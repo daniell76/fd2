@@ -2,6 +2,7 @@ import type { SoundEngine } from '../audio/soundEngine';
 import { getLocalizedClassName, getLocalizedItemName, getLocalizedUnitName, tr } from '../i18n';
 import type { AssetManager } from './assets';
 import {
+  createBattleUnitFromPartyMember,
   createPartyMemberFromHeroDef,
   getEnhancedBossMode,
   isUnitActiveOnMap,
@@ -1236,9 +1237,67 @@ export class ScenarioDirector {
         await this.teleportSlotWithSparkles(23, 20, 5); // `#123 水魔神`
         await this.teleportSlotWithSparkles(24, 24, 5); // `#122 地魔神`
         await this.host.playDialogueIndex(1);
-        this.host.setScreenFlashAlpha('#ffffff', 0.85);
-        await this.sleep(180);
+        // Uni (`悠妮` / ASR-07) unleashes the First Sky Fortress Central Core's true power:
+        // Pan to the party, flash the screen, resurrect ALL fallen selected heroes into their exact formation slots,
+        // and restore every hero to full HP/MP!
+        await this.host.panCameraSmooth(22, 26, 360);
+        this.host.sound.playSfx('heal');
+        this.host.setScreenFlashAlpha('#ffffff', 0.92);
+        await this.sleep(220);
+
+        const ch30 = this.host.getChapter();
+        const slots30 = this.host.getSlots();
+        const party30 = this.host.getParty();
+        const gd30 = this.host.assets.gameData;
+        const revivedUnits: BattleUnit[] = [];
+        const allPlayerUnits: BattleUnit[] = [];
+        for (const m of party30) {
+          m.fallen = false;
+        }
+        if (ch30) {
+          const maxDep = Math.min(ch30.maxDeploy, party30.length);
+          const isOccupied = (tx: number, ty: number) =>
+            slots30.some((u) => u && !u.hidden && u.hp > 0 && u.x === tx && u.y === ty);
+          const findFreeNear = (bx: number, by: number): [number, number] => {
+            if (!isOccupied(bx, by)) return [bx, by];
+            for (let r = 1; r <= 4; r++) {
+              for (let dy = -r; dy <= r; dy++) {
+                for (let dx = -r; dx <= r; dx++) {
+                  const nx = bx + dx;
+                  const ny = by + dy;
+                  if (nx >= 0 && nx < ch30.width && ny >= 0 && ny < ch30.height && !isOccupied(nx, ny)) {
+                    return [nx, ny];
+                  }
+                }
+              }
+            }
+            return [bx, by];
+          };
+          for (let s = 0; s < maxDep; s++) {
+            const existing = slots30[s];
+            if (existing && existing.faction === 'player') {
+              existing.hp = existing.maxHp;
+              existing.mp = existing.maxMp;
+              existing.poisonTurns = 0;
+              existing.paralyzeTurns = 0;
+              existing.silenceTurns = 0;
+              allPlayerUnits.push(existing);
+            } else if (!existing && party30[s]) {
+              const fallbackCoord: [number, number] = [22, 26];
+              const [rawX, rawY] = ch30.playerSlots[s] ?? fallbackCoord;
+              const [sx, sy] = findFreeNear(rawX, rawY);
+              const revived = createBattleUnitFromPartyMember(party30[s], s, sx, sy, gd30, 2);
+              slots30[s] = revived;
+              revivedUnits.push(revived);
+              allPlayerUnits.push(revived);
+            }
+          }
+        }
+
         this.host.setScreenFlashAlpha('#ffffff', 0);
+        if (allPlayerUnits.length > 0) {
+          await this.playRestHealOnUnits(revivedUnits.length > 0 ? revivedUnits : allPlayerUnits);
+        }
         await this.host.playDialogueIndex(2);
         await this.host.panCameraSmooth(22, 18, 380);
         await this.teleportSlotWithSparkles(24, 22, 18); // `#122 地魔神` steps down to central altar `(22, 18)`!
