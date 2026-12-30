@@ -620,19 +620,20 @@ export function initChapterSlots(
         continue;
       }
     }
-    // Skip fallen heroes (`member.fallen`) — they stay in roster until resurrected at Church Sanctuary!
-    let member: PartyMemberSave | undefined;
-    while (partyIdx < party.length) {
-      const cand = party[partyIdx++];
-      if (cand && (!cand.fallen || (cand.baseHeroId ?? cand.uid) === 0)) {
-        member = cand;
-        break;
-      }
-    }
-    if (!member) {
+    // Authentic FD2 rule: Fallen heroes (`member.fallen`) MUST be resurrected at the Church before they can fight!
+    // Even if selected in the deployment roster, a fallen hero does NOT spawn onto the battlefield (leaving their slot empty
+    // rather than auto-pulling an unselected reserve hero from the bench).
+    const cand = party[partyIdx++];
+    if (!cand) {
       slots[s] = null;
       continue;
     }
+    const candBaseHid = cand.baseHeroId ?? gd.unitDex[cand.uid]?.baseHeroId ?? cand.uid;
+    if (cand.fallen && candBaseHid !== 0) {
+      slots[s] = null;
+      continue;
+    }
+    const member = cand;
     const fallbackCoord: [number, number] = [Math.floor(chapter.width / 2), Math.max(0, chapter.height - 3)];
     const [sx, sy] = chapter.playerSlots[s] ?? chapter.playerSlots[0] ?? fallbackCoord;
     slots[s] = createBattleUnitFromPartyMember(member, s, sx, sy, gd, 2);

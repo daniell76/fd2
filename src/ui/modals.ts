@@ -515,6 +515,77 @@ export class ModalController {
     const campScreenKey: 'camp' | 'ending' | 'town' =
       campVariant === 2 ? 'town' : campVariant === 1 ? 'ending' : 'camp';
 
+    // Story-aligned HD Town & Camp-Only Hub selection + traced building silhouette outlines (320×200 logical space)
+    type HdHubKey = 'town_kingdom' | 'town_harbor' | 'town_snow' | 'town_volcano' | 'camp_field';
+    type BuildingZone = { outline: [number, number][]; doorstep: [number, number]; labelAnchor: [number, number] };
+    const hdHubKey: HdHubKey = isCampOnlyChapter
+      ? 'camp_field'
+      : shopIdx === 4 || shopIdx === 5
+        ? 'town_harbor'
+        : shopIdx >= 14 && shopIdx <= 16
+          ? 'town_snow'
+          : shopIdx === 24 || shopIdx === 25
+            ? 'town_volcano'
+            : 'town_kingdom';
+
+    const HD_HUB_ZONES: Record<HdHubKey, Partial<Record<number, BuildingZone>>> = {
+      town_kingdom: {
+        0: { outline: [[12, 48], [26, 18], [44, 12], [84, 8], [114, 44], [108, 82], [62, 96], [14, 72]], doorstep: [92, 74], labelAnchor: [62, 92] },
+        1: { outline: [[14, 132], [32, 108], [92, 98], [114, 126], [108, 162], [48, 186], [14, 162]], doorstep: [104, 146], labelAnchor: [62, 186] },
+        2: { outline: [[136, 4], [218, 4], [218, 74], [190, 74], [190, 38], [162, 38], [162, 74], [136, 74]], doorstep: [164, 68], labelAnchor: [176, 80] },
+        3: { outline: [[156, 144], [182, 114], [222, 106], [250, 144], [246, 174], [206, 196], [158, 176]], doorstep: [172, 172], labelAnchor: [204, 190] },
+        4: { outline: [[226, 64], [238, 40], [242, 20], [252, 0], [262, 20], [266, 40], [286, 32], [308, 58], [308, 96], [274, 112], [226, 94]], doorstep: [240, 96], labelAnchor: [268, 112] },
+        5: { outline: [[280, 146], [316, 146], [316, 192], [280, 192]], doorstep: [274, 158], labelAnchor: [294, 144] },
+      },
+      town_harbor: {
+        0: { outline: [[20, 38], [46, 16], [88, 10], [116, 42], [112, 78], [52, 88], [20, 76]], doorstep: [92, 72], labelAnchor: [66, 88] },
+        1: { outline: [[18, 144], [30, 104], [88, 96], [112, 126], [114, 166], [44, 186], [18, 166]], doorstep: [104, 148], labelAnchor: [64, 186] },
+        2: { outline: [[140, 22], [184, 32], [190, 82], [174, 80], [174, 48], [154, 44], [154, 76], [140, 74]], doorstep: [152, 72], labelAnchor: [164, 84] },
+        3: { outline: [[164, 126], [188, 100], [248, 130], [246, 168], [214, 184], [166, 162]], doorstep: [174, 162], labelAnchor: [206, 186] },
+        4: { outline: [[230, 66], [242, 40], [248, 14], [260, 36], [290, 46], [308, 68], [306, 98], [274, 114], [230, 94]], doorstep: [242, 96], labelAnchor: [270, 114] },
+        5: { outline: [[280, 146], [316, 146], [316, 192], [280, 192]], doorstep: [274, 158], labelAnchor: [294, 144] },
+      },
+      town_snow: {
+        0: { outline: [[20, 66], [44, 24], [74, 22], [112, 48], [108, 82], [70, 100], [22, 82]], doorstep: [92, 82], labelAnchor: [66, 98] },
+        1: { outline: [[10, 148], [38, 106], [104, 132], [104, 168], [56, 184], [12, 166]], doorstep: [98, 152], labelAnchor: [58, 186] },
+        2: { outline: [[136, 24], [160, 24], [162, 36], [194, 38], [196, 24], [214, 24], [214, 76], [188, 78], [188, 46], [162, 46], [160, 72], [136, 72]], doorstep: [164, 68], labelAnchor: [176, 80] },
+        3: { outline: [[168, 146], [196, 120], [214, 116], [248, 144], [246, 176], [218, 192], [170, 174]], doorstep: [174, 172], labelAnchor: [208, 190] },
+        4: { outline: [[230, 72], [244, 44], [252, 4], [264, 40], [286, 44], [308, 66], [306, 96], [274, 108], [230, 92]], doorstep: [240, 96], labelAnchor: [270, 110] },
+        5: { outline: [[280, 146], [316, 146], [316, 192], [280, 192]], doorstep: [274, 158], labelAnchor: [294, 144] },
+      },
+      town_volcano: {
+        0: { outline: [[14, 36], [46, 10], [82, 14], [116, 38], [116, 80], [60, 108], [14, 88]], doorstep: [92, 86], labelAnchor: [64, 104] },
+        1: { outline: [[16, 144], [32, 102], [78, 120], [96, 142], [94, 174], [52, 192], [16, 174]], doorstep: [92, 154], labelAnchor: [56, 190] },
+        2: { outline: [[146, 12], [182, 8], [214, 16], [214, 74], [198, 74], [198, 38], [166, 38], [166, 74], [146, 74]], doorstep: [170, 68], labelAnchor: [180, 80] },
+        3: { outline: [[162, 144], [182, 112], [214, 132], [240, 148], [240, 180], [208, 194], [164, 172]], doorstep: [168, 172], labelAnchor: [202, 190] },
+        4: { outline: [[236, 78], [246, 42], [260, 8], [272, 42], [298, 46], [314, 68], [312, 104], [278, 122], [236, 104]], doorstep: [244, 106], labelAnchor: [274, 122] },
+        5: { outline: [[280, 146], [316, 146], [316, 192], [280, 192]], doorstep: [274, 158], labelAnchor: [294, 144] },
+      },
+      camp_field: {
+        0: { outline: [[2, 104], [12, 62], [56, 28], [110, 60], [122, 108], [54, 138], [4, 126]], doorstep: [112, 114], labelAnchor: [62, 144] },
+        2: { outline: [[214, 88], [220, 16], [244, 6], [316, 38], [316, 124], [266, 148], [204, 116]], doorstep: [216, 126], labelAnchor: [262, 154] },
+      },
+    };
+
+    const getFacilityDoorstep = (fIdx: number): [number, number] => {
+      if (this.assets.isHdMode()) {
+        const z = HD_HUB_ZONES[hdHubKey][fIdx];
+        if (z) return z.doorstep;
+      }
+      return [CAMP_X_TABLE[campVariant][fIdx], CAMP_Y_TABLE[campVariant][fIdx]];
+    };
+
+    const pointInPolygon = (px: number, py: number, poly: [number, number][]): boolean => {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i];
+        const [xj, yj] = poly[j];
+        const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-6) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    };
+
     type CampViewMode = 'map' | 'party' | 'weapon' | 'item' | 'church' | 'secret';
     type ShopSubMode = 'buy' | 'sell' | 'equip';
     type TavernSubMode = 'gear' | 'status';
@@ -528,8 +599,9 @@ export class ModalController {
     let selectedMemberIdx = 0;
     let facilityIdx = 0; // 0..5 matching `Obj2 + 16683`
     let hoveredFacilityIdx: number | null = null;
-    let thorX = CAMP_X_TABLE[campVariant][0];
-    let thorY = CAMP_Y_TABLE[campVariant][0];
+    const [initThorX, initThorY] = getFacilityDoorstep(0);
+    let thorX = initThorX;
+    let thorY = initThorY;
     let thorDir = 0; // 0=Down/Front, 1=Left, 2=Up, 3=Right
     let walkAnim: {
       fromX: number;
@@ -709,8 +781,7 @@ export class ModalController {
 
     const walkThorToFacility = (targetIdx: number, enterOnArrive = false) => {
       const clamped = Math.max(0, Math.min(5, targetIdx));
-      const destX = CAMP_X_TABLE[campVariant][clamped];
-      const destY = CAMP_Y_TABLE[campVariant][clamped];
+      const [destX, destY] = getFacilityDoorstep(clamped);
       if (clamped === facilityIdx && !walkAnim) {
         if (enterOnArrive) {
           enterFacility(clamped);
@@ -818,13 +889,14 @@ export class ModalController {
           }
         }
       } else {
-        thorX = CAMP_X_TABLE[campVariant][facilityIdx];
-        thorY = CAMP_Y_TABLE[campVariant][facilityIdx];
+        const [dx, dy] = getFacilityDoorstep(facilityIdx);
+        thorX = dx;
+        thorY = dy;
         thorDir = 0;
       }
 
-      // 2. Draw 320x200 (or 1280x800 HD) Camp / Town background
-      const bgImg = this.assets.getScreenImage(campScreenKey);
+      // 2. Draw 320x200 (or 1280x800 HD) story-aligned Town / War Camp background
+      const bgImg = this.assets.getScreenImage(isHd ? hdHubKey : campScreenKey);
       if (bgImg) {
         ctx.drawImage(bgImg, 0, 0, bgImg.width, bgImg.height, 0, 0, targetW, targetH);
       } else {
@@ -832,35 +904,62 @@ export class ModalController {
         ctx.fillRect(0, 0, targetW, targetH);
       }
 
-      // 3. Draw facility doorstep markers & clickable labels ONLY for facilities available in this chapter
+      // 3. Draw building silhouette outline highlight (HD) or classic doorstep markers (1995 DOS) ONLY for available facilities
       const pulse = 0.5 + 0.5 * Math.sin(nowMs / 210);
       for (const fIdx of visibleFacilities) {
-        const fx = CAMP_X_TABLE[campVariant][fIdx] * scale;
-        const fy = CAMP_Y_TABLE[campVariant][fIdx] * scale;
+        const [doorX, doorY] = getFacilityDoorstep(fIdx);
+        const fx = doorX * scale;
+        const fy = doorY * scale;
         const boxPx = 24 * scale;
         const isSelected = fIdx === facilityIdx;
         const isHovered = fIdx === hoveredFacilityIdx;
         const meta = getFacilityMeta(fIdx);
+        const hdZone = isHd ? HD_HUB_ZONES[hdHubKey][fIdx] : undefined;
 
         ctx.save();
-        // Doorstep footring
-        if (isSelected || isHovered) {
-          ctx.strokeStyle = isSelected
-            ? `rgba(248, 214, 110, ${0.75 + 0.25 * pulse})`
-            : 'rgba(130, 210, 255, 0.85)';
-          ctx.lineWidth = Math.max(1.5, 1.8 * scale);
-          ctx.fillStyle = isSelected ? 'rgba(248, 204, 90, 0.20)' : 'rgba(120, 195, 255, 0.16)';
-          ctx.beginPath();
-          ctx.roundRect(fx - 2 * scale, fy - 2 * scale, boxPx + 4 * scale, boxPx + 4 * scale, 4 * scale);
-          ctx.fill();
-          ctx.stroke();
+        if (hdZone) {
+          // Highlight the actual building silhouette outline with a luminous glow (NO plain square box!)
+          if (isSelected || isHovered) {
+            ctx.beginPath();
+            hdZone.outline.forEach(([px, py], i) => {
+              if (i === 0) ctx.moveTo(px * scale, py * scale);
+              else ctx.lineTo(px * scale, py * scale);
+            });
+            ctx.closePath();
+            ctx.fillStyle = isSelected
+              ? `rgba(250, 212, 100, ${0.12 + 0.08 * pulse})`
+              : 'rgba(120, 205, 255, 0.14)';
+            ctx.fill();
+            ctx.shadowColor = isSelected ? 'rgba(255, 216, 96, 0.95)' : 'rgba(110, 205, 255, 0.92)';
+            ctx.shadowBlur = 14;
+            ctx.strokeStyle = isSelected
+              ? `rgba(255, 224, 118, ${0.84 + 0.16 * pulse})`
+              : 'rgba(145, 220, 255, 0.92)';
+            ctx.lineWidth = Math.max(2.5, 1.8 * scale);
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+          }
         } else {
-          ctx.strokeStyle = meta.enabled ? 'rgba(218, 182, 98, 0.42)' : 'rgba(140, 145, 160, 0.25)';
-          ctx.lineWidth = Math.max(1, 1 * scale);
-          ctx.strokeRect(fx, fy, boxPx, boxPx);
+          // Classic 1995 DOS doorstep square
+          if (isSelected || isHovered) {
+            ctx.strokeStyle = isSelected
+              ? `rgba(248, 214, 110, ${0.75 + 0.25 * pulse})`
+              : 'rgba(130, 210, 255, 0.85)';
+            ctx.lineWidth = Math.max(1.5, 1.8 * scale);
+            ctx.fillStyle = isSelected ? 'rgba(248, 204, 90, 0.20)' : 'rgba(120, 195, 255, 0.16)';
+            ctx.beginPath();
+            ctx.roundRect(fx - 2 * scale, fy - 2 * scale, boxPx + 4 * scale, boxPx + 4 * scale, 4 * scale);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.strokeStyle = meta.enabled ? 'rgba(218, 182, 98, 0.42)' : 'rgba(140, 145, 160, 0.25)';
+            ctx.lineWidth = Math.max(1, 1 * scale);
+            ctx.strokeRect(fx, fy, boxPx, boxPx);
+          }
         }
 
-        // Floating facility badge above/below doorstep
+        // Floating building nameplate badge
         const badgeText = meta.shortLabel;
         const fontPx = Math.round(9.5 * scale);
         ctx.font = `700 ${fontPx}px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`;
@@ -868,8 +967,10 @@ export class ModalController {
         const padX = 5 * scale;
         const badgeW = textW + padX * 2;
         const badgeH = 13 * scale;
-        const bx = Math.max(2 * scale, Math.min(targetW - badgeW - 2 * scale, fx + boxPx / 2 - badgeW / 2));
-        const by = fy >= 152 * scale ? fy - badgeH - 3 * scale : fy + boxPx + 2 * scale;
+        const anchorX = hdZone ? hdZone.labelAnchor[0] * scale : fx + boxPx / 2;
+        const anchorY = hdZone ? hdZone.labelAnchor[1] * scale - badgeH / 2 : fy >= 152 * scale ? fy - badgeH - 3 * scale : fy + boxPx + 2 * scale;
+        const bx = Math.max(2 * scale, Math.min(targetW - badgeW - 2 * scale, anchorX - badgeW / 2));
+        const by = Math.max(2 * scale, Math.min(targetH - badgeH - 2 * scale, anchorY));
 
         ctx.fillStyle = isSelected
           ? 'rgba(24, 18, 8, 0.92)'
@@ -1215,7 +1316,11 @@ export class ModalController {
             <div id="camp-active-facility-banner" class="panel-section" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:10px 14px;"></div>
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--ink-400);">
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                <span>${tr('移動索爾：方向鍵 ←/→ 或點擊帳篷 · Enter 進入設施', '移动索尔：方向键 ←/→ 或点击帐篷 · Enter 进入设施', 'Move Thor: Arrow Keys ←/→ or Click Tent · Enter to Operate')}:</span>
+                <span>${
+                  isCampOnlyChapter
+                    ? tr('移動索爾：方向鍵 ←/→ 或點擊營帳/出擊門 · Enter 進入', '移动索尔：方向键 ←/→ 或点击营帐/出击门 · Enter 进入', 'Move Thor: Arrow Keys ←/→ or Click Camp/Gate · Enter to Operate')
+                    : tr('移動索爾：方向鍵 ←/→ 或點擊建築 · Enter 進入設施', '移动索尔：方向键 ←/→ 或点击建筑 · Enter 进入设施', 'Move Thor: Arrow Keys ←/→ or Click Building · Enter to Operate')
+                }:</span>
                 ${quickChipsHtml}
               </div>
               ${secretHintText ? `<div style="color:var(--gold-300); font-size:11.5px;">${secretHintText}</div>` : ''}
@@ -1242,11 +1347,21 @@ export class ModalController {
             if (rect.width <= 0 || rect.height <= 0) return null;
             const nx = ((ev.clientX - rect.left) / rect.width) * 320;
             const ny = ((ev.clientY - rect.top) / rect.height) * 200;
+            if (this.assets.isHdMode()) {
+              // First check exact building silhouette polygons so clicking anywhere on a building selects it!
+              for (const fIdx of visibleFacilities) {
+                const zone = HD_HUB_ZONES[hdHubKey][fIdx];
+                if (zone && pointInPolygon(nx, ny, zone.outline)) {
+                  return fIdx;
+                }
+              }
+            }
             let bestIdx: number | null = null;
-            let bestDist = 42; // generous click radius around 24x24 tent doorstep & badge
+            let bestDist = 42; // generous click radius around doorstep & nameplate badge
             for (const fIdx of visibleFacilities) {
-              const cx = CAMP_X_TABLE[campVariant][fIdx] + 12;
-              const cy = CAMP_Y_TABLE[campVariant][fIdx] + 14;
+              const [dx, dy] = getFacilityDoorstep(fIdx);
+              const cx = dx + 12;
+              const cy = dy + 14;
               const d = Math.hypot(nx - cx, ny - cy);
               if (d < bestDist) {
                 bestDist = d;
@@ -1284,11 +1399,13 @@ export class ModalController {
       const gd = this.assets.gameData;
       const clsLabel = member.classNameZh ?? getUnitClassLabel(member.uid, member.classId, gd);
       const isHd = this.assets.isHdMode();
-      const roomScreenKey: 'tavern' | 'church' | 'shop' | 'weapon_shop' | 'secret_shop' =
+      const roomScreenKey: 'tavern' | 'camp_command_room' | 'church' | 'shop' | 'weapon_shop' | 'secret_shop' =
         activeTab === 'church'
           ? 'church'
           : activeTab === 'party'
-            ? 'tavern'
+            ? isCampOnlyChapter && isHd
+              ? 'camp_command_room'
+              : 'tavern'
             : activeTab === 'weapon'
               ? 'weapon_shop'
               : activeTab === 'secret'
@@ -2810,17 +2927,18 @@ export class ModalController {
     const getBaseHid = (p: PartyMemberSave) => p.baseHeroId ?? gd.unitDex[p.uid]?.baseHeroId ?? p.uid;
     const mandatoryIds = new Set(getMandatoryHeroIds(chapterId));
     const isMandatory = (p: PartyMemberSave) => mandatoryIds.has(getBaseHid(p));
-    const isSelectable = (p: PartyMemberSave) => !p.fallen || getBaseHid(p) === 0;
+    const isFallenHero = (p: PartyMemberSave) => Boolean(p.fallen && getBaseHid(p) !== 0);
+    const isAliveHero = (p: PartyMemberSave) => !isFallenHero(p);
 
-    // Preserve current party order as initial selection (mandatory first, then remaining living heroes up to maxDeploy)
+    // Preserve current party order as initial selection (mandatory living first, then remaining living heroes up to maxDeploy)
     const selectedSet = new Set<number>();
     for (let i = 0; i < party.length; i++) {
-      if (isSelectable(party[i]) && isMandatory(party[i])) {
+      if (isAliveHero(party[i]) && isMandatory(party[i])) {
         selectedSet.add(i);
       }
     }
     for (let i = 0; i < party.length && selectedSet.size < maxDeploy; i++) {
-      if (isSelectable(party[i]) && !selectedSet.has(i)) {
+      if (isAliveHero(party[i]) && !selectedSet.has(i)) {
         selectedSet.add(i);
       }
     }
@@ -2834,7 +2952,9 @@ export class ModalController {
 
     const render = () => {
       const selCount = selectedSet.size;
-      const aliveTotal = party.filter(isSelectable).length;
+      const aliveTotal = party.filter(isAliveHero).length;
+      const selectedFallenCount = Array.from(selectedSet).filter((i) => isFallenHero(party[i])).length;
+      const actualPlayableCount = selCount - selectedFallenCount;
       const isHd = this.assets.isHdMode();
 
       // Build deployment slot order map for visual numbering (#1..#16)
@@ -2849,18 +2969,28 @@ export class ModalController {
       const slotNumByIdx = new Map<number, number>();
       orderIndices.forEach((pIdx, pos) => slotNumByIdx.set(pIdx, pos + 1));
 
+      const fallenWarnHtml =
+        selectedFallenCount > 0
+          ? `<span class="deploy-fallen-warn">💀 ${tr(
+              `含 ${selectedFallenCount} 名未復活 → 實際出戰 ${actualPlayableCount} 人`,
+              `含 ${selectedFallenCount} 名未复活 → 实际出战 ${actualPlayableCount} 人`,
+              `${selectedFallenCount} fallen → ${actualPlayableCount} will spawn`
+            )}</span>`
+          : '';
+
       this.tabsEl.innerHTML = `
         <div class="deploy-select-header">
           <div class="deploy-select-counter">
             <span>${tr('出擊人數', '出击人数', 'Deployed')}:</span>
             <strong class="${selCount === maxDeploy ? 'full' : ''}">${selCount} / ${maxDeploy}</strong>
-            <span class="deploy-select-sub">(${tr(`共 ${aliveTotal} 名可用`, `共 ${aliveTotal} 名可用`, `${aliveTotal} available`)})</span>
+            <span class="deploy-select-sub">(${tr(`共 ${aliveTotal} 名存活`, `共 ${aliveTotal} 名存活`, `${aliveTotal} alive`)})</span>
+            ${fallenWarnHtml}
           </div>
           <div class="deploy-select-actions">
             <button class="btn btn-sm" id="deploy-auto-lv" type="button">⭐ ${tr('依等級選取', '依等级选取', 'Top Levels')}</button>
             <button class="btn btn-sm" id="deploy-clear-opt" type="button">🔄 ${tr('清空自選', '清空自选', 'Clear Optional')}</button>
-            <button class="btn btn-sm btn-gold" id="deploy-confirm-btn" type="button" ${selCount === 0 ? 'disabled' : ''}>
-              🚩 ${tr(`確認出擊 (${selCount}/${maxDeploy}) →`, `确认出击 (${selCount}/${maxDeploy}) →`, `Deploy (${selCount}/${maxDeploy}) →`)}
+            <button class="btn btn-sm btn-gold" id="deploy-confirm-btn" type="button" ${actualPlayableCount === 0 ? 'disabled' : ''}>
+              🚩 ${tr(`確認出擊 (${actualPlayableCount}/${maxDeploy}) →`, `确认出击 (${actualPlayableCount}/${maxDeploy}) →`, `Deploy (${actualPlayableCount}/${maxDeploy}) →`)}
             </button>
           </div>
         </div>
@@ -2868,8 +2998,8 @@ export class ModalController {
 
       const cardsHtml = party
         .map((m, idx) => {
-          const selectable = isSelectable(m);
-          const mandatory = selectable && isMandatory(m);
+          const fallen = isFallenHero(m);
+          const mandatory = !fallen && isMandatory(m);
           const selected = selectedSet.has(idx);
           const atCap = !selected && selCount >= maxDeploy;
           const portraitUrl = this.assets.portraitToDataUrl(m.portraitId, 0);
@@ -2880,8 +3010,10 @@ export class ModalController {
           const slotNum = slotNumByIdx.get(idx);
 
           let badgeHtml = `<span class="deploy-hero-badge reserve">${tr('待命', '待命', 'Reserve')}</span>`;
-          if (!selectable) {
-            badgeHtml = `<span class="deploy-hero-badge fallen">💀 ${tr('陣亡', '阵亡', 'Fallen')}</span>`;
+          if (fallen && selected) {
+            badgeHtml = `<span class="deploy-hero-badge fallen">💀 ${tr(`陣亡(不出戰) #${slotNum}`, `阵亡(不出战) #${slotNum}`, `Fallen (No Spawn) #${slotNum}`)}</span>`;
+          } else if (fallen) {
+            badgeHtml = `<span class="deploy-hero-badge fallen">💀 ${tr('陣亡・需教會復活', '阵亡・需教会复活', 'Fallen · Revive at Church')}</span>`;
           } else if (mandatory) {
             badgeHtml = `<span class="deploy-hero-badge mandatory">★ ${tr('必出', '必出', 'Locked')} #${slotNum}</span>`;
           } else if (selected) {
@@ -2891,11 +3023,13 @@ export class ModalController {
           return `
             <button
               type="button"
-              class="deploy-hero-card ${selected ? 'selected' : ''} ${mandatory ? 'mandatory' : ''} ${!selectable ? 'fallen' : ''} ${atCap ? 'at-cap' : ''}"
+              class="deploy-hero-card ${selected ? 'selected' : ''} ${mandatory ? 'mandatory' : ''} ${fallen ? 'fallen' : ''} ${atCap ? 'at-cap' : ''}"
               data-deploy-idx="${idx}"
-              ${!selectable ? 'disabled' : ''}
             >
-              <img class="deploy-hero-portrait ${isHd ? '' : 'pixel-crisp'}" src="${portraitUrl}" alt="" />
+              <div class="deploy-hero-portrait-wrap">
+                <img class="deploy-hero-portrait ${isHd ? '' : 'pixel-crisp'}" src="${portraitUrl}" alt="" />
+                ${fallen ? `<span class="deploy-fallen-skull" title="${tr('陣亡：需在教會復活才能上陣', '阵亡：需在教会复活才能上阵', 'Fallen: Revive at Church to deploy')}">💀</span>` : ''}
+              </div>
               <div class="deploy-hero-info">
                 <div class="deploy-hero-top">
                   <span class="deploy-hero-name">${name}</span>
@@ -2903,7 +3037,7 @@ export class ModalController {
                 </div>
                 <div class="deploy-hero-meta">${clsLabel} · <span>${lvLabel}</span></div>
                 <div class="deploy-hero-stats">
-                  <span>HP ${m.maxHp}</span>
+                  <span>HP ${fallen ? '0/' : ''}${m.maxHp}</span>
                   ${m.maxMp > 0 ? `<span>MP ${m.maxMp}</span>` : ''}
                   <span>AP ${m.baseAp}</span>
                   <span>DP ${m.baseDp}</span>
@@ -2918,9 +3052,9 @@ export class ModalController {
       this.bodyEl.innerHTML = `
         <div class="deploy-select-hint">
           ${tr(
-            `隊伍成員超過本章上限（${maxDeploy} 人），請點選要出擊的夥伴；金色「必出」角色為劇情強制出戰。`,
-            `队伍成员超过本章上限（${maxDeploy} 人），请点选要出击的伙伴；金色「必出」角色为剧情强制出战。`,
-            `Your roster exceeds this chapter's limit (${maxDeploy}). Click heroes to toggle deployment; gold Locked heroes are required for the story.`
+            `隊伍成員超過本章上限（${maxDeploy} 人），請點選要出擊的夥伴；金色「必出」角色為劇情強制出戰；💀 陣亡成員未在教會復活前即使選取也不會出現在戰場上。`,
+            `队伍成员超过本章上限（${maxDeploy} 人），请点选要出击的伙伴；金色「必出」角色为剧情强制出战；💀 阵亡成员未在教会复活前即使选取也不会出现在战场上。`,
+            `Your roster exceeds this chapter's limit (${maxDeploy}). Click heroes to toggle deployment; gold Locked heroes are required; 💀 Fallen heroes must be revived at the Church or they won't appear on the battlefield even if selected.`
           )}
         </div>
         <div class="deploy-select-grid">${cardsHtml}</div>
@@ -2929,14 +3063,14 @@ export class ModalController {
       this.tabsEl.querySelector('#deploy-auto-lv')?.addEventListener('click', () => {
         selectedSet.clear();
         for (let i = 0; i < party.length; i++) {
-          if (isSelectable(party[i]) && isMandatory(party[i])) selectedSet.add(i);
+          if (isAliveHero(party[i]) && isMandatory(party[i])) selectedSet.add(i);
         }
         const optIndices = party
           .map((m, i) => ({
             i,
             score: ((m.classId >= 9 && m.classId <= 24) || getBaseHid(m) === 28 ? 40 : 0) + m.level,
           }))
-          .filter((x) => isSelectable(party[x.i]) && !selectedSet.has(x.i))
+          .filter((x) => isAliveHero(party[x.i]) && !selectedSet.has(x.i))
           .sort((a, b) => b.score - a.score);
         for (const x of optIndices) {
           if (selectedSet.size >= maxDeploy) break;
@@ -2949,7 +3083,7 @@ export class ModalController {
       this.tabsEl.querySelector('#deploy-clear-opt')?.addEventListener('click', () => {
         selectedSet.clear();
         for (let i = 0; i < party.length; i++) {
-          if (isSelectable(party[i]) && isMandatory(party[i])) selectedSet.add(i);
+          if (isAliveHero(party[i]) && isMandatory(party[i])) selectedSet.add(i);
         }
         this.sound.playSfx('cancel');
         render();
@@ -2958,27 +3092,27 @@ export class ModalController {
       this.tabsEl.querySelector('#deploy-confirm-btn')?.addEventListener('click', () => {
         const chosen: PartyMemberSave[] = [];
         const reserve: PartyMemberSave[] = [];
-        const fallen: PartyMemberSave[] = [];
+        const fallenBench: PartyMemberSave[] = [];
         for (const idx of orderIndices) {
           chosen.push(party[idx]);
         }
         for (let i = 0; i < party.length; i++) {
           if (selectedSet.has(i)) continue;
-          if (isSelectable(party[i])) reserve.push(party[i]);
-          else fallen.push(party[i]);
+          if (isAliveHero(party[i])) reserve.push(party[i]);
+          else fallenBench.push(party[i]);
         }
         this.sound.playSfx('fanfare');
         this.closeBtn.style.display = 'inline-flex';
         this.hide();
-        onConfirm([...chosen, ...reserve, ...fallen]);
+        onConfirm([...chosen, ...reserve, ...fallenBench]);
       });
 
       this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-deploy-idx]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const idx = Number(btn.dataset.deployIdx);
           const m = party[idx];
-          if (!m || !isSelectable(m)) return;
-          if (isMandatory(m)) {
+          if (!m) return;
+          if (!isFallenHero(m) && isMandatory(m)) {
             this.sound.playSfx('cancel');
             return;
           }

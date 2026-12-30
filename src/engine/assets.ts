@@ -150,7 +150,7 @@ const GLYPH_HEX: Record<GlyphColor, string> = {
 };
 
 // Cache-busting version for HD Screens (`hd_screens/*.png`), HD Battle BGs (`hd_bgs/bg_*.png`), and HD VFX units
-export const HD_ASSET_VERSION = '?v=151';
+export const HD_ASSET_VERSION = '?v=152';
 
 // Battle Stage Background IDs repainted in HD (`public/assets/hd_bgs/bg_*.png`)
 const HD_REPAINTED_BG_IDS = new Set<number>([
@@ -414,19 +414,59 @@ export class AssetManager {
       | 'world'
       | 'ending'
       | 'gameover'
+      | 'town_kingdom'
+      | 'town_harbor'
+      | 'town_snow'
+      | 'town_volcano'
+      | 'camp_field'
+      | 'camp_command_room'
   ): string {
     if (this.editionMode === 'hd') {
       return `assets/hd_screens/${name}.png${HD_ASSET_VERSION}`;
     }
-    const classicName = name === 'weapon_shop' || name === 'secret_shop' ? 'shop' : name;
+    const classicName =
+      name === 'weapon_shop' || name === 'secret_shop'
+        ? 'shop'
+        : name === 'camp_command_room'
+          ? 'tavern'
+          : name === 'camp_field'
+            ? 'camp'
+            : name.startsWith('town_')
+              ? 'town'
+              : name;
     return `assets/screens/${classicName}.png`;
   }
 
-  getScreenImage(key: 'title' | 'shop' | 'tavern' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover'): HTMLImageElement {
+  getScreenImage(
+    key:
+      | 'title'
+      | 'shop'
+      | 'tavern'
+      | 'camp'
+      | 'town'
+      | 'church'
+      | 'world'
+      | 'ending'
+      | 'gameover'
+      | 'town_kingdom'
+      | 'town_harbor'
+      | 'town_snow'
+      | 'town_volcano'
+      | 'camp_field'
+      | 'camp_command_room'
+  ): HTMLImageElement {
     if (this.editionMode === 'hd' && this.hdScreens[key]) {
       return this.hdScreens[key];
     }
-    return this.screens[key];
+    const fallbackKey: 'title' | 'shop' | 'tavern' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover' =
+      key === 'camp_command_room'
+        ? 'tavern'
+        : key === 'camp_field'
+          ? 'camp'
+          : key.startsWith('town_')
+            ? 'town'
+            : (key as 'title' | 'shop' | 'tavern' | 'camp' | 'town' | 'church' | 'world' | 'ending' | 'gameover');
+    return this.screens[fallbackKey];
   }
 
   /**
@@ -586,6 +626,12 @@ export class AssetManager {
       ['world', `assets/hd_screens/world.png${HD_ASSET_VERSION}`],
       ['ending', `assets/hd_screens/ending.png${HD_ASSET_VERSION}`],
       ['gameover', `assets/hd_screens/gameover.png${HD_ASSET_VERSION}`],
+      ['town_kingdom', `assets/hd_screens/town_kingdom.png${HD_ASSET_VERSION}`],
+      ['town_harbor', `assets/hd_screens/town_harbor.png${HD_ASSET_VERSION}`],
+      ['town_snow', `assets/hd_screens/town_snow.png${HD_ASSET_VERSION}`],
+      ['town_volcano', `assets/hd_screens/town_volcano.png${HD_ASSET_VERSION}`],
+      ['camp_field', `assets/hd_screens/camp_field.png${HD_ASSET_VERSION}`],
+      ['camp_command_room', `assets/hd_screens/camp_command_room.png${HD_ASSET_VERSION}`],
     ];
     for (const [k, url] of hdScreenFiles) {
       loadImage(url)
