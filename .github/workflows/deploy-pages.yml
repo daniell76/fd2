@@ -51,18 +51,6 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: Deploy dist/ to Netlify (if secrets configured)
-        continue-on-error: true
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
-        run: |
-          if [ -n "$NETLIFY_AUTH_TOKEN" ] && [ -n "$NETLIFY_SITE_ID" ]; then
-            npx --yes netlify-cli deploy --prod --dir=dist --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN"
-          else
-            echo "Skipping Netlify deploy (add NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID repo secrets to enable)."
-          fi
-
       - name: Deploy dist/ to Cloudflare Workers (if secrets configured)
         continue-on-error: true
         env:
