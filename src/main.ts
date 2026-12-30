@@ -959,6 +959,124 @@ class FlameDragonWebApp {
       { passive: false }
     );
 
+    // Mobile / Tablet Touch Controls: 1-finger drag to pan map, 1-finger tap to select/act, 2-finger pinch to zoom!
+    let isTouchDragging = false;
+    let touchDragMoved = false;
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchCamStartX = 0;
+    let touchCamStartY = 0;
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+
+    this.battleCanvas.addEventListener(
+      'touchstart',
+      (ev) => {
+        if (ev.touches.length === 1) {
+          const t = ev.touches[0];
+          isTouchDragging = true;
+          touchDragMoved = false;
+          pinchStartDist = 0;
+          touchStartX = t.clientX;
+          touchStartY = t.clientY;
+          touchCamStartX = this.camX;
+          touchCamStartY = this.camY;
+          ev.preventDefault();
+        } else if (ev.touches.length === 2) {
+          const t0 = ev.touches[0];
+          const t1 = ev.touches[1];
+          isTouchDragging = false;
+          touchDragMoved = true;
+          pinchStartDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          pinchStartZoom = this.zoom;
+          ev.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+
+    this.battleCanvas.addEventListener(
+      'touchmove',
+      (ev) => {
+        if (ev.touches.length === 2 && pinchStartDist > 10 && !this.crossMenu.isActive()) {
+          ev.preventDefault();
+          const t0 = ev.touches[0];
+          const t1 = ev.touches[1];
+          const curDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          const targetZoom = Math.max(1.0, Math.min(4.0, pinchStartZoom * (curDist / pinchStartDist)));
+          const delta = targetZoom - this.zoom;
+          if (Math.abs(delta) >= 0.04) {
+            this.adjustZoom(delta);
+          }
+          return;
+        }
+        if (isTouchDragging && ev.touches.length === 1) {
+          ev.preventDefault();
+          const t = ev.touches[0];
+          const dx = t.clientX - touchStartX;
+          const dy = t.clientY - touchStartY;
+          if (Math.hypot(dx, dy) > 8) {
+            touchDragMoved = true;
+          }
+          if (touchDragMoved && !this.crossMenu.isActive()) {
+            this.camX = touchCamStartX - dx;
+            this.camY = touchCamStartY - dy;
+            this.clampCamera();
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    const endTouch = (ev: TouchEvent) => {
+      if (isTouchDragging && !touchDragMoved && ev.changedTouches.length > 0) {
+        const t = ev.changedTouches[0];
+        const rect = this.battleCanvas.getBoundingClientRect();
+        const cx = t.clientX - rect.left;
+        const cy = t.clientY - rect.top;
+        const tilePx = Math.round(24 * this.zoom);
+        if (this.crossMenu.isActive()) {
+          const handled = this.crossMenu.handleMouseClick(
+            cx,
+            cy,
+            -Math.round(this.camX),
+            -Math.round(this.camY),
+            tilePx,
+            this.battleCanvas.width,
+            this.battleCanvas.height,
+            performance.now()
+          );
+          if (handled) {
+            isTouchDragging = false;
+            pinchStartDist = 0;
+            return;
+          }
+        }
+        this.updateHoverTileFromMouse(t.clientX, t.clientY);
+        void this.handleTileClick(this.hoverTile[0], this.hoverTile[1]);
+      }
+      if (ev.touches.length === 0) {
+        isTouchDragging = false;
+        pinchStartDist = 0;
+      } else if (ev.touches.length === 1) {
+        // Transition smoothly from 2-finger pinch back to 1-finger pan
+        const t = ev.touches[0];
+        isTouchDragging = true;
+        touchDragMoved = true;
+        pinchStartDist = 0;
+        touchStartX = t.clientX;
+        touchStartY = t.clientY;
+        touchCamStartX = this.camX;
+        touchCamStartY = this.camY;
+      }
+    };
+
+    this.battleCanvas.addEventListener('touchend', endTouch, { passive: false });
+    this.battleCanvas.addEventListener('touchcancel', () => {
+      isTouchDragging = false;
+      pinchStartDist = 0;
+    });
+
     // Keyboard Shortcuts (ESC back/cycle + Cross Menu navigation + Map cursor/camera)
     window.addEventListener('keydown', (ev) => {
       // 1. If a generic modal (Overview / Save-Load / Codex / Chapter Select) is open, ESC closes it
