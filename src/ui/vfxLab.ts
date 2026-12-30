@@ -1574,10 +1574,7 @@ export class Modern25DCombatRenderer {
     //  - Enemy Bandit (#96): Top-Left (x = 0.25W, y = 0.67H), facing Down-Right (↘)
     //  - Hero Thor (#0): Bottom-Right (x = 0.72W, y = 0.90H on TAI), facing Up-Left (↖)
     // -------------------------------------------------------------------------
-    const isLeftColossalDragon =
-      this.vfxAssets.leftUnit.uid === 104 ||
-      this.vfxAssets.leftUnit.uid === 105 ||
-      this.vfxAssets.leftUnit.uid === 127;
+    const isLeftColossalDragon = this.isColossalTopLeftDragon(this.vfxAssets.leftUnit.uid);
     const banditHomeX = isLeftColossalDragon ? W * 0.28 : W * 0.25;
     const banditHomeY = isLeftColossalDragon ? H * 0.83 : H * 0.67;
     const thorHomeX = W * 0.71;
@@ -4928,14 +4925,18 @@ export class Modern25DCombatRenderer {
       ctx.translate(-W * 0.5 - camX, -H * 0.5 - camY);
 
       this.drawTerrainBackdrop(ctx, W, H, actorBgId, camX, camY, actorSpec.y);
-      this.drawGroundShadow(ctx, actorSpec.x, actorSpec.y, isHeroAtk ? 225 : 195);
-      this.renderCombatantWithBlend(
-        ctx,
-        actorPoses,
-        actorSpec,
-        isHeroAtk ? '#38bdf8' : '#ef4444',
-        actorDispSize
-      );
+      if (!isHeroAtk && this.isColossalTopLeftDragon(actorUnit.uid)) {
+        this.renderColossalTopLeftDragon(ctx, actorPoses, actorSpec, actorSpec.x, actorSpec.y, W, H);
+      } else {
+        this.drawGroundShadow(ctx, actorSpec.x, actorSpec.y, isHeroAtk ? 225 : 195);
+        this.renderCombatantWithBlend(
+          ctx,
+          actorPoses,
+          actorSpec,
+          isHeroAtk ? '#38bdf8' : '#ef4444',
+          actorDispSize
+        );
+      }
 
       // Render outgoing projectiles streaking off screen edge!
       const mPos = getMuzzlePos();
@@ -5099,8 +5100,9 @@ export class Modern25DCombatRenderer {
       ? `[3/3 Target Impact] ${targetUnit.nameEn} Solo · ${targetTerrain.en} (#${targetTerrain.id})`
       : `[3/3 目標受擊] ${targetUnit.nameZh} 獨屏 · ${targetTerrain.zh} (#${targetTerrain.id})`;
 
-    const targetHomeX = isHeroAtk ? W * 0.34 : W * 0.66;
-    const targetHomeY = isHeroAtk ? H * 0.72 : H * 0.88;
+    const isTargetColossalDragon = isHeroAtk && this.isColossalTopLeftDragon(targetUnit.uid);
+    const targetHomeX = isTargetColossalDragon ? W * 0.24 : isHeroAtk ? W * 0.34 : W * 0.66;
+    const targetHomeY = isTargetColossalDragon ? H * 0.58 : isHeroAtk ? H * 0.72 : H * 0.88;
     const impactY = targetHomeY - (isHeroAtk ? 185 : 220);
     const impactX = targetHomeX + (isHeroAtk ? 25 : -25);
 
@@ -5228,19 +5230,25 @@ export class Modern25DCombatRenderer {
     ctx.translate(-W * 0.5, -H * 0.5);
 
     this.drawTerrainBackdrop(ctx, W, H, targetBgId, 0, 0, targetHomeY);
-    this.drawGroundShadow(ctx, targetSpec.x, targetSpec.y, isHeroAtk ? 210 : 225);
-
-    if (shockwaveProgress >= 0 && shockwaveProgress <= 1 && this.config.enableHitStopAndSparks) {
-      this.drawGroundShockwave(ctx, impactX, targetHomeY - 12, shockwaveProgress);
+    if (!isTargetColossalDragon) {
+      this.drawGroundShadow(ctx, targetSpec.x, targetSpec.y, isHeroAtk ? 210 : 225);
     }
 
-    this.renderCombatantWithBlend(
-      ctx,
-      targetPoses,
-      targetSpec,
-      isHeroAtk ? '#ef4444' : '#38bdf8',
-      Math.round((isHeroAtk ? 610 : 700) * (targetUnit.displayScale ?? 1))
-    );
+    if (shockwaveProgress >= 0 && shockwaveProgress <= 1 && this.config.enableHitStopAndSparks) {
+      this.drawGroundShockwave(ctx, impactX, isTargetColossalDragon ? H * 0.76 : targetHomeY - 12, shockwaveProgress);
+    }
+
+    if (isTargetColossalDragon) {
+      this.renderColossalTopLeftDragon(ctx, targetPoses, targetSpec, targetHomeX, targetHomeY, W, H);
+    } else {
+      this.renderCombatantWithBlend(
+        ctx,
+        targetPoses,
+        targetSpec,
+        isHeroAtk ? '#ef4444' : '#38bdf8',
+        Math.round((isHeroAtk ? 610 : 700) * (targetUnit.displayScale ?? 1))
+      );
+    }
 
     // Render all arriving projectiles streaking in horizontally from the edge into the target's torso!
     const approachSpan = isArrowVolley3 ? 0.115 : isSniperVolley3 ? 0.13 : 0.17;
@@ -5968,7 +5976,10 @@ export class Modern25DCombatRenderer {
         ctx.fillRect(-140, -140, W + 280, H + 280);
       }
 
-      this.drawGroundShadow(ctx, enemySpec.x, enemySpec.y, 210);
+      const isTargetColossalDragon = this.isColossalTopLeftDragon(target.uid);
+      if (!isTargetColossalDragon) {
+        this.drawGroundShadow(ctx, enemySpec.x, enemySpec.y, 210);
+      }
       this.drawGroundShadow(ctx, heroSpec.x, heroSpec.y, 230);
 
       // #019 Stage A (F2..F3): Towering vertical solar ignition column & pulsing ground pressure rings behind Rodman!
@@ -6067,7 +6078,11 @@ export class Modern25DCombatRenderer {
         ctx.restore();
       }
 
-      this.renderCombatantWithBlend(ctx, targetPoses, enemySpec, '#ef4444', targetDisp);
+      if (isTargetColossalDragon) {
+        this.renderColossalTopLeftDragon(ctx, targetPoses, enemySpec, banditHomeX, banditHomeY, W, H);
+      } else {
+        this.renderCombatantWithBlend(ctx, targetPoses, enemySpec, '#ef4444', targetDisp);
+      }
 
       if (strobeIdx >= 0) {
         const isGold = strobeIdx === 0;
@@ -6429,8 +6444,9 @@ export class Modern25DCombatRenderer {
     this.activeStageBadge = isEn
       ? `[3/3 Impact: ${skillName}] ${target.nameEn} · ${enemyTerrain.en}`
       : `[3/3 目標受擊：${skillName}] ${target.nameZh} · ${enemyTerrain.zh}`;
-    const tx = W * 0.36;
-    const ty = H * 0.72;
+    const isTargetColossalDragon = this.isColossalTopLeftDragon(target.uid);
+    const tx = isTargetColossalDragon ? W * 0.24 : W * 0.36;
+    const ty = isTargetColossalDragon ? H * 0.58 : H * 0.72;
     // Exact missile speed = 6.8 px/ms matching Stage 2 transit!
     // Leading edge enters W + 60 at t=0 and collides with Bandit (tx = 576) at ~160ms (p3 ~ 0.127)!
     const hitAt = sk.mode === 'sky_pillar' ? 0.30 : 0.125;
@@ -6471,7 +6487,9 @@ export class Modern25DCombatRenderer {
     ctx.save();
     ctx.translate(shake ? (Math.random() - 0.5) * shake * 2 : 0, shake ? (Math.random() - 0.5) * shake * 1.4 : 0);
     this.drawTerrainBackdrop(ctx, W, H, enemyBgId, 0, 0, ty);
-    this.drawGroundShadow(ctx, enemySpec.x, enemySpec.y, 210);
+    if (!isTargetColossalDragon) {
+      this.drawGroundShadow(ctx, enemySpec.x, enemySpec.y, 210);
+    }
     if (sk.mode === 'sky_pillar' && p3 < 0.85) {
       // Expanding golden seal circle on the earth under target (DOS F11-F13!)
       const sealP = Math.min(1, p3 / 0.30);
@@ -6489,7 +6507,11 @@ export class Modern25DCombatRenderer {
       ctx.fill();
       ctx.restore();
     }
-    this.renderCombatantWithBlend(ctx, targetPoses, enemySpec, '#ef4444', targetDisp);
+    if (isTargetColossalDragon) {
+      this.renderColossalTopLeftDragon(ctx, targetPoses, enemySpec, tx, ty, W, H);
+    } else {
+      this.renderCombatantWithBlend(ctx, targetPoses, enemySpec, '#ef4444', targetDisp);
+    }
 
     if (sk.mode === 'sonic_crescent') {
       // Midi's EXACT painted F5 sonic wave at IDENTICAL Stage-2 blistering speed (6.8 px/ms)!
@@ -6634,11 +6656,15 @@ export class Modern25DCombatRenderer {
       !useDedicatedChant &&
       caster.rangedSkill?.mode === 'hero_chant' &&
       this.vfxAssets.thorRangedPoses.length >= 6;
+    const isCasterColossalDragon = !isRightCaster && this.isColossalTopLeftDragon(caster.uid);
+    const useDragonCastStrip = isCasterColossalDragon && this.vfxAssets.banditRangedPoses.length >= 6;
     const casterPoses = useDedicatedChant
       ? this.vfxAssets.thorChantPoses
       : useHeroChantStrip
         ? this.vfxAssets.thorRangedPoses
-        : this.getActivePoseList(isRightCaster ? 'thor' : 'bandit');
+        : useDragonCastStrip
+          ? this.vfxAssets.banditRangedPoses
+          : this.getActivePoseList(isRightCaster ? 'thor' : 'bandit');
     const targetPoses = this.getActivePoseList(isRightCaster ? 'bandit' : 'thor');
     const casterMaxIdx = Math.max(1, casterPoses.length - 1);
 
@@ -6651,8 +6677,8 @@ export class Modern25DCombatRenderer {
         ? `[1/2 Spell Chant: ${spellName}] ${caster.nameEn} Solo · ${casterTerrain.en} (#${casterTerrain.id})`
         : `[1/2 法術詠唱：${spellName}] ${caster.nameZh} 獨屏 · ${casterTerrain.zh} (#${casterTerrain.id})`;
 
-      const casterHomeX = isRightCaster ? W * 0.63 : W * 0.37;
-      const casterHomeY = isRightCaster ? H * 0.89 : H * 0.78;
+      const casterHomeX = isCasterColossalDragon ? W * 0.30 : isRightCaster ? W * 0.63 : W * 0.37;
+      const casterHomeY = isCasterColossalDragon ? H * 0.66 : isRightCaster ? H * 0.89 : H * 0.78;
       const casterSpec: PoseRenderSpec = {
         primaryIdx: 0,
         x: casterHomeX,
@@ -6666,7 +6692,7 @@ export class Modern25DCombatRenderer {
         dashDirY: 0,
       };
 
-      if (useDedicatedChant || useHeroChantStrip) {
+      if (useDedicatedChant || useHeroChantStrip || useDragonCastStrip) {
         this.setContinuousFrame(casterSpec, Math.min(5, p * 5.25), 5);
       } else if (srcMode === 'omni_video') {
         this.setContinuousFrame(casterSpec, Math.min(casterMaxIdx, p * (casterMaxIdx + 0.4)), casterMaxIdx);
@@ -6722,16 +6748,20 @@ export class Modern25DCombatRenderer {
       this.drawTerrainBackdrop(ctx, W, H, casterBgId, camX, camY, casterHomeY);
 
       // Rotating 3D Perspective Arcane/Holy/Fire Magic Circle beneath Caster!
-      this.drawMagicCastCircle(ctx, casterHomeX, casterHomeY - 12, p, element);
+      this.drawMagicCastCircle(ctx, casterHomeX, isCasterColossalDragon ? H * 0.78 : casterHomeY - 12, p, element);
 
-      this.drawGroundShadow(ctx, casterSpec.x, casterSpec.y, 215);
-      this.renderCombatantWithBlend(
-        ctx,
-        casterPoses,
-        casterSpec,
-        element === 'holy' ? '#fde047' : '#f97316',
-        Math.round((isRightCaster ? 720 : 620) * (caster.displayScale ?? 1))
-      );
+      if (isCasterColossalDragon) {
+        this.renderColossalTopLeftDragon(ctx, casterPoses, casterSpec, casterHomeX, casterHomeY, W, H);
+      } else {
+        this.drawGroundShadow(ctx, casterSpec.x, casterSpec.y, 215);
+        this.renderCombatantWithBlend(
+          ctx,
+          casterPoses,
+          casterSpec,
+          element === 'holy' ? '#fde047' : '#f97316',
+          Math.round((isRightCaster ? 720 : 620) * (caster.displayScale ?? 1))
+        );
+      }
 
       // Authentic `#09 咒殺術` (Death Curse): Towering Crimson Grim Reaper materializes prominently beside the caster
       // in Stage 1 (drawn AFTER the caster so neither hides the other!), then Stage 2 strikes the target with the skull pillar!
@@ -6788,8 +6818,9 @@ export class Modern25DCombatRenderer {
       ? `[2/2 ${spellName} Impact] ${target.nameEn} Solo · ${targetTerrain.en} (#${targetTerrain.id})`
       : `[2/2 ${spellName} 轟擊] ${target.nameZh} 獨屏 · ${targetTerrain.zh} (#${targetTerrain.id})`;
 
-    const targetHomeX = isRightCaster ? W * 0.42 : W * 0.60;
-    const targetHomeY = isRightCaster ? H * 0.75 : H * 0.88;
+    const isTargetColossalDragon = isRightCaster && this.isColossalTopLeftDragon(target.uid);
+    const targetHomeX = isTargetColossalDragon ? W * 0.25 : isRightCaster ? W * 0.42 : W * 0.60;
+    const targetHomeY = isTargetColossalDragon ? H * 0.60 : isRightCaster ? H * 0.75 : H * 0.88;
     const slideP = Math.min(1, s2 / 190);
     const slideEase = 1 - Math.pow(1 - slideP, 3);
     const slideOffsetX = (isRightCaster ? -260 : 260) * (1 - slideEase);
@@ -6891,16 +6922,17 @@ export class Modern25DCombatRenderer {
 
     const isFullScreenSupportSummon = Boolean(spellEntry && spellEntry.id >= 33 && spellEntry.id <= 35);
     this.drawTerrainBackdrop(ctx, W, H, targetBgId, 0, 0, targetHomeY);
-    if (!isFullScreenSupportSummon) {
+    if (!isFullScreenSupportSummon && !isTargetColossalDragon) {
       this.drawGroundShadow(ctx, targetSpec.x, targetSpec.y, 210);
     }
 
     // Back-layer magic seal beneath Target
+    const targetGroundY = isTargetColossalDragon ? H * 0.76 : targetHomeY;
     if (spellP >= 0) {
-      this.drawMagicCastCircle(ctx, targetHomeX, targetHomeY - 12, spellP, element);
+      this.drawMagicCastCircle(ctx, targetHomeX, targetGroundY - 12, spellP, element);
     }
     if (shockwaveProgress >= 0 && shockwaveProgress <= 1 && this.config.enableHitStopAndSparks) {
-      this.drawGroundShockwave(ctx, targetHomeX, targetHomeY - 10, shockwaveProgress);
+      this.drawGroundShockwave(ctx, targetHomeX, targetGroundY - 10, shockwaveProgress);
     }
 
     // Back-layer Phase B HD spell pillars / orbiting spheres wrapping BEHIND Target (3D depth layering!)
@@ -6911,13 +6943,17 @@ export class Modern25DCombatRenderer {
     // Pure full-screen support/debuff summons (#33 風妖精, #34 破壞神, #35 暗邪鬼) showcase the summoned entity alone
     // without rendering a dummy lead ally (e.g. Thor in slot 0) standing awkwardly in the background!
     if (!isFullScreenSupportSummon) {
-      this.renderCombatantWithBlend(
-        ctx,
-        targetPoses,
-        targetSpec,
-        '#ef4444',
-        Math.round((isRightCaster ? 620 : 720) * (target.displayScale ?? 1))
-      );
+      if (isTargetColossalDragon) {
+        this.renderColossalTopLeftDragon(ctx, targetPoses, targetSpec, targetHomeX, targetHomeY, W, H);
+      } else {
+        this.renderCombatantWithBlend(
+          ctx,
+          targetPoses,
+          targetSpec,
+          '#ef4444',
+          Math.round((isRightCaster ? 620 : 720) * (target.displayScale ?? 1))
+        );
+      }
     }
 
     // Front-layer Phase B HD elemental spell / summon cutaway VFX (all 25 FDOTHER.DAT strips)!
@@ -6954,6 +6990,10 @@ export class Modern25DCombatRenderer {
     }
 
     this.drawModernDualHud(ctx, W, H);
+  }
+
+  private isColossalTopLeftDragon(uid: number): boolean {
+    return uid === 104 || uid === 105 || uid === 127;
   }
 
   private renderColossalTopLeftDragon(
