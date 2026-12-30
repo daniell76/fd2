@@ -196,8 +196,10 @@ export class SoundEngine {
     if (!this.ctx || !this.musicGain) return null;
     if (!this.musicAnalyser) {
       this.musicAnalyser = this.ctx.createAnalyser();
-      this.musicAnalyser.fftSize = 256;
-      this.musicAnalyser.smoothingTimeConstant = 0.78;
+      this.musicAnalyser.fftSize = 1024;
+      this.musicAnalyser.minDecibels = -82;
+      this.musicAnalyser.maxDecibels = -18;
+      this.musicAnalyser.smoothingTimeConstant = 0.76;
       this.musicGain.connect(this.musicAnalyser);
     }
     return this.musicAnalyser;

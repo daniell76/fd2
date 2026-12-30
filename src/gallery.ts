@@ -672,8 +672,10 @@ class MappingGalleryApp {
           this.hdAudioCtx = new AudioCtx();
           const src = this.hdAudioCtx.createMediaElementSource(this.hdAudioEl);
           this.hdAudioAnalyser = this.hdAudioCtx.createAnalyser();
-          this.hdAudioAnalyser.fftSize = 256;
-          this.hdAudioAnalyser.smoothingTimeConstant = 0.76;
+          this.hdAudioAnalyser.fftSize = 1024;
+          this.hdAudioAnalyser.minDecibels = -82;
+          this.hdAudioAnalyser.maxDecibels = -18;
+          this.hdAudioAnalyser.smoothingTimeConstant = 0.74;
           src.connect(this.hdAudioAnalyser);
           this.hdAudioAnalyser.connect(this.hdAudioCtx.destination);
         }
@@ -2194,20 +2196,28 @@ class MappingGalleryApp {
     if (analyser && (isPlayingHd || isPlayingClassic)) {
       const bins = new Uint8Array(analyser.frequencyBinCount);
       analyser.getByteFrequencyData(bins);
-      const maxBin = Math.min(bins.length - 1, 96);
+      const sampleRate = analyser.context.sampleRate || 48000;
+      const hzPerBin = sampleRate / analyser.fftSize;
+      // Logarithmic frequency bands from 55 Hz to 14,500 Hz (skipping bin 0 DC offset / sub-bass rumble!)
+      const minHz = 55;
+      const maxHz = Math.min(14500, sampleRate * 0.45);
       for (let i = 0; i < bands; i++) {
-        const t0 = Math.pow(i / bands, 1.35);
-        const t1 = Math.pow((i + 1) / bands, 1.35);
-        const b0 = Math.floor(t0 * maxBin);
-        const b1 = Math.max(b0 + 1, Math.ceil(t1 * maxBin));
+        const f0 = minHz * Math.pow(maxHz / minHz, i / bands);
+        const f1 = minHz * Math.pow(maxHz / minHz, (i + 1) / bands);
+        const b0 = Math.max(1, Math.floor(f0 / hzPerBin));
+        const b1 = Math.max(b0 + 1, Math.ceil(f1 / hzPerBin));
         let sum = 0;
         let cnt = 0;
         for (let b = b0; b < b1 && b < bins.length; b++) {
           sum += bins[b];
           cnt++;
         }
-        const trebleBoost = 1.0 + (i / bands) * 0.45;
-        const raw = cnt > 0 ? Math.min(1, (sum / cnt / 230) * trebleBoost) : 0;
+        // Hi-Fi pink-noise equalization tilt: attenuate heavy sub-bass (0.62x at 60Hz) and lift treble (1.28x)
+        // + gamma curve (1.35) so kick drums and basslines bounce rhythmically instead of pinning the bottom bars!
+        const frac = i / Math.max(1, bands - 1);
+        const tilt = 0.62 + frac * 0.66;
+        const linear = cnt > 0 ? Math.min(1, (sum / cnt / 255) * tilt) : 0;
+        const raw = Math.pow(linear, 1.35);
         this.eqLevels[i] = raw > this.eqLevels[i] ? raw : Math.max(0, this.eqLevels[i] - 0.045);
         if (this.eqLevels[i] > this.eqPeaks[i]) {
           this.eqPeaks[i] = this.eqLevels[i];
