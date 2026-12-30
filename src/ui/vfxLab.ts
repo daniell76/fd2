@@ -9986,6 +9986,12 @@ export async function mountVfxLabInGallery(
           <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 13px; color: #fde047; cursor: pointer;">
             <input type="checkbox" id="vfx-chk-slowmo" /> 🐢 ${tr('0.32x 慢動作檢視', '0.32x 慢动作检视', '0.32x Slow-Mo')}
           </label>
+          <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 13px; color: #93c5fd; cursor: pointer;">
+            <input type="checkbox" id="vfx-chk-loop" /> 🔁 ${tr('循環播放', '循环播放', 'Loop')}
+          </label>
+          <button class="gal-btn sm" id="vfx-btn-replay" type="button" style="margin-left: 4px;">
+            ▶ ${tr('重播', '重播', 'Replay')}
+          </button>
         </div>
 
         <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: #cbd5e1;">
@@ -10722,14 +10728,33 @@ export async function mountVfxLabInGallery(
   let rafId = 0;
   let lastTime = performance.now();
 
+  const chkLoop = container.querySelector('#vfx-chk-loop') as HTMLInputElement | null;
+  const btnReplay = container.querySelector('#vfx-btn-replay') as HTMLButtonElement | null;
+  let loopEnabled = false;
+  chkLoop?.addEventListener('change', () => {
+    loopEnabled = chkLoop.checked;
+    if (loopEnabled && renderer.isFinished()) {
+      renderer.startScenario(activeScenario);
+    }
+  });
+  btnReplay?.addEventListener('click', () => {
+    renderer.startScenario(activeScenario);
+  });
+
   const loop = (now: number) => {
     if (disposed || !document.body.contains(canvas)) return;
     const dt = now - lastTime;
     lastTime = now;
     if (renderer.isFinished()) {
-      renderer.startScenario(activeScenario);
+      if (loopEnabled) {
+        renderer.startScenario(activeScenario);
+        renderer.stepAndRender(ctx, dt, splitCompare);
+      } else {
+        renderer.stepAndRender(ctx, 0, splitCompare);
+      }
+    } else {
+      renderer.stepAndRender(ctx, dt, splitCompare);
     }
-    renderer.stepAndRender(ctx, dt, splitCompare);
     rafId = requestAnimationFrame(loop);
   };
   rafId = requestAnimationFrame(loop);
