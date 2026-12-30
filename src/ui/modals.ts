@@ -1005,28 +1005,30 @@ export class ModalController {
         false
       );
 
-      // 5. Draw authentic FD2.EXE top signboard (`L187850..187897`: `sysStrings[495 + facilityIdx]`)
-      const activeMeta = getFacilityMeta(facilityIdx);
-      ctx.save();
-      const signW = 148 * scale;
-      const signH = 22 * scale;
-      const signX = Math.round((targetW - signW) / 2);
-      const signY = 6 * scale;
-      ctx.fillStyle = 'rgba(11, 15, 26, 0.88)';
-      ctx.strokeStyle = 'rgba(232, 190, 96, 0.85)';
-      ctx.lineWidth = Math.max(1, 1.4 * scale);
-      ctx.beginPath();
-      ctx.roundRect(signX, signY, signW, signH, 4 * scale);
-      ctx.fill();
-      ctx.stroke();
+      // 5. Classic 1995 DOS top signboard (hidden in HD mode where hovered/active buildings show their own nameplate)
+      if (!isHd) {
+        const activeMeta = getFacilityMeta(facilityIdx);
+        ctx.save();
+        const signW = 148 * scale;
+        const signH = 22 * scale;
+        const signX = Math.round((targetW - signW) / 2);
+        const signY = 6 * scale;
+        ctx.fillStyle = 'rgba(11, 15, 26, 0.88)';
+        ctx.strokeStyle = 'rgba(232, 190, 96, 0.85)';
+        ctx.lineWidth = Math.max(1, 1.4 * scale);
+        ctx.beginPath();
+        ctx.roundRect(signX, signY, signW, signH, 4 * scale);
+        ctx.fill();
+        ctx.stroke();
 
-      if (activeMeta.sysGlyphs.length > 0) {
-        const glyphW = this.assets.measureGlyphs(activeMeta.sysGlyphs, activeMeta.shortLabel, scale);
-        const gx = Math.round(signX + (signW - glyphW) / 2);
-        const gy = Math.round(signY + (signH - 16 * scale) / 2);
-        this.assets.drawGlyphs(ctx, activeMeta.sysGlyphs, gx, gy, 'gold', scale, true, activeMeta.shortLabel);
+        if (activeMeta.sysGlyphs.length > 0) {
+          const glyphW = this.assets.measureGlyphs(activeMeta.sysGlyphs, activeMeta.shortLabel, scale);
+          const gx = Math.round(signX + (signW - glyphW) / 2);
+          const gy = Math.round(signY + (signH - 16 * scale) / 2);
+          this.assets.drawGlyphs(ctx, activeMeta.sysGlyphs, gx, gy, 'gold', scale, true, activeMeta.shortLabel);
+        }
+        ctx.restore();
       }
-      ctx.restore();
     };
 
     const startCampLoop = () => {
