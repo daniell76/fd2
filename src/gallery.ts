@@ -710,7 +710,9 @@ class MappingGalleryApp {
     ];
 
     const renderGroup = (g: (typeof groups)[number]) => {
-      const items = catalog.filter((t) => t.group === g.id);
+      const items = catalog
+        .filter((t) => t.group === g.id)
+        .sort((a, b) => a.sourceIndex - b.sourceIndex);
       return `
         <section style="margin-bottom:22px;">
           <h3 style="margin:0 0 10px 0; font-size:14px; color:#f0c869; letter-spacing:0.03em;">${g.label}</h3>
