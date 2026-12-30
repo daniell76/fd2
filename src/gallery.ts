@@ -30,7 +30,7 @@ import {
 } from './ui/battleStage';
 import { mountVfxLabInGallery } from './ui/vfxLab';
 
-type GalleryTab = 'duel' | 'vfx_lab' | 'catalog' | 'chapters';
+type GalleryTab = 'duel' | 'vfx_lab' | 'catalog' | 'chapters' | 'music';
 type EnemyListFilter = 'enemy_boss' | 'all_battlefield';
 type HeroListFilter = 'heroes_32' | 'battlefield_allies_npcs' | 'non_battlefield_npcs';
 type CatalogSubTab = 'items' | 'spells' | 'classes';
@@ -78,12 +78,16 @@ class MappingGalleryApp {
   private lastRafMs = performance.now();
   private syncSeq = 0;
 
-  // Catalog & Chapter Validation Tabs
+  // Catalog, Chapter & Music Jukebox Tabs
   private catalogSubTab: CatalogSubTab = 'items';
   private itemCategoryFilter: 'all' | 'weapon' | 'armor' | 'consumable' | 'special' = 'all';
   private catalogSearch = '';
   private selectedChapterId = 0;
   private loadedChapter: ChapterData | null = null;
+  private musicMode: 'hd' | 'classic' = 'hd';
+  private activeMusicSourceIdx: number | null = null;
+  private musicLoop = true;
+  private hdAudioEl: HTMLAudioElement | null = null;
 
   private rootEl!: HTMLElement;
 
@@ -121,6 +125,7 @@ class MappingGalleryApp {
       this.refactoredVfxUids = new Set(vfxManifestRes.units.map((u: { uid: number }) => Number(u.uid)));
     }
     this.sound.setSfxBanks(this.assets.sfxBanks);
+    this.sound.setTracks(this.assets.musicTracks);
 
     // Support URL deep-links (`?hero=9&tier=41&enemy=90&init=hero&move=magic&spell=2&lang=en`)
     const params = new URLSearchParams(window.location.search);
@@ -130,7 +135,7 @@ class MappingGalleryApp {
     }
     this.applyLocaleToGalleryData();
     const tabParam = params.get('tab');
-    if (tabParam === 'catalog' || tabParam === 'chapters' || tabParam === 'vfx_lab') {
+    if (tabParam === 'catalog' || tabParam === 'chapters' || tabParam === 'vfx_lab' || tabParam === 'music') {
       this.activeTab = tabParam;
     } else if (params.get('vfx') === '1') {
       this.activeTab = 'vfx_lab';
@@ -493,6 +498,9 @@ class MappingGalleryApp {
             <button class="gal-btn ${this.activeTab === 'chapters' ? 'active' : ''}" data-gtab="chapters" type="button">
               ${tr('33 章對話與出場驗證', '33 章对话与出场验证', '33 Chapters Dialogue & Spawns')}
             </button>
+            <button class="gal-btn ${this.activeTab === 'music' ? 'active' : ''}" data-gtab="music" type="button" style="border-color:#c084fc;">
+              🎵 ${tr('音樂鑑賞 (23 首)', '音乐鉴赏 (23 首)', 'Music Jukebox (23)')}
+            </button>
             <div style="display:inline-flex; gap:3px; align-items:center; padding:2px 4px; border-radius:6px; background:var(--bg-deep); border:1px solid var(--border-subtle);" aria-label="Language Switcher">
               ${SUPPORTED_LOCALES.map(
                 (loc) =>
@@ -584,9 +592,227 @@ class MappingGalleryApp {
       });
     } else if (this.activeTab === 'catalog') {
       this.renderCatalogTab(container);
+    } else if (this.activeTab === 'music') {
+      this.renderMusicTab(container);
     } else {
       this.renderChaptersTab(container);
     }
+  }
+
+  private getMusicCatalog(): Array<{
+    sourceIndex: number;
+    group: 'battle' | 'hd_biome' | 'town_story' | 'fanfare';
+    titleZhTw: string;
+    titleZhCn: string;
+    titleEn: string;
+    usageZhTw: string;
+    usageZhCn: string;
+    usageEn: string;
+    hdOnly?: boolean;
+    oneShot?: boolean;
+  }> {
+    return [
+      { sourceIndex: 27, group: 'hd_biome', hdOnly: true, titleZhTw: '傳說的終章（終戰交響曲）', titleZhCn: '传说的终章（终战交响曲）', titleEn: 'End of the Legend (Final Battle Symphony)', usageZhTw: '第 30 章 傳說的終章 · 科幻與魔幻史詩決戰', usageZhCn: '第 30 章 传说的终章 · 科幻与魔幻史诗决战', usageEn: 'Ch. 30 Final Battle — Sci-Fi & Medieval Orchestral Epic' },
+      { sourceIndex: 28, group: 'hd_biome', hdOnly: true, titleZhTw: '黃金城終曲（凱旋結局）', titleZhCn: '黄金城终曲（凯旋结局）', titleEn: 'Golden Castle Epilogue', usageZhTw: '第 30 章 戰後與結局凱旋', usageZhCn: '第 30 章 战后与结局凯旋', usageEn: 'Ch. 30 Post-Battle & Royal Triumph Epilogue' },
+      { sourceIndex: 21, group: 'hd_biome', hdOnly: true, titleZhTw: '冰原之戰（雪原行軍）', titleZhCn: '冰原之战（雪原行军）', titleEn: 'Frozen Snowfield March', usageZhTw: '第 16–17 章 冰原與血與冰之刃', usageZhCn: '第 16–17 章 冰原与血与冰之刃', usageEn: 'Ch. 16–17 Frozen Snowfield & Glacial Fortress' },
+      { sourceIndex: 22, group: 'hd_biome', hdOnly: true, titleZhTw: '雲海與峽谷（高空彼岸）', titleZhCn: '云海与峡谷（高空彼岸）', titleEn: 'Mountain Chasm & Floating Sky', usageZhTw: '第 18、22–24 章 峽谷與天空之旅', usageZhCn: '第 18、22–24 章 峡谷与天空之旅', usageEn: 'Ch. 18, 22–24 Mountain Gorge & Sky Island' },
+      { sourceIndex: 23, group: 'hd_biome', hdOnly: true, titleZhTw: '死亡般的沈寂（迷霧沼澤）', titleZhCn: '死亡般的沉寂（迷雾沼泽）', titleEn: 'Deathly Silence (Misty Swamp)', usageZhTw: '第 20 章 迷霧沼澤奇襲', usageZhCn: '第 20 章 迷雾沼泽奇袭', usageEn: 'Ch. 20 Eerie Misty Swamp' },
+      { sourceIndex: 24, group: 'hd_biome', hdOnly: true, titleZhTw: '火焰的審判（熔岩試煉）', titleZhCn: '火焰的审判（熔岩试炼）', titleEn: 'Trial of Flame (Volcanic March)', usageZhTw: '第 25 章 火山與火龍試煉', usageZhCn: '第 25 章 火山与火龙试炼', usageEn: 'Ch. 25 Volcanic Trial of Flame' },
+      { sourceIndex: 25, group: 'hd_biome', hdOnly: true, titleZhTw: '古代機械要塞（未知迴廊）', titleZhCn: '古代机械要塞（未知回廊）', titleEn: 'Ancient Mechanical Citadel', usageZhTw: '第 26–27 章 機械迴廊與光束砲陣', usageZhCn: '第 26–27 章 机械回廊与光束炮阵', usageEn: 'Ch. 26–27 Ancient Mechanical Citadel' },
+      { sourceIndex: 26, group: 'hd_biome', hdOnly: true, titleZhTw: '無邊的黑暗之中（深淵聖殿）', titleZhCn: '无边的黑暗之中（深渊圣殿）', titleEn: 'Deep Abyssal Sanctum', usageZhTw: '第 28–29 章 探索者與黑暗聖殿', usageZhCn: '第 28–29 章 探索者与黑暗圣殿', usageEn: 'Ch. 28–29 Seeker & Boundless Darkness' },
+      { sourceIndex: 19, group: 'battle', titleZhTw: '炎龍進軍（我軍行動 A）', titleZhCn: '炎龙进军（我军行动 A）', titleEn: 'Flame Dragon March (Player Phase A)', usageZhTw: '第 1–4、6–8、11–14 等標準戰役', usageZhCn: '第 1–4、6–8、11–14 等标准战役', usageEn: 'Ch. 1–4, 6–8, 11–14 Standard Player Phase' },
+      { sourceIndex: 3, group: 'battle', titleZhTw: '要塞攻堅（我軍行動 B）', titleZhCn: '要塞攻坚（我军行动 B）', titleEn: 'Fortress Assault (Player Phase B)', usageZhTw: '第 5、9、15、20、22、25 章主力會戰', usageZhCn: '第 5、9、15、20、22、25 章主力会战', usageEn: 'Ch. 5, 9, 15, 20, 22, 25 Major Assault' },
+      { sourceIndex: 4, group: 'battle', titleZhTw: '王城與黃金城（我軍行動 C）', titleZhCn: '王城与黄金城（我军行动 C）', titleEn: 'Royal Castle & Golden Siege (Player Phase C)', usageZhTw: '第 10、17、23、27 章與凱旋曲', usageZhCn: '第 10、17、23、27 章与凯旋曲', usageEn: 'Ch. 10, 17, 23, 27 Castle Siege & Epilogue' },
+      { sourceIndex: 8, group: 'battle', titleZhTw: '命運的交會（終章 / 強敵）', titleZhCn: '命运的交会（终章 / 强敌）', titleEn: 'Crossroads of Fate (Final / Elite Enemy)', usageZhTw: '原版第 30 章 & 17、23、27 章敵軍行動', usageZhCn: '原版第 30 章 & 17、23、27 章敌军行动', usageEn: 'Classic Ch. 30 & Ch. 17/23/27 Enemy Phase' },
+      { sourceIndex: 12, group: 'battle', titleZhTw: '敵軍行動 A', titleZhCn: '敌军行动 A', titleEn: 'Enemy Phase A', usageZhTw: '第 1、2、4、6、7、11、13、16、18–19、21、24 章', usageZhCn: '第 1、2、4、6、7、11、13、16、18–19、21、24 章', usageEn: 'Standard Enemy Phase A' },
+      { sourceIndex: 1, group: 'battle', titleZhTw: '敵軍行動 B', titleZhCn: '敌军行动 B', titleEn: 'Enemy Phase B', usageZhTw: '第 3、8、12、14、26、28、29 章', usageZhCn: '第 3、8、12、14、26、28、29 章', usageEn: 'Standard Enemy Phase B' },
+      { sourceIndex: 6, group: 'battle', titleZhTw: '要塞強敵（敵軍行動 C）', titleZhCn: '要塞强敌（敌军行动 C）', titleEn: 'Major Enemy Phase C', usageZhTw: '第 5、9、15、20、22、25 章敵軍行動', usageZhCn: '第 5、9、15、20、22、25 章敌军行动', usageEn: 'Major Battle Enemy Phase C' },
+      { sourceIndex: 18, group: 'town_story', titleZhTw: '黃金城之謎（主標題 / 王宮）', titleZhCn: '黄金城之谜（主标题 / 王宫）', titleEn: 'Legend of Golden Castle (Title & Palace)', usageZhTw: '標題畫面、羅特帝亞王宮序幕', usageZhCn: '标题画面、罗特帝亚王宫序幕', usageEn: 'Title Screen & Royal Palace Prologue' },
+      { sourceIndex: 10, group: 'town_story', titleZhTw: '城鎮與營地整備', titleZhCn: '城镇与营地整备', titleEn: 'Town & War Camp', usageZhTw: '章節間城鎮廣場與軍營', usageZhCn: '章节间城镇广场与军营', usageEn: 'Inter-Chapter Town Square & Camp' },
+      { sourceIndex: 11, group: 'town_story', titleZhTw: '森林啟程與戰後敘事', titleZhCn: '森林启程与战后叙事', titleEn: 'Prologue Woods & Post-Battle Story', usageZhTw: '序幕森林、章節勝利劇情與存檔', usageZhCn: '序幕森林、章节胜利剧情与存档', usageEn: 'Prologue Forest, Victory Story & Save' },
+      { sourceIndex: 13, group: 'town_story', titleZhTw: '武器店與道具店', titleZhCn: '武器店与道具店', titleEn: 'Blacksmith & Apothecary Shop', usageZhTw: '武器鍛造鋪、道具店與秘密商店', usageZhCn: '武器锻造铺、道具店与秘密商店', usageEn: 'Weapon Shop, Item Shop & Secret Shop' },
+      { sourceIndex: 14, group: 'town_story', titleZhTw: '聖堂教會', titleZhCn: '圣堂教会', titleEn: 'Sanctuary Church', usageZhTw: '教會復活與祈禱', usageZhCn: '教会复活与祈祷', usageEn: 'Church Resurrection & Sanctuary' },
+      { sourceIndex: 15, group: 'town_story', titleZhTw: '英雄轉職儀式', titleZhCn: '英雄转职仪式', titleEn: 'Class Promotion Ceremony', usageZhTw: '教會聖壇英雄轉職動畫', usageZhCn: '教会圣坛英雄转职动画', usageEn: 'Sanctuary Class Promotion Cutscene' },
+      { sourceIndex: 16, group: 'fanfare', oneShot: true, titleZhTw: '戰場勝利號角', titleZhCn: '战场胜利号角', titleEn: 'Chapter Victory Fanfare', usageZhTw: '章節勝利瞬間（單次播放）', usageZhCn: '章节胜利瞬间（单次播放）', usageEn: 'Chapter Cleared Fanfare (One-Shot)' },
+      { sourceIndex: 17, group: 'fanfare', oneShot: true, titleZhTw: '遠征挫敗（戰敗曲）', titleZhCn: '远征挫败（战败曲）', titleEn: 'Game Over Fanfare', usageZhTw: '索爾陣亡 / 戰敗畫面（單次播放）', usageZhCn: '索尔阵亡 / 战败画面（单次播放）', usageEn: 'Defeat / Game Over (One-Shot)' },
+    ];
+  }
+
+  private stopGalleryMusic(): void {
+    this.sound.stopMusic(false);
+    if (this.hdAudioEl) {
+      this.hdAudioEl.pause();
+      this.hdAudioEl.currentTime = 0;
+    }
+    this.activeMusicSourceIdx = null;
+  }
+
+  private playGalleryTrack(sourceIndex: number): void {
+    const catalog = this.getMusicCatalog();
+    const track = catalog.find((t) => t.sourceIndex === sourceIndex);
+    if (!track) return;
+    this.sound.stopMusic(false);
+    const useHd = this.musicMode === 'hd' || Boolean(track.hdOnly);
+    this.activeMusicSourceIdx = sourceIndex;
+    const shouldLoop = !track.oneShot && this.musicLoop;
+
+    if (useHd) {
+      if (!this.hdAudioEl) {
+        this.hdAudioEl = new Audio();
+      }
+      this.hdAudioEl.src = `assets/hd_music/fdmus_${sourceIndex}.mp3`;
+      this.hdAudioEl.loop = shouldLoop;
+      this.hdAudioEl.volume = 0.85;
+      void this.hdAudioEl.play().catch(() => {});
+    } else {
+      if (this.hdAudioEl) {
+        this.hdAudioEl.pause();
+      }
+      this.sound.setEditionMode('classic');
+      this.sound.playBgmBySourceIndex(sourceIndex, shouldLoop);
+    }
+  }
+
+  private renderMusicTab(container: HTMLElement): void {
+    const catalog = this.getMusicCatalog();
+    const activeTrack = catalog.find((t) => t.sourceIndex === this.activeMusicSourceIdx) ?? null;
+    const getTitle = (t: (typeof catalog)[number]) => tr(t.titleZhTw, t.titleZhCn, t.titleEn);
+    const getUsage = (t: (typeof catalog)[number]) => tr(t.usageZhTw, t.usageZhCn, t.usageEn);
+
+    const groups: Array<{ id: (typeof catalog)[number]['group']; label: string }> = [
+      { id: 'hd_biome', label: tr('🎼 HD 區域與終章原創交響曲 (8 首)', '🎼 HD 区域与终章原创交响曲 (8 首)', '🎼 HD Regional & Finale Symphonies (8)') },
+      { id: 'battle', label: tr('⚔️ 經典戰場曲目 (7 首 · 支援 HD / 1995 DOS 切換)', '⚔️ 经典战场曲目 (7 首 · 支持 HD / 1995 DOS 切换)', '⚔️ Classic Battle Themes (7 · HD & 1995 DOS)') },
+      { id: 'town_story', label: tr('🏰 城鎮、營地與劇情曲目 (6 首)', '🏰 城镇、营地与剧情曲目 (6 首)', '🏰 Town, Camp & Story Themes (6)') },
+      { id: 'fanfare', label: tr('🎺 勝利與戰敗號角 (2 首)', '🎺 胜利与战败号角 (2 首)', '🎺 Victory & Defeat Fanfares (2)') },
+    ];
+
+    const renderGroup = (g: (typeof groups)[number]) => {
+      const items = catalog.filter((t) => t.group === g.id);
+      return `
+        <section style="margin-bottom:22px;">
+          <h3 style="margin:0 0 10px 0; font-size:14px; color:#f0c869; letter-spacing:0.03em;">${g.label}</h3>
+          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:10px;">
+            ${items
+              .map((t) => {
+                const isPlaying = this.activeMusicSourceIdx === t.sourceIndex;
+                const badge = t.hdOnly
+                  ? `<span style="padding:1px 6px; border-radius:4px; font-size:10.5px; background:rgba(168,85,247,0.22); border:1px solid rgba(192,132,252,0.55); color:#e9d5ff;">HD 原創</span>`
+                  : `<span style="padding:1px 6px; border-radius:4px; font-size:10.5px; background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.45); color:#bae6fd;">HD + 1995 DOS</span>`;
+                return `
+                  <button
+                    type="button"
+                    data-play-track="${t.sourceIndex}"
+                    style="
+                      display:flex; flex-direction:column; gap:5px; text-align:left; padding:12px 14px; border-radius:10px; cursor:pointer;
+                      background:${isPlaying ? 'linear-gradient(135deg, rgba(88,28,135,0.45), rgba(30,58,138,0.45))' : 'rgba(15,23,42,0.82)'};
+                      border:1.5px solid ${isPlaying ? '#facc15' : 'rgba(100,116,139,0.4)'};
+                      color:#f1f5f9; transition:border-color 140ms ease, background 140ms ease;
+                    "
+                  >
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                      <span style="font-weight:700; font-size:13.5px; color:${isPlaying ? '#fde047' : '#f8fafc'};">
+                        ${isPlaying ? '▶ ' : '♪ '}#${String(t.sourceIndex).padStart(2, '0')} · ${getTitle(t)}
+                      </span>
+                      ${badge}
+                    </div>
+                    <div style="font-size:11.5px; color:#94a3b8;">${getUsage(t)}</div>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </section>
+      `;
+    };
+
+    const useHdActive = activeTrack ? this.musicMode === 'hd' || Boolean(activeTrack.hdOnly) : this.musicMode === 'hd';
+
+    container.innerHTML = `
+      <div style="max-width:1360px; margin:0 auto; padding:16px 20px 40px;">
+        <div style="
+          display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;
+          padding:14px 18px; margin-bottom:20px; border-radius:12px;
+          background:linear-gradient(135deg, rgba(30,41,59,0.92), rgba(15,23,42,0.96));
+          border:1.5px solid rgba(212,168,86,0.55);
+        ">
+          <div style="display:flex; flex-direction:column; gap:4px; min-width:240px;">
+            <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:#94a3b8;">
+              ${tr('正在播放 · NOW PLAYING', '正在播放 · NOW PLAYING', 'NOW PLAYING')}
+            </div>
+            <div style="font-size:16px; font-weight:700; color:#fde047;">
+              ${
+                activeTrack
+                  ? `#${String(activeTrack.sourceIndex).padStart(2, '0')} · ${getTitle(activeTrack)} (${useHdActive ? 'HD MP3' : '1995 DOS'})`
+                  : tr('請點選下方曲目開始播放', '请点选下方曲目开始播放', 'Select any track below to play')
+              }
+            </div>
+            ${activeTrack ? `<div style="font-size:12px; color:#cbd5e1;">${getUsage(activeTrack)}</div>` : ''}
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            <div style="display:inline-flex; gap:3px; padding:3px; border-radius:8px; background:#090d16; border:1px solid rgba(148,163,184,0.3);">
+              <button class="gal-btn sm ${this.musicMode === 'hd' ? 'active' : ''}" id="mus-mode-hd" type="button">🎼 HD 交響</button>
+              <button class="gal-btn sm ${this.musicMode === 'classic' ? 'active' : ''}" id="mus-mode-classic" type="button">💾 1995 DOS</button>
+            </div>
+            <button class="gal-btn sm ${this.musicLoop ? 'active' : ''}" id="mus-loop-btn" type="button">
+              🔁 ${this.musicLoop ? tr('循環: 開', '循环: 开', 'Loop: On') : tr('循環: 關', '循环: 关', 'Loop: Off')}
+            </button>
+            <button class="gal-btn sm" id="mus-prev-btn" type="button">⏮ ${tr('上一首', '上一首', 'Prev')}</button>
+            <button class="gal-btn sm" id="mus-next-btn" type="button">⏭ ${tr('下一首', '下一首', 'Next')}</button>
+            <button class="gal-btn sm" id="mus-stop-btn" type="button" ${activeTrack ? '' : 'disabled'}>⏹ ${tr('停止', '停止', 'Stop')}</button>
+          </div>
+          <div id="mus-audio-scrubber-slot" style="width:100%;"></div>
+        </div>
+
+        ${groups.map(renderGroup).join('')}
+      </div>
+    `;
+
+    if (activeTrack && useHdActive && this.hdAudioEl) {
+      this.hdAudioEl.controls = true;
+      this.hdAudioEl.style.width = '100%';
+      this.hdAudioEl.style.height = '34px';
+      container.querySelector('#mus-audio-scrubber-slot')?.appendChild(this.hdAudioEl);
+    }
+
+    container.querySelector('#mus-mode-hd')?.addEventListener('click', () => {
+      this.musicMode = 'hd';
+      if (this.activeMusicSourceIdx !== null) this.playGalleryTrack(this.activeMusicSourceIdx);
+      this.renderMusicTab(container);
+    });
+    container.querySelector('#mus-mode-classic')?.addEventListener('click', () => {
+      this.musicMode = 'classic';
+      if (this.activeMusicSourceIdx !== null) this.playGalleryTrack(this.activeMusicSourceIdx);
+      this.renderMusicTab(container);
+    });
+    container.querySelector('#mus-loop-btn')?.addEventListener('click', () => {
+      this.musicLoop = !this.musicLoop;
+      if (this.hdAudioEl) this.hdAudioEl.loop = this.musicLoop;
+      this.renderMusicTab(container);
+    });
+    container.querySelector('#mus-stop-btn')?.addEventListener('click', () => {
+      this.stopGalleryMusic();
+      this.renderMusicTab(container);
+    });
+    container.querySelector('#mus-prev-btn')?.addEventListener('click', () => {
+      const idx = catalog.findIndex((t) => t.sourceIndex === this.activeMusicSourceIdx);
+      const prev = catalog[(idx <= 0 ? catalog.length : idx) - 1];
+      this.playGalleryTrack(prev.sourceIndex);
+      this.renderMusicTab(container);
+    });
+    container.querySelector('#mus-next-btn')?.addEventListener('click', () => {
+      const idx = catalog.findIndex((t) => t.sourceIndex === this.activeMusicSourceIdx);
+      const next = catalog[(idx + 1) % catalog.length];
+      this.playGalleryTrack(next.sourceIndex);
+      this.renderMusicTab(container);
+    });
+    container.querySelectorAll<HTMLButtonElement>('[data-play-track]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sid = Number(btn.dataset.playTrack);
+        this.playGalleryTrack(sid);
+        this.renderMusicTab(container);
+      });
+    });
   }
 
   // =========================================================================
