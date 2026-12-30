@@ -1210,7 +1210,11 @@ class FlameDragonWebApp {
     viewW: number;
     viewH: number;
   } {
-    const tilePx = Math.max(24, Math.floor(Math.min((W - 24) / 13, (H - 24) / 8)));
+    const fitTilePx = Math.floor(Math.min((W - 24) / 13, (H - 24) / 8));
+    // Cap cutscene tile scale to a natural, proportional cinema size (default 60px / 2.5× at 2.0× zoom,
+    // adjustable via zoom controls between 48px and 72px) so 24×24 DOS palace/ending scenes don't over-magnify on desktop!
+    const desiredMaxTilePx = Math.round(24 * Math.max(2.0, Math.min(3.0, this.zoom + 0.5)));
+    const tilePx = Math.max(24, Math.min(fitTilePx, desiredMaxTilePx));
     const viewW = 13 * tilePx;
     const viewH = 8 * tilePx;
     const viewLeft = Math.floor((W - viewW) / 2);
@@ -5626,10 +5630,15 @@ class FlameDragonWebApp {
 
     if (cutRect) {
       ctx.restore();
-      // Subtle DOS 312x192 brass frame around the `13 × 8` story viewport!
-      ctx.strokeStyle = 'rgba(212, 168, 86, 0.55)';
+      // Subtle DOS 312x192 double brass cinema frame around the `13 × 8` story viewport!
+      ctx.save();
+      ctx.strokeStyle = 'rgba(212, 168, 86, 0.22)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(cutRect.viewLeft - 4, cutRect.viewTop - 4, cutRect.viewW + 8, cutRect.viewH + 8);
+      ctx.strokeStyle = 'rgba(212, 168, 86, 0.68)';
       ctx.lineWidth = 2;
       ctx.strokeRect(cutRect.viewLeft - 1, cutRect.viewTop - 1, cutRect.viewW + 2, cutRect.viewH + 2);
+      ctx.restore();
     }
 
     // 10. Top-Left Mini-Radar
