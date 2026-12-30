@@ -1549,14 +1549,16 @@ export function applyEnhancedBossScaling(
 
 /**
  * Resolves a single stat growth increment for `[minVal, maxVal]`:
- *  - `'random'` (Authentic 1995 DOS): uniform integer in `[minVal, maxVal]`.
+ *  - `'random'` (Authentic 1995 DOS): uniform integer in `[minVal, Math.max(minVal, maxVal - 1)]`,
+ *    matching FD2.EXE's half-open `[min, max)` roll where `max - 1` is the practical ceiling.
  *  - `'fixed_max_minus_1'` (No-RNG Setup Option): deterministic `Math.max(minVal, maxVal - 1)`.
  */
 export function rollLevelUpGrowth(minVal: number, maxVal: number): number {
+  const effectiveMax = Math.max(minVal, maxVal - 1);
   if (getLevelUpGrowthMode() === 'fixed_max_minus_1') {
-    return Math.max(minVal, maxVal - 1);
+    return effectiveMax;
   }
-  return randInclusive(minVal, maxVal);
+  return randInclusive(minVal, effectiveMax);
 }
 
 export function getUnitLevelCap(unit: Pick<BattleUnit, 'uid'>): number {
