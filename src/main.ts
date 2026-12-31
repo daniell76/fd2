@@ -1534,7 +1534,7 @@ class FlameDragonWebApp {
             <track kind="subtitles" srclang="en" label="English" src="${videoBaseUrl}.en.vtt" />
           </video>
           <button type="button" class="hd-cutscene-play-fallback hidden" id="hd-cutscene-play-fallback">
-            ▶ ${tr('點擊開始播放序幕動畫', '点击开始播放序幕动画', 'Click to Play Prologue')}
+            ▶ ${tr('點擊開始播放動畫', '点击开始播放动画', 'Click to Play Video')}
           </button>
         </div>
       `;
@@ -1653,16 +1653,25 @@ class FlameDragonWebApp {
         this.gold = 15000;
       }
       this.uiState = 'busy';
-      this.screenFlashColor = '#ffffff';
-      this.screenFlashAlpha = 1;
-      await this.loadMapOnly(30);
-      this.setCameraTopLeft(11, 5); // Exact `FD2.EXE` `L88184: (11, 5)`!
-      await this.fadeScreenTo('#ffffff', 0, 420);
-      await this.playDialogueByIndex(0);
-      await this.panCameraTopLeft(11, 12, 420); // Exact `FD2.EXE` `L88371: fn_13789(11, 12)`!
-      await this.director.playChoreo(89);
-      await this.playDialogueByIndex(1);
+      if (this.assets.isHdMode()) {
+        await this.playHdCutsceneVideo(
+          'assets/hd_videos/ending_en',
+          tr('終章・星海的約定', '终章・星海的约定', 'Epilogue — Promise Across the Stars')
+        );
+        this.sound.playBgmBySourceIndex(28);
+      } else {
+        this.screenFlashColor = '#ffffff';
+        this.screenFlashAlpha = 1;
+        await this.loadMapOnly(30);
+        this.setCameraTopLeft(11, 5); // Exact `FD2.EXE` `L88184: (11, 5)`!
+        await this.fadeScreenTo('#ffffff', 0, 420);
+        await this.playDialogueByIndex(0);
+        await this.panCameraTopLeft(11, 12, 420); // Exact `FD2.EXE` `L88371: fn_13789(11, 12)`!
+        await this.director.playChoreo(89);
+        await this.playDialogueByIndex(1);
+      }
       this.modals.openEndingModal('true', this.party, () => {
+        this.sound.playBgmBySourceIndex(18);
         this.titleScreenEl.classList.remove('hidden');
         this.uiState = 'idle';
       });
@@ -4662,6 +4671,22 @@ class FlameDragonWebApp {
 
     // Sync surviving & fallen heroes before Post-Battle Directing so newly recruited heroes append cleanly!
     this.party = this.syncPartyFromBattlefield();
+
+    // In HD mode, Final Chapter 30 (`currentChapterId === 29`) plays the full 3D CG Ending Epilogue video
+    // (covering Golden Castle farewell, Mara Forest return, and Uni's cosmic farewell) before the True Ending cards!
+    if (this.currentChapterId === 29 && this.assets.isHdMode()) {
+      await this.playHdCutsceneVideo(
+        'assets/hd_videos/ending_en',
+        tr('終章・星海的約定', '终章・星海的约定', 'Epilogue — Promise Across the Stars')
+      );
+      this.sound.playBgmBySourceIndex(28);
+      this.modals.openEndingModal('true', this.party, () => {
+        this.sound.playBgmBySourceIndex(18); // `Obj1 + 115189: fn_88439(18, 0)` (Title Screen BGM)
+        this.titleScreenEl.classList.remove('hidden');
+        this.uiState = 'idle';
+      });
+      return;
+    }
 
     // Run authentic Chapter-by-Chapter Post-Battle Directing, Formations, Hero Recruitments & Ending Branch Checks!
     const postOutcome = await this.director.runPostBattleDirecting(this.currentChapterId);
