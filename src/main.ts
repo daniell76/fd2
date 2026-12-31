@@ -1492,8 +1492,130 @@ class FlameDragonWebApp {
       )
     );
 
-    await this.director.runNewGamePrologue();
+    if (this.assets.isHdMode()) {
+      await this.playHdCutsceneVideo(
+        'assets/hd_videos/prologue_en',
+        tr('序幕・羅特帝亞啟程', '序幕・罗特帝亚启程', 'Prologue — Departure from Lotedia')
+      );
+      this.party = buildPartyForChapter(0, this.assets.gameData);
+      this.gold = 0;
+      this.updateTopHud();
+    } else {
+      await this.director.runNewGamePrologue();
+    }
     await this.beginChapterBattle(0, true);
+  }
+
+  /**
+   * Full-screen HD 3D CG cutscene video player with automatic locale-synced WebVTT subtitles
+   * (`zh-TW` / `zh-CN` / `en`), in-player caption toggle, and Skip button (`ESC` shortcut).
+   */
+  private playHdCutsceneVideo(videoBaseUrl: string, titleText: string): Promise<void> {
+    return new Promise((resolve) => {
+      this.sound.stopMusic(false);
+
+      const overlay = document.createElement('div');
+      overlay.className = 'hd-cutscene-overlay';
+      overlay.innerHTML = `
+        <div class="hd-cutscene-topbar">
+          <div class="hd-cutscene-title">${titleText}</div>
+          <div class="hd-cutscene-controls">
+            <button type="button" class="btn btn-sm hd-cutscene-btn" id="hd-cutscene-cc"></button>
+            <button type="button" class="btn btn-sm btn-gold hd-cutscene-btn" id="hd-cutscene-skip">
+              ⏭ ${tr('跳過動畫', '跳过动画', 'Skip')} [ESC]
+            </button>
+          </div>
+        </div>
+        <div class="hd-cutscene-stage">
+          <video class="hd-cutscene-video" id="hd-cutscene-video" playsinline preload="auto" controls>
+            <source src="${videoBaseUrl}.mp4" type="video/mp4" />
+            <track kind="subtitles" srclang="zh-TW" label="繁體中文" src="${videoBaseUrl}.zh-TW.vtt" />
+            <track kind="subtitles" srclang="zh-CN" label="简体中文" src="${videoBaseUrl}.zh-CN.vtt" />
+            <track kind="subtitles" srclang="en" label="English" src="${videoBaseUrl}.en.vtt" />
+          </video>
+          <button type="button" class="hd-cutscene-play-fallback hidden" id="hd-cutscene-play-fallback">
+            ▶ ${tr('點擊開始播放序幕動畫', '点击开始播放序幕动画', 'Click to Play Prologue')}
+          </button>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+
+      const video = overlay.querySelector<HTMLVideoElement>('#hd-cutscene-video')!;
+      const skipBtn = overlay.querySelector<HTMLButtonElement>('#hd-cutscene-skip')!;
+      const ccBtn = overlay.querySelector<HTMLButtonElement>('#hd-cutscene-cc')!;
+      const playFallbackBtn = overlay.querySelector<HTMLButtonElement>('#hd-cutscene-play-fallback')!;
+
+      type CaptionChoice = 'zh-TW' | 'zh-CN' | 'en' | 'off';
+      const captionOrder: CaptionChoice[] = ['zh-TW', 'zh-CN', 'en', 'off'];
+      const currentLocale = getLocale();
+      let activeCaption: CaptionChoice =
+        currentLocale === 'zh-CN' ? 'zh-CN' : currentLocale === 'en' ? 'en' : 'zh-TW';
+
+      const applyCaptionTrack = () => {
+        for (let i = 0; i < video.textTracks.length; i++) {
+          const track = video.textTracks[i];
+          track.mode = activeCaption !== 'off' && track.language === activeCaption ? 'showing' : 'disabled';
+        }
+        const labelMap: Record<CaptionChoice, string> = {
+          'zh-TW': '💬 字幕：繁體',
+          'zh-CN': '💬 字幕：简体',
+          en: '💬 CC: EN',
+          off: tr('💬 字幕：關', '💬 字幕：关', '💬 CC: Off'),
+        };
+        ccBtn.textContent = labelMap[activeCaption];
+      };
+
+      applyCaptionTrack();
+      video.addEventListener('loadedmetadata', applyCaptionTrack);
+
+      ccBtn.addEventListener('click', () => {
+        const idx = captionOrder.indexOf(activeCaption);
+        activeCaption = captionOrder[(idx + 1) % captionOrder.length];
+        applyCaptionTrack();
+      });
+
+      let finished = false;
+      const cleanupAndFinish = () => {
+        if (finished) return;
+        finished = true;
+        window.removeEventListener('keydown', onKeyDown, true);
+        try {
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        } catch {
+          // ignore media teardown errors
+        }
+        overlay.classList.add('fade-out');
+        window.setTimeout(() => {
+          overlay.remove();
+          resolve();
+        }, 220);
+      };
+
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          cleanupAndFinish();
+        }
+      };
+      window.addEventListener('keydown', onKeyDown, true);
+
+      skipBtn.addEventListener('click', cleanupAndFinish);
+      video.addEventListener('ended', cleanupAndFinish);
+      video.addEventListener('error', cleanupAndFinish);
+
+      playFallbackBtn.addEventListener('click', () => {
+        playFallbackBtn.classList.add('hidden');
+        void video.play().catch(() => {});
+      });
+
+      video.volume = 0.95;
+      void video.play().catch(() => {
+        playFallbackBtn.classList.remove('hidden');
+      });
+    });
   }
 
   /**
