@@ -495,116 +495,46 @@ export class TacticalMap3D {
         log2.position.set(13.5, 0.0, 13.0);
         this.propsGroup.add(log2);
       }
+      // West-edge barrel/log pile (`x=0, y=14..15`, tids 205/208) -> real 3D log_stack!
+      const log3 = this.clonePropFitted('log_stack', 2.1, 1.25, 1.55);
+      if (log3) {
+        log3.position.set(0.15, 0.0, 15.0);
+        this.propsGroup.add(log3);
+      }
 
-      // 4. Pure Eye-Candy Out-of-Bounds Vista Scenery (Islets, Outer Pines, Sea-Rocks & Reefs)
-      // Fills all 45-degree rotated viewport corners naturally while gameplay stays strictly inside [0..23, 0..23]!
-      const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92, metalness: 0.05 });
-      const sandMat = new THREE.MeshStandardMaterial({ color: 0xd6b885, roughness: 0.95, metalness: 0.0 });
-      const mossMat = new THREE.MeshStandardMaterial({ color: 0x3f6e33, roughness: 0.90, metalness: 0.0 });
-      const foamMat = new THREE.MeshBasicMaterial({
-        color: 0xe0f2fe,
-        transparent: true,
-        opacity: 0.36,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-
-      const outerIslets: Array<{ x: number; z: number; rx: number; rz: number; h: number; trees: number }> = [
-        { x: -5.5, z: 5.5,  rx: 3.6, rz: 2.9, h: 0.85, trees: 4 },
-        { x: -5.0, z: 19.5, rx: 3.2, rz: 3.8, h: 0.75, trees: 4 },
-        { x: -4.2, z: -4.0, rx: 3.0, rz: 2.8, h: 0.95, trees: 3 },
-        { x: 7.5,  z: -5.5, rx: 4.0, rz: 2.8, h: 0.80, trees: 4 },
-        { x: 20.5, z: -5.2, rx: 3.6, rz: 3.0, h: 0.90, trees: 4 },
-        { x: 29.5, z: 6.5,  rx: 3.5, rz: 4.0, h: 0.85, trees: 4 },
-        { x: 29.0, z: 20.0, rx: 3.8, rz: 3.2, h: 0.80, trees: 4 },
-        { x: 14.5, z: 29.2, rx: 4.2, rz: 3.0, h: 0.75, trees: 4 },
-        { x: 2.0,  z: 28.5, rx: 3.2, rz: 2.8, h: 0.70, trees: 3 },
-        { x: 28.0, z: 28.0, rx: 3.0, rz: 3.0, h: 0.85, trees: 3 },
-      ];
-
-      for (const isl of outerIslets) {
-        const g = new THREE.Group();
-        g.position.set(isl.x, -0.08, isl.z);
-
-        // Sandy rocky base
-        const baseGeo = new THREE.CylinderGeometry(0.76, 1.05, isl.h, 9);
-        const baseMesh = new THREE.Mesh(baseGeo, sandMat);
-        baseMesh.scale.set(isl.rx, 1, isl.rz);
-        baseMesh.position.y = isl.h * 0.45;
-        baseMesh.receiveShadow = true;
-        baseMesh.castShadow = true;
-        g.add(baseMesh);
-
-        // Lush mossy grass crown
-        const topGeo = new THREE.CylinderGeometry(0.62, 0.78, 0.22, 9);
-        const topMesh = new THREE.Mesh(topGeo, mossMat);
-        topMesh.scale.set(isl.rx, 1, isl.rz);
-        topMesh.position.y = isl.h * 0.95;
-        topMesh.receiveShadow = true;
-        g.add(topMesh);
-
-        // Subtle shoreline foam halo around islet
-        const fGeo = new THREE.RingGeometry(0.98, 1.18, 18);
-        fGeo.rotateX(-Math.PI / 2);
-        const fMesh = new THREE.Mesh(fGeo, foamMat);
-        fMesh.scale.set(isl.rx, 1, isl.rz);
-        fMesh.position.y = 0.05;
-        g.add(fMesh);
-
-        // Decorative pine trees perched on the outer islet
-        if (this.propCache.has('pine_tree')) {
-          for (let ti = 0; ti < isl.trees; ti++) {
-            const ang = (ti / isl.trees) * Math.PI * 2 + hash2(isl.x + ti, isl.z) * 1.1;
-            const rad = 0.25 + hash2(isl.z, isl.x + ti) * 0.35;
-            const tw = 0.9 + hash2(ti, isl.x) * 0.35;
-            const th = 1.5 + hash2(isl.z, ti) * 0.65;
-            const tree = this.clonePropFitted('pine_tree', tw, th, tw);
-            if (tree) {
-              tree.position.set(Math.cos(ang) * isl.rx * rad, isl.h + 0.02, Math.sin(ang) * isl.rz * rad);
-              tree.rotation.y = ang * 2.1;
-              g.add(tree);
-              this.swayTrees.push({ obj: tree, phase: isl.x * 0.5 + ti });
+      // 4. Seamless Out-of-Bounds 3D Forest Extension (reusing real `pine_tree.glb`, zero geometric primitives!)
+      // Places real 3D pine trees on the extended outer coastal headlands where the map edge continues as land.
+      if (this.propCache.has('pine_tree')) {
+        const PAD = 10;
+        const W = chapter.width;
+        const H = chapter.height;
+        for (let ey = -PAD; ey < H + PAD; ey++) {
+          for (let ex = -PAD; ex < W + PAD; ex++) {
+            if (ex >= 0 && ex < W && ey >= 0 && ey < H) continue; // Only out-of-bounds border
+            const cx = Math.max(0, Math.min(W - 1, ex));
+            const cy = Math.max(0, Math.min(H - 1, ey));
+            const edgeTid = chapter.cells[cy][cx][0];
+            // Only grow outer pine forest where the adjacent map edge is land (not ocean/beach!)
+            const isEdgeWater = edgeTid === 49 || edgeTid === 50 || (edgeTid >= 64 && edgeTid <= 79) || (edgeTid >= 96 && edgeTid <= 114);
+            if (isEdgeWater) continue;
+            // Taper outer headland naturally into the sea ~4–5 tiles beyond the playable border
+            const distOut = Math.max(0, -ex, ex - (W - 1), -ey, ey - (H - 1));
+            const r = hash2(ex + 31, ey + 17);
+            if (distOut > 4.5 + r * 2.0) continue;
+            // Dense natural coastal pine clusters on the outer rim
+            if (r > 0.36) {
+              const tw = 0.95 + r * 0.35;
+              const th = 1.55 + hash2(ey, ex) * 0.70;
+              const tree = this.clonePropFitted('pine_tree', tw, th, tw);
+              if (tree) {
+                tree.position.set(ex + 0.5 + (r - 0.5) * 0.25, 0.0, ey + 0.5 + (hash2(ey, ex) - 0.5) * 0.25);
+                tree.rotation.y = r * Math.PI * 2;
+                this.propsGroup.add(tree);
+                this.swayTrees.push({ obj: tree, phase: ex * 0.65 + ey * 0.5 });
+              }
             }
           }
         }
-
-        // Flanking basalt boulder
-        const bGeo = new THREE.DodecahedronGeometry(0.65, 0);
-        const boulder = new THREE.Mesh(bGeo, rockMat);
-        boulder.scale.set(1.3, 0.85, 1.1);
-        boulder.position.set(isl.rx * 0.65, isl.h * 0.4, isl.rz * 0.35);
-        boulder.rotation.set(0.4, isl.x, 0.2);
-        boulder.castShadow = true;
-        boulder.receiveShadow = true;
-        g.add(boulder);
-
-        this.propsGroup.add(g);
-      }
-
-      // Scattered coastal sea-stack rocks & foam rings across the surrounding ocean
-      const seaRocks: Array<[number, number, number]> = [
-        [-2.8, 12.2, 0.95], [-7.5, 12.8, 1.35], [-1.8, 23.5, 0.85],
-        [14.0, -2.6, 0.90], [26.2, -1.8, 1.15], [26.8, 13.5, 1.10],
-        [26.5, 25.2, 0.95], [8.5, 26.8, 1.05], [21.5, 27.0, 1.20],
-        [-8.2, 2.0, 1.25],  [2.5, -7.8, 1.15],  [32.0, 14.0, 1.40],
-      ];
-      for (const [rx, rz, sc] of seaRocks) {
-        const rg = new THREE.Group();
-        rg.position.set(rx, -0.05, rz);
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72 * sc, 0), rockMat);
-        rock.scale.set(1.2, 1.05, 0.95);
-        rock.position.y = 0.25 * sc;
-        rock.rotation.set(0.3, rx * 0.9, 0.2);
-        rock.castShadow = true;
-        rock.receiveShadow = true;
-        rg.add(rock);
-
-        const rfGeo = new THREE.RingGeometry(0.78 * sc, 1.05 * sc, 14);
-        rfGeo.rotateX(-Math.PI / 2);
-        const rf = new THREE.Mesh(rfGeo, foamMat);
-        rf.position.y = 0.03;
-        rg.add(rf);
-        this.propsGroup.add(rg);
       }
     }
   }
@@ -632,64 +562,149 @@ export class TacticalMap3D {
       if (x >= 15 && x <= 17 && y >= 7 && y <= 10) return true;
       if (x >= 7 && x <= 9 && y >= 6 && y <= 7) return true;
       if (x >= 12 && x <= 14 && y >= 12 && y <= 13) return true;
+      if (x === 0 && (y === 14 || y === 15)) return true; // West-edge barrel/log pile!
       const tinfo = getTerrainInfo(chapter, x, y);
       const flags = chapter.cells[y][x][4] ?? 0;
       if (tinfo.isChestTile && (flags & 0x40) === 0) return true;
       return false;
     };
 
-    // Bake full chapter terrain tileset into a crisp high-res offscreen texture
+    // Seamless extended world skirt (+10 tiles on every side for Chapter 1 so rotated 45° corners
+    // seamlessly continue the exact same terrain & shoreline with ZERO geometric blocks!)
+    const PAD = chapter.id === 0 ? 10 : 0;
+    const extW = chapter.width + PAD * 2;
+    const extH = chapter.height + PAD * 2;
     const tilePx = 48;
     const texCanvas = document.createElement('canvas');
-    texCanvas.width = chapter.width * tilePx;
-    texCanvas.height = chapter.height * tilePx;
+    texCanvas.width = extW * tilePx;
+    texCanvas.height = extH * tilePx;
     const tctx = texCanvas.getContext('2d')!;
-    tctx.imageSmoothingEnabled = false;
+    tctx.imageSmoothingEnabled = true;
+    tctx.imageSmoothingQuality = 'high';
+
+    // Matching procedural PBR bump/height canvas so grass, dirt pebbles, and cobblestones catch 3D sunlight!
+    const bumpCanvas = document.createElement('canvas');
+    bumpCanvas.width = extW * 16;
+    bumpCanvas.height = extH * 16;
+    const bctx = bumpCanvas.getContext('2d')!;
 
     const tsCols = chapter.tileset.cols;
-    for (let y = 0; y < chapter.height; y++) {
-      for (let x = 0; x < chapter.width; x++) {
-        const [rawTid, , moveCode] = chapter.cells[y][x];
-        const tid = isCoveredBy3DProp(x, y, rawTid, moveCode) ? 52 : rawTid;
+    const hash2 = (x: number, y: number) => {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return n - Math.floor(n);
+    };
+
+    const getExtendedTid = (ex: number, ey: number): number => {
+      if (ex >= 0 && ex < chapter.width && ey >= 0 && ey < chapter.height) {
+        const [rawTid, , moveCode] = chapter.cells[ey][ex];
+        return isCoveredBy3DProp(ex, ey, rawTid, moveCode) ? 52 : rawTid;
+      }
+      // Outside playable [0..W-1, 0..H-1]: seamlessly extend the edge terrain!
+      const cx = Math.max(0, Math.min(chapter.width - 1, ex));
+      const cy = Math.max(0, Math.min(chapter.height - 1, ey));
+      const edgeTid = chapter.cells[cy][cx][0];
+      const isEdgeWater = edgeTid === 49 || edgeTid === 50 || (edgeTid >= 64 && edgeTid <= 79) || (edgeTid >= 96 && edgeTid <= 114);
+      if (isEdgeWater) return 49;
+      const distOut = Math.max(0, -ex, ex - (chapter.width - 1), -ey, ey - (chapter.height - 1));
+      const r = hash2(ex + 31, ey + 17);
+      if (distOut <= 4.5 + r * 2.0) return 52; // Continue as lush outer meadow/forest headland
+      if (distOut <= 5.5 + r * 2.0) return 50; // Soft coastal sandy shallows
+      return 49;                                // Deep ocean beyond
+    };
+
+    for (let gy = 0; gy < extH; gy++) {
+      for (let gx = 0; gx < extW; gx++) {
+        const ex = gx - PAD;
+        const ey = gy - PAD;
+        const tid = getExtendedTid(ex, ey);
         const sx = (tid % tsCols) * 24;
         const sy = Math.floor(tid / tsCols) * 24;
-        assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, x * tilePx, y * tilePx, tilePx);
+        assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, gx * tilePx, gy * tilePx, tilePx);
+
+        // Paint PBR bump height (water=flat dark, sand=smooth mid, dirt/cobble/grass=textured relief)
+        const isWater = tid === 49;
+        const baseVal = isWater ? 40 : tid === 50 ? 95 : tid === 53 ? 135 : 165;
+        bctx.fillStyle = `rgb(${baseVal},${baseVal},${baseVal})`;
+        bctx.fillRect(gx * 16, gy * 16, 16, 16);
+        if (!isWater) {
+          // Fine organic 3D surface grain (pebbles / grass blades / cobble joints)
+          for (let i = 0; i < 14; i++) {
+            const px = gx * 16 + Math.floor(hash2(gx * 7 + i, gy * 13) * 14);
+            const py = gy * 16 + Math.floor(hash2(gy * 11, gx * 5 + i) * 14);
+            const dv = Math.floor((hash2(px, py) - 0.5) * (tid === 53 ? 90 : 55));
+            const v = Math.max(0, Math.min(255, baseVal + dv));
+            bctx.fillStyle = `rgb(${v},${v},${v})`;
+            bctx.fillRect(px, py, 2, 2);
+          }
+        }
       }
     }
 
     const groundTex = new THREE.CanvasTexture(texCanvas);
     groundTex.colorSpace = THREE.SRGBColorSpace;
     groundTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    groundTex.minFilter = THREE.LinearMipmapLinearFilter;
+    groundTex.magFilter = THREE.LinearFilter;
 
-    // 3D Map Board with subtle thickness (tabletop diorama feel like Triangle Strategy!)
-    const boardGeo = new THREE.BoxGeometry(chapter.width, 0.35, chapter.height);
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.1 });
+    const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+    bumpTex.minFilter = THREE.LinearMipmapLinearFilter;
+    bumpTex.magFilter = THREE.LinearFilter;
+
+    // Sculpted 3D terrain mesh: deep ocean seabed dips smoothly beneath the animated translucent water plane!
+    const segsX = extW * 2;
+    const segsZ = extH * 2;
+    const terrainGeo = new THREE.PlaneGeometry(extW, extH, segsX, segsZ);
+    terrainGeo.rotateX(-Math.PI / 2);
+    if (chapter.id === 0) {
+      const pos = terrainGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i) + chapter.width * 0.5;
+        const vz = pos.getZ(i) + chapter.height * 0.5;
+        const tx = Math.floor(vx);
+        const tz = Math.floor(vz);
+        const tid = getExtendedTid(tx, tz);
+        // Sink deep ocean tiles smoothly below water level (y=-0.28) so real translucent water ripples over the coast!
+        if (tid === 49) {
+          pos.setY(i, -0.28);
+        } else if (tid === 50) {
+          pos.setY(i, -0.04);
+        } else if (tx < 0 || tx >= chapter.width || tz < 0 || tz >= chapter.height) {
+          // Gentle rolling hills on outer decorative headlands (playable [0..23, 0..23] stays level at y=0 for crisp unit footing!)
+          const h = 0.08 + 0.14 * Math.sin(vx * 0.45) * Math.cos(vz * 0.45);
+          pos.setY(i, Math.max(0.0, h));
+        }
+      }
+      terrainGeo.computeVertexNormals();
+    }
+
     const topMat = new THREE.MeshStandardMaterial({
       map: groundTex,
-      roughness: 0.88,
+      bumpMap: bumpTex,
+      bumpScale: 0.14,
+      roughness: 0.86,
       metalness: 0.04,
     });
-    const board = new THREE.Mesh(boardGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
-    board.position.set(chapter.width * 0.5, -0.175, chapter.height * 0.5);
-    board.receiveShadow = true;
-    this.mapGroup.add(board);
+    const terrainMesh = new THREE.Mesh(terrainGeo, topMat);
+    terrainMesh.position.set(chapter.width * 0.5, 0, chapter.height * 0.5);
+    terrainMesh.receiveShadow = true;
+    this.mapGroup.add(terrainMesh);
 
-    // Animated 3D Tropical Ocean surrounding coastal island chapters (Ch 1 孤島!)
+    // Animated 3D Translucent Tropical Ocean lapping over the sunken seabed & outer coast!
     if (chapter.id === 0) {
       this.scene.fog = new THREE.FogExp2(0x0b1a36, 0.0115);
-      const oceanGeo = new THREE.PlaneGeometry(chapter.width + 96, chapter.height + 96, 32, 32);
+      const oceanGeo = new THREE.PlaneGeometry(extW + 48, extH + 48, 32, 32);
       oceanGeo.rotateX(-Math.PI / 2);
       this.oceanMat = new THREE.MeshStandardMaterial({
         color: 0x1d4ed8,
         emissive: 0x0c4a6e,
-        emissiveIntensity: 0.32,
-        roughness: 0.22,
-        metalness: 0.25,
+        emissiveIntensity: 0.30,
+        roughness: 0.18,
+        metalness: 0.28,
         transparent: true,
-        opacity: 0.90,
+        opacity: 0.72,
       });
       this.oceanMesh = new THREE.Mesh(oceanGeo, this.oceanMat);
-      this.oceanMesh.position.set(chapter.width * 0.5, -0.06, chapter.height * 0.5);
+      this.oceanMesh.position.set(chapter.width * 0.5, -0.07, chapter.height * 0.5);
       this.oceanMesh.receiveShadow = true;
       this.mapGroup.add(this.oceanMesh);
 
@@ -702,7 +717,7 @@ export class TacticalMap3D {
       ];
       const borderGeo = new THREE.BufferGeometry();
       borderGeo.setAttribute('position', new THREE.Float32BufferAttribute(borderPts, 3));
-      const borderMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 });
+      const borderMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.38 });
       this.mapGroup.add(new THREE.LineSegments(borderGeo, borderMat));
     } else {
       this.scene.fog = null;
