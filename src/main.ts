@@ -914,15 +914,15 @@ class FlameDragonWebApp {
       }
     });
 
-    // Experimental 3D Map Launch Icon -> Chapter 1 directly in 45-degree 3D mode!
+    // Experimental 3D Map Launch Icon -> Enable 45-degree 3D mode IMMEDIATELY before Ch 1 starts (including intro cutscene!)
     document.getElementById('btn-title-3d-lab')?.addEventListener('click', () => {
       closeTitlePopovers();
       this.playUiSfx('confirm');
       void (async () => {
-        await this.startChapterReplay(0, false);
         if (!this.map3dMode) {
           this.toggleMap3DMode();
         }
+        await this.startChapterReplay(0, false);
       })();
     });
 
@@ -1953,6 +1953,16 @@ class FlameDragonWebApp {
     });
 
     const data = await this.loadMapOnly(chapterId);
+    if (this.map3dMode && this.map3d) {
+      // Preload all 3D character models for this chapter (including wave 1 enemies) BEFORE the opening conversation starts,
+      // so the very first frame is 100% 3D with zero 2D icon pop-in!
+      const chapterUids = new Set<number>([
+        ...this.activeUnits.map((u) => u.uid),
+        ...data.units.map((u) => u.uid),
+      ]);
+      await this.map3d.preloadModels(chapterUids);
+      this.centerCameraOnParty();
+    }
     this.logMessage(
       tr(
         `<strong>第 ${data.chapterNumber} 章《${data.titleZh}》</strong> 揭開序幕！`,

@@ -92,6 +92,7 @@ export class TacticalMap3D {
   private gltfLoader: GLTFLoader;
   private modelCache = new Map<number, CachedModel>();
   private loadingUids = new Set<number>();
+  private loadingPromises = new Map<number, Promise<void>>();
   private failedUids = new Set<number>();
 
   private mapGroup = new THREE.Group();
@@ -334,7 +335,11 @@ export class TacticalMap3D {
     const gridMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.11 });
     this.mapGroup.add(new THREE.LineSegments(gridGeo, gridMat));
 
-    this.centerOnTile(Math.floor(chapter.width / 2), Math.floor(chapter.height / 2));
+    if (this.targetPos.lengthSq() < 0.01) {
+      this.centerOnTile(Math.floor(chapter.width / 2), Math.floor(chapter.height / 2));
+    } else {
+      this.clampTarget();
+    }
   }
 
   private clearUnits(): void {
@@ -345,55 +350,71 @@ export class TacticalMap3D {
     this.unitNodes.clear();
   }
 
-  private requestModelLoad(uid: number): void {
+  private requestModelLoad(uid: number): Promise<void> {
     const url = AVAILABLE_3D_MODELS[uid];
-    if (!url || this.modelCache.has(uid) || this.loadingUids.has(uid) || this.failedUids.has(uid)) {
-      return;
+    if (!url || this.modelCache.has(uid) || this.failedUids.has(uid)) {
+      return Promise.resolve();
     }
+    const existing = this.loadingPromises.get(uid);
+    if (existing) return existing;
     this.loadingUids.add(uid);
-    this.gltfLoader.load(
-      url,
-      (gltf) => {
-        this.loadingUids.delete(uid);
-        const root = gltf.scene;
-        root.traverse((obj) => {
-          if ((obj as THREE.Mesh).isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-          }
-        });
-        // Measure body height excluding any attached weapon so tall polearms/halberds don't shrink the hero!
-        const box = new THREE.Box3();
-        root.traverse((obj) => {
-          if ((obj as THREE.Mesh).isMesh) {
-            const cname = obj.name.replace(/:/g, '');
-            if (!cname.includes('Broadsword') && !cname.includes('Blade') && !cname.includes('Weapon')) {
-              box.expandByObject(obj);
+    const p = new Promise<void>((resolve) => {
+      this.gltfLoader.load(
+        url,
+        (gltf) => {
+          this.loadingUids.delete(uid);
+          this.loadingPromises.delete(uid);
+          const root = gltf.scene;
+          root.traverse((obj) => {
+            if ((obj as THREE.Mesh).isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+            }
+          });
+          // Measure body height excluding any attached weapon so tall polearms/halberds don't shrink the hero!
+          const box = new THREE.Box3();
+          root.traverse((obj) => {
+            if ((obj as THREE.Mesh).isMesh) {
+              const cname = obj.name.replace(/:/g, '');
+              if (!cname.includes('Broadsword') && !cname.includes('Blade') && !cname.includes('Weapon')) {
+                box.expandByObject(obj);
+              }
+            }
+          });
+          if (box.isEmpty()) box.setFromObject(root);
+          const baseHeight = Math.max(0.1, box.max.y - box.min.y);
+          this.modelCache.set(uid, {
+            scene: root,
+            animations: gltf.animations || [],
+            baseHeight,
+          });
+          // Upgrade any existing billboard nodes for this `uid` on the next sync!
+          for (const [rid, node] of Array.from(this.unitNodes.entries())) {
+            if (node.uid === uid && !node.is3D) {
+              this.unitsGroup.remove(node.root);
+              node.billboardTex?.dispose();
+              this.unitNodes.delete(rid);
             }
           }
-        });
-        if (box.isEmpty()) box.setFromObject(root);
-        const baseHeight = Math.max(0.1, box.max.y - box.min.y);
-        this.modelCache.set(uid, {
-          scene: root,
-          animations: gltf.animations || [],
-          baseHeight,
-        });
-        // Upgrade any existing billboard nodes for this `uid` on the next sync!
-        for (const [rid, node] of Array.from(this.unitNodes.entries())) {
-          if (node.uid === uid && !node.is3D) {
-            this.unitsGroup.remove(node.root);
-            node.billboardTex?.dispose();
-            this.unitNodes.delete(rid);
-          }
+          resolve();
+        },
+        undefined,
+        () => {
+          this.loadingUids.delete(uid);
+          this.loadingPromises.delete(uid);
+          this.failedUids.add(uid);
+          resolve();
         }
-      },
-      undefined,
-      () => {
-        this.loadingUids.delete(uid);
-        this.failedUids.add(uid);
-      }
-    );
+      );
+    });
+    this.loadingPromises.set(uid, p);
+    return p;
+  }
+
+  /** Preload & decode all available 3D models for a set of unit IDs before the chapter opens (prevents 2D icon pop-in!). */
+  public async preloadModels(uids: Iterable<number>): Promise<void> {
+    const unique = Array.from(new Set(uids)).filter((uid) => Boolean(AVAILABLE_3D_MODELS[uid]));
+    await Promise.all(unique.map((uid) => this.requestModelLoad(uid)));
   }
 
   private createUnitNode(u: BattleUnit): Unit3DNode {
