@@ -12,6 +12,11 @@ import type { AssetManager } from './assets';
  */
 export const AVAILABLE_3D_MODELS: Record<number, string> = {
   0: './assets/models3d/unit_0.glb',   // 索爾 (Prince Thor)
+  1: './assets/models3d/unit_1.glb',   // 哈諾 (Hano)
+  3: './assets/models3d/unit_3.glb',   // 哈瓦特 (Hawart)
+  4: './assets/models3d/unit_4.glb',   // 亞雷斯 (Ares)
+  9: './assets/models3d/unit_9.glb',   // 悠妮 (Uni / Yuni)
+  30: './assets/models3d/unit_30.glb', // 蓋亞 (Gaia)
   96: './assets/models3d/unit_96.glb', // 盜賊 (Bandit)
   97: './assets/models3d/unit_97.glb', // 盜賊頭目 (Bandit Leader)
 };
@@ -19,17 +24,17 @@ export const AVAILABLE_3D_MODELS: Record<number, string> = {
 /**
  * Per-unit real-world height scale multipliers (aligning character heights on the 3D map
  * to match their lore & battle animation proportions).
- * Base height `1.00` ≈ 1.45 tile units (~1.80m heroic knight).
+ * Base height `1.00` ≈ 1.48 tile units (~1.80m heroic knight).
  */
 export const UNIT_HEIGHT_SCALE: Record<number, number> = {
-  0: 1.0,   // Thor (1.78m)
-  1: 1.02,  // Hano
-  2: 1.0,   // Ares
-  3: 1.08,  // Hawart (tall warrior)
-  4: 0.88,  // Uni / Yuni (petite mage)
-  6: 1.48,  // Gaia (towering ancient guardian)
-  96: 0.98, // Bandit
-  97: 1.10, // Bandit Leader (imposing captain)
+  0: 1.0,   // 索爾 Thor (1.78m)
+  1: 1.02,  // 哈諾 Hano
+  3: 1.12,  // 哈瓦特 Hawart (broad powerhouse warrior)
+  4: 1.04,  // 亞雷斯 Ares (tall halberd knight)
+  9: 0.88,  // 悠妮 Uni / Yuni (petite heroine)
+  30: 1.48, // 蓋亞 Gaia (towering ancient guardian mech!)
+  96: 0.98, // 盜賊 Bandit
+  97: 1.10, // 盜賊頭目 Bandit Leader
 };
 
 interface CachedModel {
@@ -357,7 +362,17 @@ export class TacticalMap3D {
             obj.receiveShadow = true;
           }
         });
-        const box = new THREE.Box3().setFromObject(root);
+        // Measure body height excluding any attached weapon so tall polearms/halberds don't shrink the hero!
+        const box = new THREE.Box3();
+        root.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const cname = obj.name.replace(/:/g, '');
+            if (!cname.includes('Broadsword') && !cname.includes('Blade')) {
+              box.expandByObject(obj);
+            }
+          }
+        });
+        if (box.isEmpty()) box.setFromObject(root);
         const baseHeight = Math.max(0.1, box.max.y - box.min.y);
         this.modelCache.set(uid, {
           scene: root,
@@ -423,9 +438,11 @@ export class TacticalMap3D {
         // Calibrated via 12-point live Three.js visual sweep (thor_grip_calibration_r2.png Panel 1):
         // Seats the exact middle of the leather handle dead-center inside mixamorigRightHand's palm/fingers!
         gripPivot.position.set(-7.0, 14.0, 6.0);
-        // Point sword's +Y blade cleanly forward (+Z) and slightly outward
+        // Point weapon's +Y blade cleanly forward (+Z) and slightly outward.
+        // Polearms (Ares's Halberd, uid 4) are gripped closer to mid-shaft; swords/axes near the handle.
+        const gripOffsetFactor = u.uid === 4 ? 0.08 : 0.35;
         gripPivot.rotation.set(Math.PI * 0.42, 0, -0.15);
-        wObj.position.set(0, 0.35 * wScale, 0);
+        wObj.position.set(0, gripOffsetFactor * wScale, 0);
         wObj.rotation.set(0, 0, 0);
         wObj.quaternion.identity();
         gripPivot.add(wObj);
