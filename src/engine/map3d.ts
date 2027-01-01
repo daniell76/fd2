@@ -495,6 +495,117 @@ export class TacticalMap3D {
         log2.position.set(13.5, 0.0, 13.0);
         this.propsGroup.add(log2);
       }
+
+      // 4. Pure Eye-Candy Out-of-Bounds Vista Scenery (Islets, Outer Pines, Sea-Rocks & Reefs)
+      // Fills all 45-degree rotated viewport corners naturally while gameplay stays strictly inside [0..23, 0..23]!
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92, metalness: 0.05 });
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xd6b885, roughness: 0.95, metalness: 0.0 });
+      const mossMat = new THREE.MeshStandardMaterial({ color: 0x3f6e33, roughness: 0.90, metalness: 0.0 });
+      const foamMat = new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.36,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+
+      const outerIslets: Array<{ x: number; z: number; rx: number; rz: number; h: number; trees: number }> = [
+        { x: -5.5, z: 5.5,  rx: 3.6, rz: 2.9, h: 0.85, trees: 4 },
+        { x: -5.0, z: 19.5, rx: 3.2, rz: 3.8, h: 0.75, trees: 4 },
+        { x: -4.2, z: -4.0, rx: 3.0, rz: 2.8, h: 0.95, trees: 3 },
+        { x: 7.5,  z: -5.5, rx: 4.0, rz: 2.8, h: 0.80, trees: 4 },
+        { x: 20.5, z: -5.2, rx: 3.6, rz: 3.0, h: 0.90, trees: 4 },
+        { x: 29.5, z: 6.5,  rx: 3.5, rz: 4.0, h: 0.85, trees: 4 },
+        { x: 29.0, z: 20.0, rx: 3.8, rz: 3.2, h: 0.80, trees: 4 },
+        { x: 14.5, z: 29.2, rx: 4.2, rz: 3.0, h: 0.75, trees: 4 },
+        { x: 2.0,  z: 28.5, rx: 3.2, rz: 2.8, h: 0.70, trees: 3 },
+        { x: 28.0, z: 28.0, rx: 3.0, rz: 3.0, h: 0.85, trees: 3 },
+      ];
+
+      for (const isl of outerIslets) {
+        const g = new THREE.Group();
+        g.position.set(isl.x, -0.08, isl.z);
+
+        // Sandy rocky base
+        const baseGeo = new THREE.CylinderGeometry(0.76, 1.05, isl.h, 9);
+        const baseMesh = new THREE.Mesh(baseGeo, sandMat);
+        baseMesh.scale.set(isl.rx, 1, isl.rz);
+        baseMesh.position.y = isl.h * 0.45;
+        baseMesh.receiveShadow = true;
+        baseMesh.castShadow = true;
+        g.add(baseMesh);
+
+        // Lush mossy grass crown
+        const topGeo = new THREE.CylinderGeometry(0.62, 0.78, 0.22, 9);
+        const topMesh = new THREE.Mesh(topGeo, mossMat);
+        topMesh.scale.set(isl.rx, 1, isl.rz);
+        topMesh.position.y = isl.h * 0.95;
+        topMesh.receiveShadow = true;
+        g.add(topMesh);
+
+        // Subtle shoreline foam halo around islet
+        const fGeo = new THREE.RingGeometry(0.98, 1.18, 18);
+        fGeo.rotateX(-Math.PI / 2);
+        const fMesh = new THREE.Mesh(fGeo, foamMat);
+        fMesh.scale.set(isl.rx, 1, isl.rz);
+        fMesh.position.y = 0.05;
+        g.add(fMesh);
+
+        // Decorative pine trees perched on the outer islet
+        if (this.propCache.has('pine_tree')) {
+          for (let ti = 0; ti < isl.trees; ti++) {
+            const ang = (ti / isl.trees) * Math.PI * 2 + hash2(isl.x + ti, isl.z) * 1.1;
+            const rad = 0.25 + hash2(isl.z, isl.x + ti) * 0.35;
+            const tw = 0.9 + hash2(ti, isl.x) * 0.35;
+            const th = 1.5 + hash2(isl.z, ti) * 0.65;
+            const tree = this.clonePropFitted('pine_tree', tw, th, tw);
+            if (tree) {
+              tree.position.set(Math.cos(ang) * isl.rx * rad, isl.h + 0.02, Math.sin(ang) * isl.rz * rad);
+              tree.rotation.y = ang * 2.1;
+              g.add(tree);
+              this.swayTrees.push({ obj: tree, phase: isl.x * 0.5 + ti });
+            }
+          }
+        }
+
+        // Flanking basalt boulder
+        const bGeo = new THREE.DodecahedronGeometry(0.65, 0);
+        const boulder = new THREE.Mesh(bGeo, rockMat);
+        boulder.scale.set(1.3, 0.85, 1.1);
+        boulder.position.set(isl.rx * 0.65, isl.h * 0.4, isl.rz * 0.35);
+        boulder.rotation.set(0.4, isl.x, 0.2);
+        boulder.castShadow = true;
+        boulder.receiveShadow = true;
+        g.add(boulder);
+
+        this.propsGroup.add(g);
+      }
+
+      // Scattered coastal sea-stack rocks & foam rings across the surrounding ocean
+      const seaRocks: Array<[number, number, number]> = [
+        [-2.8, 12.2, 0.95], [-7.5, 12.8, 1.35], [-1.8, 23.5, 0.85],
+        [14.0, -2.6, 0.90], [26.2, -1.8, 1.15], [26.8, 13.5, 1.10],
+        [26.5, 25.2, 0.95], [8.5, 26.8, 1.05], [21.5, 27.0, 1.20],
+        [-8.2, 2.0, 1.25],  [2.5, -7.8, 1.15],  [32.0, 14.0, 1.40],
+      ];
+      for (const [rx, rz, sc] of seaRocks) {
+        const rg = new THREE.Group();
+        rg.position.set(rx, -0.05, rz);
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72 * sc, 0), rockMat);
+        rock.scale.set(1.2, 1.05, 0.95);
+        rock.position.y = 0.25 * sc;
+        rock.rotation.set(0.3, rx * 0.9, 0.2);
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        rg.add(rock);
+
+        const rfGeo = new THREE.RingGeometry(0.78 * sc, 1.05 * sc, 14);
+        rfGeo.rotateX(-Math.PI / 2);
+        const rf = new THREE.Mesh(rfGeo, foamMat);
+        rf.position.y = 0.03;
+        rg.add(rf);
+        this.propsGroup.add(rg);
+      }
     }
   }
 
@@ -565,7 +676,8 @@ export class TacticalMap3D {
 
     // Animated 3D Tropical Ocean surrounding coastal island chapters (Ch 1 孤島!)
     if (chapter.id === 0) {
-      const oceanGeo = new THREE.PlaneGeometry(chapter.width + 64, chapter.height + 64, 32, 32);
+      this.scene.fog = new THREE.FogExp2(0x0b1a36, 0.0115);
+      const oceanGeo = new THREE.PlaneGeometry(chapter.width + 96, chapter.height + 96, 32, 32);
       oceanGeo.rotateX(-Math.PI / 2);
       this.oceanMat = new THREE.MeshStandardMaterial({
         color: 0x1d4ed8,
@@ -574,13 +686,26 @@ export class TacticalMap3D {
         roughness: 0.22,
         metalness: 0.25,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.90,
       });
       this.oceanMesh = new THREE.Mesh(oceanGeo, this.oceanMat);
       this.oceanMesh.position.set(chapter.width * 0.5, -0.06, chapter.height * 0.5);
       this.oceanMesh.receiveShadow = true;
       this.mapGroup.add(this.oceanMesh);
+
+      // Subtle glowing tactical perimeter frame ("glass wall" boundary for the playable 24x24 grid)
+      const borderPts = [
+        0, 0.035, 0, chapter.width, 0.035, 0,
+        chapter.width, 0.035, 0, chapter.width, 0.035, chapter.height,
+        chapter.width, 0.035, chapter.height, 0, 0.035, chapter.height,
+        0, 0.035, chapter.height, 0, 0.035, 0,
+      ];
+      const borderGeo = new THREE.BufferGeometry();
+      borderGeo.setAttribute('position', new THREE.Float32BufferAttribute(borderPts, 3));
+      const borderMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 });
+      this.mapGroup.add(new THREE.LineSegments(borderGeo, borderMat));
     } else {
+      this.scene.fog = null;
       this.oceanMesh = null;
       this.oceanMat = null;
     }
