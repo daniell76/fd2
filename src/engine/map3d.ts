@@ -1,0 +1,646 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { ChapterData, BattleUnit } from '../types';
+import type { AssetManager } from './assets';
+
+/**
+ * Available 3D Mixamo-rigged character `.glb` assets in `public/assets/models3d/`.
+ * Any unit whose `uid` is not listed here automatically renders as a crisp upright
+ * 3D billboard standee using its existing FD2 sprite (Octopath / Triangle Strategy style).
+ */
+export const AVAILABLE_3D_MODELS: Record<number, string> = {
+  0: './assets/models3d/unit_0.glb',   // 索爾 (Prince Thor)
+  96: './assets/models3d/unit_96.glb', // 盜賊 (Bandit)
+  97: './assets/models3d/unit_97.glb', // 盜賊頭目 (Bandit Leader)
+};
+
+/**
+ * Per-unit real-world height scale multipliers (aligning character heights on the 3D map
+ * to match their lore & battle animation proportions).
+ * Base height `1.00` ≈ 1.45 tile units (~1.80m heroic knight).
+ */
+export const UNIT_HEIGHT_SCALE: Record<number, number> = {
+  0: 1.0,   // Thor (1.78m)
+  1: 1.02,  // Hano
+  2: 1.0,   // Ares
+  3: 1.08,  // Hawart (tall warrior)
+  4: 0.88,  // Uni / Yuni (petite mage)
+  6: 1.48,  // Gaia (towering ancient guardian)
+  96: 0.98, // Bandit
+  97: 1.10, // Bandit Leader (imposing captain)
+};
+
+interface CachedModel {
+  scene: THREE.Object3D;
+  animations: THREE.AnimationClip[];
+  baseHeight: number;
+}
+
+interface Unit3DNode {
+  runtimeId: string;
+  uid: number;
+  is3D: boolean;
+  root: THREE.Group;
+  modelRoot: THREE.Object3D;
+  mixer?: THREE.AnimationMixer;
+  actions?: {
+    idle?: THREE.AnimationAction;
+    walk?: THREE.AnimationAction;
+    run?: THREE.AnimationAction;
+  };
+  activeClip?: 'idle' | 'walk' | 'run';
+  ringMesh: THREE.Mesh;
+  billboardSprite?: THREE.Sprite;
+  billboardCanvas?: HTMLCanvasElement;
+  billboardTex?: THREE.CanvasTexture;
+  lastBillboardKey?: string;
+  currentYaw: number;
+  lastX: number;
+  lastY: number;
+  actedApplied: boolean;
+}
+
+export interface Map3DSyncState {
+  chapter: ChapterData;
+  tilesetImg: HTMLImageElement;
+  assets: AssetManager;
+  units: BattleUnit[];
+  selectedUnit: BattleUnit | null;
+  hoverTile: [number, number];
+  reachableTiles: Array<{ x: number; y: number }>;
+  targetTiles: Set<string>;
+  isFriendlyTarget: boolean;
+  zoom: number;
+  nowMs: number;
+}
+
+export class TacticalMap3D {
+  private canvas: HTMLCanvasElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private raycaster = new THREE.Raycaster();
+  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+  private gltfLoader: GLTFLoader;
+  private modelCache = new Map<number, CachedModel>();
+  private loadingUids = new Set<number>();
+  private failedUids = new Set<number>();
+
+  private mapGroup = new THREE.Group();
+  private overlayGroup = new THREE.Group();
+  private unitsGroup = new THREE.Group();
+
+  private unitNodes = new Map<string, Unit3DNode>();
+  private loadedChapterId: number | null = null;
+  private mapW = 24;
+  private mapH = 24;
+
+  // Camera orbit / pan state (45° isometric angle + 48° downward tilt!)
+  private targetPos = new THREE.Vector3(12, 0, 12);
+  private yawDeg = 45;
+  private targetYawDeg = 45;
+  private pitchDeg = 48;
+  private distance = 15;
+  private lastFrameMs = performance.now();
+
+  // Reusable highlight geometries/materials
+  private tileGeo = new THREE.PlaneGeometry(0.92, 0.92);
+  private moveMat = new THREE.MeshBasicMaterial({
+    color: 0x389cf4,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+  });
+  private attackMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  });
+  private friendlyMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  });
+  private hoverCursor: THREE.LineSegments;
+  private selectCursor: THREE.LineSegments;
+
+  // Reusable overlay mesh pool
+  private highlightPool: THREE.Mesh[] = [];
+  private activeHighlights = 0;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0b1222);
+    this.scene.fog = new THREE.FogExp2(0x0b1222, 0.014);
+
+    this.camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.5, 160);
+
+    // Rich JRPG 3-Point Daylight + Hemisphere Lighting
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.15);
+    this.scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfff4e0, 1.85);
+    sun.position.set(18, 28, 16);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 80;
+    const d = 22;
+    sun.shadow.camera.left = -d;
+    sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;
+    sun.shadow.camera.bottom = -d;
+    sun.shadow.bias = -0.0005;
+    this.scene.add(sun);
+
+    const rim = new THREE.DirectionalLight(0x93c5fd, 0.65);
+    rim.position.set(-16, 14, -18);
+    this.scene.add(rim);
+
+    this.scene.add(this.mapGroup);
+    this.scene.add(this.overlayGroup);
+    this.scene.add(this.unitsGroup);
+
+    // Hover & Selected Tile Cursors
+    const boxEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.08, 0.96));
+    this.hoverCursor = new THREE.LineSegments(
+      boxEdges,
+      new THREE.LineBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 })
+    );
+    this.hoverCursor.position.y = 0.05;
+    this.scene.add(this.hoverCursor);
+
+    this.selectCursor = new THREE.LineSegments(
+      boxEdges,
+      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 })
+    );
+    this.selectCursor.position.y = 0.06;
+    this.selectCursor.visible = false;
+    this.scene.add(this.selectCursor);
+
+    // GLTF + Local Offline Draco Loader
+    const draco = new DRACOLoader();
+    draco.setDecoderPath('./assets/draco/');
+    this.gltfLoader = new GLTFLoader();
+    this.gltfLoader.setDRACOLoader(draco);
+  }
+
+  public resize(width: number, height: number): void {
+    if (width <= 0 || height <= 0) return;
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  public rotateBy(deltaDeg: number): void {
+    this.targetYawDeg += deltaDeg;
+  }
+
+  public resetCameraAngle(): void {
+    this.targetYawDeg = 45;
+    this.pitchDeg = 48;
+  }
+
+  public centerOnTile(tx: number, ty: number): void {
+    this.targetPos.set(tx + 0.5, 0, ty + 0.5);
+    this.clampTarget();
+  }
+
+  /** Pan the 3D ground target in screen-space pixel deltas (matches mouse/touch drag!) */
+  public panByScreenDelta(dxPx: number, dyPx: number): void {
+    const yawRad = THREE.MathUtils.degToRad(this.yawDeg);
+    const scale = (this.distance * 0.0018);
+    // Screen right vector on ground plane
+    const rightX = Math.cos(yawRad);
+    const rightZ = -Math.sin(yawRad);
+    // Screen down vector on ground plane
+    const fwdX = -Math.sin(yawRad);
+    const fwdZ = -Math.cos(yawRad);
+
+    this.targetPos.x -= (dxPx * rightX - dyPx * fwdX) * scale;
+    this.targetPos.z -= (dxPx * rightZ - dyPx * fwdZ) * scale;
+    this.clampTarget();
+  }
+
+  private clampTarget(): void {
+    this.targetPos.x = Math.max(0.5, Math.min(this.mapW - 0.5, this.targetPos.x));
+    this.targetPos.z = Math.max(0.5, Math.min(this.mapH - 0.5, this.targetPos.z));
+  }
+
+  /** Raycast a browser pointer `(clientX, clientY)` onto the 3D ground plane -> `(tx, ty)`. */
+  public screenToTile(clientX: number, clientY: number): [number, number] | null {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const hit = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.groundPlane, hit)) return null;
+    const tx = Math.max(0, Math.min(this.mapW - 1, Math.floor(hit.x)));
+    const ty = Math.max(0, Math.min(this.mapH - 1, Math.floor(hit.z)));
+    return [tx, ty];
+  }
+
+  /** Project a 3D map tile `(tx, ty)` back to 2D canvas pixels `(px, py)` for HUD / Cross Menu anchoring. */
+  public tileToScreen(tx: number, ty: number, yLift = 0.6): [number, number] {
+    const v = new THREE.Vector3(tx + 0.5, yLift, ty + 0.5);
+    v.project(this.camera);
+    const px = ((v.x + 1) * 0.5) * this.canvas.clientWidth;
+    const py = ((-v.y + 1) * 0.5) * this.canvas.clientHeight;
+    return [px, py];
+  }
+
+  private ensureChapterBuilt(chapter: ChapterData, tilesetImg: HTMLImageElement, assets: AssetManager): void {
+    if (this.loadedChapterId === chapter.id) return;
+    this.loadedChapterId = chapter.id;
+    this.mapW = chapter.width;
+    this.mapH = chapter.height;
+
+    // Clear previous chapter terrain & unit meshes
+    while (this.mapGroup.children.length > 0) {
+      this.mapGroup.remove(this.mapGroup.children[0]);
+    }
+    this.clearUnits();
+
+    // Bake full chapter terrain tileset into a crisp high-res offscreen texture
+    const tilePx = 48;
+    const texCanvas = document.createElement('canvas');
+    texCanvas.width = chapter.width * tilePx;
+    texCanvas.height = chapter.height * tilePx;
+    const tctx = texCanvas.getContext('2d')!;
+    tctx.imageSmoothingEnabled = false;
+
+    const tsCols = chapter.tileset.cols;
+    for (let y = 0; y < chapter.height; y++) {
+      for (let x = 0; x < chapter.width; x++) {
+        const [tid] = chapter.cells[y][x];
+        const sx = (tid % tsCols) * 24;
+        const sy = Math.floor(tid / tsCols) * 24;
+        assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, x * tilePx, y * tilePx, tilePx);
+      }
+    }
+
+    const groundTex = new THREE.CanvasTexture(texCanvas);
+    groundTex.colorSpace = THREE.SRGBColorSpace;
+    groundTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+
+    // 3D Map Board with subtle thickness (tabletop diorama feel like Triangle Strategy!)
+    const boardGeo = new THREE.BoxGeometry(chapter.width, 0.35, chapter.height);
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.1 });
+    const topMat = new THREE.MeshStandardMaterial({
+      map: groundTex,
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    const board = new THREE.Mesh(boardGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    board.position.set(chapter.width * 0.5, -0.175, chapter.height * 0.5);
+    board.receiveShadow = true;
+    this.mapGroup.add(board);
+
+    // Subtle tactical grid lines floating 1cm above the ground
+    const gridPts: number[] = [];
+    for (let x = 0; x <= chapter.width; x++) {
+      gridPts.push(x, 0.012, 0, x, 0.012, chapter.height);
+    }
+    for (let y = 0; y <= chapter.height; y++) {
+      gridPts.push(0, 0.012, y, chapter.width, 0.012, y);
+    }
+    const gridGeo = new THREE.BufferGeometry();
+    gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridPts, 3));
+    const gridMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.11 });
+    this.mapGroup.add(new THREE.LineSegments(gridGeo, gridMat));
+
+    this.centerOnTile(Math.floor(chapter.width / 2), Math.floor(chapter.height / 2));
+  }
+
+  private clearUnits(): void {
+    for (const node of this.unitNodes.values()) {
+      this.unitsGroup.remove(node.root);
+      node.billboardTex?.dispose();
+    }
+    this.unitNodes.clear();
+  }
+
+  private requestModelLoad(uid: number): void {
+    const url = AVAILABLE_3D_MODELS[uid];
+    if (!url || this.modelCache.has(uid) || this.loadingUids.has(uid) || this.failedUids.has(uid)) {
+      return;
+    }
+    this.loadingUids.add(uid);
+    this.gltfLoader.load(
+      url,
+      (gltf) => {
+        this.loadingUids.delete(uid);
+        const root = gltf.scene;
+        root.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+        });
+        const box = new THREE.Box3().setFromObject(root);
+        const baseHeight = Math.max(0.1, box.max.y - box.min.y);
+        this.modelCache.set(uid, {
+          scene: root,
+          animations: gltf.animations || [],
+          baseHeight,
+        });
+        // Upgrade any existing billboard nodes for this `uid` on the next sync!
+        for (const [rid, node] of Array.from(this.unitNodes.entries())) {
+          if (node.uid === uid && !node.is3D) {
+            this.unitsGroup.remove(node.root);
+            node.billboardTex?.dispose();
+            this.unitNodes.delete(rid);
+          }
+        }
+      },
+      undefined,
+      () => {
+        this.loadingUids.delete(uid);
+        this.failedUids.add(uid);
+      }
+    );
+  }
+
+  private createUnitNode(u: BattleUnit): Unit3DNode {
+    const root = new THREE.Group();
+    const cached = this.modelCache.get(u.uid);
+    const heightMul = UNIT_HEIGHT_SCALE[u.uid] ?? 1.0;
+    const targetWorldHeight = 1.48 * heightMul;
+
+    // Faction ground ring beneath unit feet
+    const ringGeo = new THREE.RingGeometry(0.28, 0.40, 28);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringColor =
+      u.faction === 'player' ? 0x38bdf8 : u.faction === 'ally' ? 0x4ade80 : 0xef4444;
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: ringColor,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.position.y = 0.02;
+    root.add(ringMesh);
+
+    if (cached) {
+      const cloned = SkeletonUtils.clone(cached.scene);
+      const s = targetWorldHeight / cached.baseHeight;
+      cloned.scale.setScalar(s);
+      // Shift feet cleanly onto y=0
+      const box = new THREE.Box3().setFromObject(cloned);
+      cloned.position.y -= box.min.y;
+      root.add(cloned);
+
+      const mixer = new THREE.AnimationMixer(cloned);
+      const actions: Unit3DNode['actions'] = {};
+      for (const clip of cached.animations) {
+        const lower = clip.name.toLowerCase();
+        if (lower.includes('idle') && !actions.idle) actions.idle = mixer.clipAction(clip);
+        else if (lower.includes('walk') && !actions.walk) actions.walk = mixer.clipAction(clip);
+        else if (lower.includes('run') && !actions.run) actions.run = mixer.clipAction(clip);
+      }
+      if (actions.idle) {
+        actions.idle.play();
+      }
+
+      this.unitsGroup.add(root);
+      return {
+        runtimeId: u.runtimeId,
+        uid: u.uid,
+        is3D: true,
+        root,
+        modelRoot: cloned,
+        mixer,
+        actions,
+        activeClip: actions.idle ? 'idle' : undefined,
+        ringMesh,
+        currentYaw: 0,
+        lastX: u.x,
+        lastY: u.y,
+        actedApplied: false,
+      };
+    }
+
+    // Upright HD 2D Billboard Standee fallback (until a .glb is added for this uid)
+    this.requestModelLoad(u.uid);
+    const bCanvas = document.createElement('canvas');
+    bCanvas.width = 48;
+    bCanvas.height = 48;
+    const bTex = new THREE.CanvasTexture(bCanvas);
+    bTex.magFilter = THREE.NearestFilter;
+    bTex.minFilter = THREE.NearestFilter;
+    bTex.colorSpace = THREE.SRGBColorSpace;
+    const spMat = new THREE.SpriteMaterial({ map: bTex, transparent: true, alphaTest: 0.05 });
+    const sprite = new THREE.Sprite(spMat);
+    const spScale = 1.15 * heightMul;
+    sprite.scale.set(spScale, spScale, 1);
+    sprite.position.y = spScale * 0.48;
+    root.add(sprite);
+
+    this.unitsGroup.add(root);
+    return {
+      runtimeId: u.runtimeId,
+      uid: u.uid,
+      is3D: false,
+      root,
+      modelRoot: sprite,
+      ringMesh,
+      billboardSprite: sprite,
+      billboardCanvas: bCanvas,
+      billboardTex: bTex,
+      currentYaw: 0,
+      lastX: u.x,
+      lastY: u.y,
+      actedApplied: false,
+    };
+  }
+
+  private dirToYaw(dir: number): number {
+    // FD2 dir: 0=down(+Z), 1=up(-Z), 2=left(-X), 3=right(+X)
+    // Mixamo models face +Z in Three.js after glTF export
+    if (dir === 0) return 0;
+    if (dir === 1) return Math.PI;
+    if (dir === 2) return -Math.PI * 0.5;
+    return Math.PI * 0.5;
+  }
+
+  public syncAndRender(state: Map3DSyncState): void {
+    const dt = Math.min(0.05, Math.max(0.001, (state.nowMs - this.lastFrameMs) / 1000));
+    this.lastFrameMs = state.nowMs;
+
+    this.ensureChapterBuilt(state.chapter, state.tilesetImg, state.assets);
+
+    // 1. Update camera orbit smoothly from zoom & yaw
+    this.distance = THREE.MathUtils.clamp(28 / Math.max(0.85, state.zoom), 7.5, 32);
+    this.yawDeg += (this.targetYawDeg - this.yawDeg) * Math.min(1, dt * 10);
+    const yawRad = THREE.MathUtils.degToRad(this.yawDeg);
+    const pitchRad = THREE.MathUtils.degToRad(this.pitchDeg);
+    const horiz = Math.cos(pitchRad) * this.distance;
+    const vert = Math.sin(pitchRad) * this.distance;
+
+    this.camera.position.set(
+      this.targetPos.x + Math.sin(yawRad) * horiz,
+      vert,
+      this.targetPos.z + Math.cos(yawRad) * horiz
+    );
+    this.camera.lookAt(this.targetPos);
+
+    // 2. Sync tile highlights (move blue / target red or sky)
+    this.activeHighlights = 0;
+    const pushHighlight = (tx: number, ty: number, mat: THREE.Material) => {
+      let mesh = this.highlightPool[this.activeHighlights];
+      if (!mesh) {
+        mesh = new THREE.Mesh(this.tileGeo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = 0.018;
+        this.overlayGroup.add(mesh);
+        this.highlightPool.push(mesh);
+      }
+      mesh.material = mat;
+      mesh.position.set(tx + 0.5, 0.018, ty + 0.5);
+      mesh.visible = true;
+      this.activeHighlights++;
+    };
+
+    if (state.targetTiles.size > 0) {
+      const mat = state.isFriendlyTarget ? this.friendlyMat : this.attackMat;
+      for (const key of state.targetTiles) {
+        const [tx, ty] = key.split(',').map(Number);
+        pushHighlight(tx, ty, mat);
+      }
+    } else if (state.reachableTiles.length > 0) {
+      for (const n of state.reachableTiles) {
+        pushHighlight(n.x, n.y, this.moveMat);
+      }
+    }
+    for (let i = this.activeHighlights; i < this.highlightPool.length; i++) {
+      this.highlightPool[i].visible = false;
+    }
+
+    // Hover & Selected cursors
+    this.hoverCursor.position.set(state.hoverTile[0] + 0.5, 0.05, state.hoverTile[1] + 0.5);
+    if (state.selectedUnit && state.selectedUnit.hp > 0) {
+      const sx = state.selectedUnit.renderX ?? state.selectedUnit.x;
+      const sy = state.selectedUnit.renderY ?? state.selectedUnit.y;
+      this.selectCursor.position.set(sx + 0.5, 0.06, sy + 0.5);
+      this.selectCursor.visible = true;
+    } else {
+      this.selectCursor.visible = false;
+    }
+
+    // 3. Sync Units (Real 3D GLBs + Billboard Fallbacks)
+    const aliveIds = new Set<string>();
+    const idleStep = Math.floor(state.nowMs / 240) % 4;
+    const idleFrame = idleStep === 3 ? 1 : idleStep;
+    const walkFrame = Math.floor(state.nowMs / 120) % 3;
+
+    for (const u of state.units) {
+      if (u.hp <= 0 || u.uid === 104 || u.uid === 105 || u.uid === 127) continue;
+      aliveIds.add(u.runtimeId);
+
+      let node = this.unitNodes.get(u.runtimeId);
+      if (!node) {
+        node = this.createUnitNode(u);
+        this.unitNodes.set(u.runtimeId, node);
+      }
+
+      const rx = u.renderX ?? u.x;
+      const ry = u.renderY ?? u.y;
+      const isMoving = u.renderX !== undefined || u.renderY !== undefined;
+      node.root.position.set(rx + 0.5, 0, ry + 0.5);
+
+      if (node.is3D) {
+        // Compute smooth facing yaw from movement delta or FD2 facing dir
+        const dx = rx - node.lastX;
+        const dy = ry - node.lastY;
+        const desiredYaw =
+          Math.hypot(dx, dy) > 0.004 ? Math.atan2(dx, dy) : this.dirToYaw(u.dir);
+        // Shortest-angle angular interpolation
+        let diff = desiredYaw - node.currentYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        node.currentYaw += diff * Math.min(1, dt * 14);
+        node.modelRoot.rotation.y = node.currentYaw;
+
+        // Crossfade between Mixamo Idle & Walk
+        const wantClip: 'idle' | 'walk' = isMoving ? 'walk' : 'idle';
+        if (node.actions && node.activeClip !== wantClip) {
+          const nextAct = wantClip === 'walk' ? (node.actions.walk ?? node.actions.run) : node.actions.idle;
+          const prevAct = node.activeClip ? node.actions[node.activeClip] : undefined;
+          if (nextAct) {
+            nextAct.reset().play();
+            if (prevAct && prevAct !== nextAct) {
+              prevAct.crossFadeTo(nextAct, 0.16, true);
+            }
+            node.activeClip = wantClip;
+          }
+        }
+        if (node.mixer) {
+          node.mixer.update(u.acted && !isMoving ? dt * 0.25 : dt);
+        }
+
+        // Dim acted units slightly so ready vs. done units remain crystal clear!
+        if (node.actedApplied !== u.acted) {
+          node.actedApplied = u.acted;
+          node.modelRoot.traverse((obj) => {
+            const mesh = obj as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            for (const m of mats) {
+              const std = m as THREE.MeshStandardMaterial;
+              if (std.color) {
+                std.color.setHex(u.acted ? 0x808898 : 0xffffff);
+              }
+            }
+          });
+        }
+      } else if (node.billboardCanvas && node.billboardTex) {
+        // Update crisp 2D sprite texture on the upright 3D standee
+        const frame = u.acted ? 0 : isMoving ? walkFrame : idleFrame;
+        const bKey = `${u.spriteGroup}:${u.dir}:${frame}:${u.acted ? 1 : 0}`;
+        if (node.lastBillboardKey !== bKey) {
+          node.lastBillboardKey = bKey;
+          const bctx = node.billboardCanvas.getContext('2d')!;
+          bctx.clearRect(0, 0, 48, 48);
+          state.assets.drawUnitSprite(bctx, u.spriteGroup, u.dir, frame, 0, 0, 48, u.acted);
+          node.billboardTex.needsUpdate = true;
+        }
+      }
+
+      node.lastX = rx;
+      node.lastY = ry;
+    }
+
+    // Remove defeated / despawned units
+    for (const [rid, node] of Array.from(this.unitNodes.entries())) {
+      if (!aliveIds.has(rid)) {
+        this.unitsGroup.remove(node.root);
+        node.billboardTex?.dispose();
+        this.unitNodes.delete(rid);
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}

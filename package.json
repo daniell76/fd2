@@ -10,7 +10,11 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@types/three": "^0.177.0",
     "typescript": "~5.6.2",
     "vite": "^6.3.5"
+  },
+  "dependencies": {
+    "three": "^0.177.0"
   }
 }

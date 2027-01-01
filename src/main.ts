@@ -1,6 +1,7 @@
 import './style.css';
 import { SoundEngine, getChapterPhaseBgmSourceIndex } from './audio/soundEngine';
 import { AssetManager } from './engine/assets';
+import { TacticalMap3D } from './engine/map3d';
 import {
   getHdMapSpellElement,
   preloadHdMapSpellAssets,
@@ -160,8 +161,15 @@ class FlameDragonWebApp {
   private dragMoved = false;
   private dragStartX = 0;
   private dragStartY = 0;
+  private lastDragX = 0;
+  private lastDragY = 0;
   private camStartX = 0;
   private camStartY = 0;
+
+  // Opt-in 45°-Tilted Real 3D Tactical Map (Three.js)
+  private map3dMode = false;
+  private battleCanvas3d!: HTMLCanvasElement;
+  private map3d: TacticalMap3D | null = null;
 
   // DOM Elements
   private titleScreenEl!: HTMLElement;
@@ -214,33 +222,102 @@ class FlameDragonWebApp {
     root.innerHTML = `
       <!-- Title Screen -->
       <section class="title-screen" id="title-screen" aria-label="Title Screen">
+        <!-- Top-Left Corner Icons: Gallery (Codex + Asset Gallery), Chapter Select, Experimental 3D Map -->
+        <div class="title-corner title-corner-left">
+          <div class="title-popover-anchor">
+            <button class="title-icon-btn" id="btn-title-gallery" type="button" aria-label="Gallery" data-tooltip="圖鑑與圖像館 · Gallery">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2"/>
+                <circle cx="8.5" cy="9.5" r="1.5"/>
+                <path d="M21 15l-5-5L5 20"/>
+              </svg>
+            </button>
+            <div class="title-popover title-popover-left hidden" id="popover-title-gallery" role="menu">
+              <div class="title-popover-header" id="popover-gallery-heading">圖鑑與圖像館 · GALLERY</div>
+              <button class="title-popover-item" id="btn-open-codex" type="button" role="menuitem">📖 炎龍圖鑑 · Codex</button>
+              <a class="title-popover-item" id="btn-asset-gallery" href="./gallery.html" role="menuitem" style="text-decoration:none;">🎨 角色與圖像驗證 · Asset Gallery</a>
+            </div>
+          </div>
+
+          <button class="title-icon-btn" id="btn-chapter-select" type="button" aria-label="Chapter Select" data-tooltip="戰場回憶 · Chapter Select">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
+              <line x1="9" y1="3" x2="9" y2="18"/>
+              <line x1="15" y1="6" x2="15" y2="21"/>
+            </svg>
+          </button>
+
+          <button class="title-icon-btn title-icon-3d" id="btn-title-3d-lab" type="button" aria-label="Experimental 3D Map" data-tooltip="實驗性 3D 立體戰場 (第1章) · Experimental 3D">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2l9 5v10l-9 5-9-5V7l9-5z"/>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+              <line x1="12" y1="22.08" x2="12" y2="12"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Top-Right Corner Icons: Language, Game Setup -->
+        <div class="title-corner title-corner-right">
+          <div class="title-popover-anchor">
+            <button class="title-icon-btn" id="btn-title-lang" type="button" aria-label="Language" data-tooltip="語言 · Language">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <line x1="3" y1="12" x2="21" y2="12"/>
+                <path d="M12 3a14 14 0 0 1 0 18"/>
+                <path d="M12 3a14 14 0 0 0 0 18"/>
+              </svg>
+            </button>
+            <div class="title-popover title-popover-right hidden" id="popover-title-lang" role="menu">
+              <div class="title-popover-header" id="title-lang-label">語言 · LANGUAGE</div>
+              <div class="title-popover-lang-row">${langButtonsHtml}</div>
+            </div>
+          </div>
+
+          <div class="title-popover-anchor">
+            <button class="title-icon-btn" id="btn-title-setup" type="button" aria-label="Game Setup" data-tooltip="遊戲設定 · Game Setup">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+              </svg>
+            </button>
+            <div class="title-popover title-popover-right title-popover-setup hidden" id="popover-title-setup" role="menu">
+              <div class="title-popover-header" id="popover-setup-heading">遊戲設定 · GAME SETUP</div>
+              <div class="title-setup-row">
+                <span class="title-setup-label" id="title-edition-label">版本 / Edition</span>
+                <button class="btn btn-sm btn-gold" id="btn-edition-title" type="button">✨ HD 重製版</button>
+              </div>
+              <div class="title-setup-row">
+                <span class="title-setup-label" id="title-growth-label">升級成長 / Growth</span>
+                <button class="btn btn-sm" id="btn-growth-title" type="button">🎲 原版隨機</button>
+              </div>
+              <div class="title-setup-row">
+                <span class="title-setup-label" id="title-boss-label">魔神強化 / Boss</span>
+                <button class="btn btn-sm btn-gold" id="btn-boss-title" type="button">🔥 強化模式</button>
+              </div>
+              <div class="title-setup-row">
+                <span class="title-setup-label" id="title-ai-label">戰術 AI / AI</span>
+                <button class="btn btn-sm btn-gold" id="btn-ai-title" type="button">🧠 動態戰術 AI</button>
+              </div>
+              <div class="title-setup-row">
+                <span class="title-setup-label" id="title-map-aoe-label">群法動畫 / Map AoE</span>
+                <button class="btn btn-sm btn-gold" id="btn-map-aoe-title" type="button">⚡ 群法地圖</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="title-heading-group">
           <h1 id="title-main-h1">炎龍騎士團II · 黃金城之謎</h1>
           <p class="title-subtitle" id="title-subtitle-p">Flame Dragon II: Legend of Golden Castle — Authentic 1995 DOS Engine & Directing Edition</p>
-          <div style="display:flex; justify-content:center; align-items:center; gap:6px; margin-top:8px; flex-wrap:wrap;">
-            <span id="title-lang-label" style="font-size:11.5px; color:var(--ink-300);">語言 / Language:</span>
-            ${langButtonsHtml}
-            <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-edition-label">版本 / Edition:</span>
-            <button class="btn btn-sm btn-gold" id="btn-edition-title" type="button" style="padding:3px 10px; font-size:11.5px;">✨ HD 重製版</button>
-            <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-growth-label">升級成長 / Growth:</span>
-            <button class="btn btn-sm" id="btn-growth-title" type="button" style="padding:3px 10px; font-size:11.5px;">🎲 原版隨機</button>
-            <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-boss-label">魔神強化 / Boss:</span>
-            <button class="btn btn-sm btn-gold" id="btn-boss-title" type="button" style="padding:3px 10px; font-size:11.5px;">🔥 強化模式</button>
-            <span style="margin-left:8px; font-size:11.5px; color:var(--ink-300);" id="title-ai-label">戰術 AI / AI:</span>
-            <button class="btn btn-sm btn-gold" id="btn-ai-title" type="button" style="padding:3px 10px; font-size:11.5px;">🧠 動態戰術 AI</button>
-          </div>
         </div>
 
         <div class="title-art-frame">
           <canvas id="title-canvas" class="pixel-crisp" width="320" height="200"></canvas>
         </div>
 
-        <nav class="title-menu" aria-label="Main Menu">
+        <nav class="title-menu title-menu-clean" aria-label="Main Menu">
           <button class="btn btn-gold" id="btn-new-game" type="button">新的傳奇 · New Legend</button>
           <button class="btn" id="btn-continue-game" type="button">再續前緣 · Continue</button>
-          <button class="btn" id="btn-chapter-select" type="button">戰場回憶 · Chapter Select</button>
-          <button class="btn" id="btn-open-codex" type="button">炎龍圖鑑 · Codex</button>
-          <a class="btn btn-gold" href="./gallery.html" id="btn-asset-gallery" style="text-decoration:none; text-align:center;">角色與圖像驗證 · Asset Gallery</a>
         </nav>
       </section>
 
@@ -265,6 +342,7 @@ class FlameDragonWebApp {
           <button class="btn btn-sm" id="btn-situation-top" type="button" title="開啟戰況一覽">戰況</button>
           <button class="btn btn-sm btn-gold" id="btn-end-turn" type="button" title="結束回合 (E)">回合結束</button>
           <button class="btn btn-sm btn-gold" id="btn-edition-top" type="button" title="即時切換 1995 DOS 原版 / HD 高畫質交響重製版">✨ HD 重製</button>
+          <button class="btn btn-sm" id="btn-map3d-top" type="button" title="切換 45° 傾斜立體 3D 戰場地圖 (Three.js)">🧊 3D 地圖</button>
           <button class="btn btn-sm" id="btn-growth-top" type="button" title="切換升級能力成長：原版隨機 / 固定 (最大值 - 1)">🎲 隨機成長</button>
           <button class="btn btn-sm btn-gold" id="btn-boss-top" type="button" title="切換四大魔神與空魔神動態強化模式（含最終章五魔神復活戰與聚元術）">🔥 魔神強化</button>
           <button class="btn btn-sm btn-gold" id="btn-ai-top" type="button" title="切換 AI 行動順序：動態兩階段戰術排程 / 原版固定順位">🧠 戰術AI</button>
@@ -283,6 +361,7 @@ class FlameDragonWebApp {
       <!-- Main Tactical Stage + Right Inspector -->
       <main class="workspace">
         <div class="viewport-stage" id="viewport-stage">
+          <canvas id="battle-canvas-3d" class="battle-canvas-3d hidden"></canvas>
           <canvas id="battle-canvas" class="pixel-crisp"></canvas>
 
           <div class="forecast-card hidden" id="forecast-card"></div>
@@ -290,6 +369,8 @@ class FlameDragonWebApp {
           <div class="action-dock hidden" id="action-dock"></div>
 
           <div class="camera-controls">
+            <button class="btn btn-sm hidden" id="btn-rot-left" type="button" title="向左旋轉 45° (Q)">⟲</button>
+            <button class="btn btn-sm hidden" id="btn-rot-right" type="button" title="向右旋轉 45° (E)">⟳</button>
             <button class="btn btn-sm" id="btn-zoom-out" type="button" aria-label="Zoom Out">−</button>
             <span id="hud-zoom-label" style="font-family:var(--font-mono); font-size:11px; padding:0 6px;">2.0×</span>
             <button class="btn btn-sm" id="btn-zoom-in" type="button" aria-label="Zoom In">+</button>
@@ -370,6 +451,7 @@ class FlameDragonWebApp {
     this.titleScreenEl = document.getElementById('title-screen')!;
     this.titleCanvas = document.getElementById('title-canvas') as HTMLCanvasElement;
     this.battleCanvas = document.getElementById('battle-canvas') as HTMLCanvasElement;
+    this.battleCanvas3d = document.getElementById('battle-canvas-3d') as HTMLCanvasElement;
     this.battleCtx = this.battleCanvas.getContext('2d')!;
     this.subPopupEl = document.getElementById('action-dock')!;
     this.forecastEl = document.getElementById('forecast-card')!;
@@ -497,8 +579,8 @@ class FlameDragonWebApp {
     setTxt(
       'btn-edition-title',
       isHd
-        ? tr('✨ HD 高畫質交響版 (點擊切換 1995 原版)', '✨ HD 高画质交响版 (点击切换 1995 原版)', '✨ HD Remaster (4x GFX & Orchestral BGM)')
-        : tr('🕹️ 1995 DOS 懷舊原版 (點擊切換 HD 重製版)', '🕹️ 1995 DOS 怀旧原版 (点击切换 HD 重制版)', '🕹️ 1995 DOS Classic (Click for HD Remaster)')
+        ? tr('✨ HD 高畫質交響版', '✨ HD 高画质交响版', '✨ HD Remaster')
+        : tr('🕹️ 1995 DOS 原版', '🕹️ 1995 DOS 原版', '🕹️ 1995 Classic')
     );
     setTxt(
       'btn-edition-top',
@@ -514,8 +596,8 @@ class FlameDragonWebApp {
     setTxt(
       'btn-growth-title',
       isFixedGrowth
-        ? tr('📈 固定成長 (Max - 1，停用隨機)', '📈 固定成长 (Max - 1，停用随机)', '📈 Fixed Growth (Max - 1, No RNG)')
-        : tr('🎲 原版隨機成長 (點擊切換固定 Max - 1)', '🎲 原版随机成长 (点击切换固定 Max - 1)', '🎲 Classic Random (Click for Fixed Max - 1)')
+        ? tr('📈 固定 (Max - 1)', '📈 固定 (Max - 1)', '📈 Fixed (Max - 1)')
+        : tr('🎲 原版隨機', '🎲 原版随机', '🎲 Classic Random')
     );
     setTxt(
       'btn-growth-top',
@@ -531,8 +613,8 @@ class FlameDragonWebApp {
     setTxt(
       'btn-boss-title',
       isEnhancedBoss
-        ? tr('🔥 強化魔神（動態能力・五魔神終戰・聚元術）', '🔥 强化魔神（动态能力・五魔神终战・聚元术）', '🔥 Enhanced Bosses (Dynamic + 5-Demon Finale)')
-        : tr('🛡️ 原版魔神難度', '🛡️ 原版魔神难度', '🛡️ Classic Boss Stats')
+        ? tr('🔥 魔神強化', '🔥 魔神强化', '🔥 Enhanced Bosses')
+        : tr('🛡️ 原版難度', '🛡️ 原版难度', '🛡️ Classic Bosses')
     );
     setTxt(
       'btn-boss-top',
@@ -548,8 +630,8 @@ class FlameDragonWebApp {
     setTxt(
       'btn-ai-title',
       isSmartAi
-        ? tr('🧠 動態戰術 AI（施法者智慧待機・先輔後攻再補血）', '🧠 动态战术 AI（施法者智慧待机・先辅后攻再补血）', '🧠 Smart 2-Pass AI (Dynamic Spell Timing)')
-        : tr('📜 原版固定順位 AI', '📜 原版固定顺位 AI', '📜 Classic Fixed-Order AI')
+        ? tr('🧠 動態戰術 AI', '🧠 动态战术 AI', '🧠 Smart 2-Pass AI')
+        : tr('📜 原版固定順位', '📜 原版固定顺位', '📜 Classic Fixed AI')
     );
     setTxt(
       'btn-ai-top',
@@ -561,6 +643,13 @@ class FlameDragonWebApp {
     document.getElementById('btn-ai-top')?.classList.toggle('btn-gold', isSmartAi);
 
     setTxt(
+      'btn-map-aoe-title',
+      this.fastMapAoeSpells
+        ? tr('⚡ 群法地圖 (>5目標)', '⚡ 群法地图 (>5目标)', '⚡ Map AoE (>5 targets)')
+        : tr('📜 完整群法戰畫', '📜 完整群法战画', '📜 Full Cutaway')
+    );
+    document.getElementById('btn-map-aoe-title')?.classList.toggle('btn-gold', this.fastMapAoeSpells);
+    setTxt(
       'btn-map-aoe-top',
       this.fastMapAoeSpells
         ? tr('⚡ 群法地圖', '⚡ 群法地图', '⚡ Map AoE')
@@ -568,11 +657,27 @@ class FlameDragonWebApp {
     );
     document.getElementById('btn-map-aoe-top')?.classList.toggle('btn-gold', this.fastMapAoeSpells);
 
-    setTxt('btn-new-game', tr('新的傳奇 · New Legend', '新的传奇 · New Legend', 'New Legend (New Game)'));
-    setTxt('btn-continue-game', tr('再續前緣 · Continue', '再续前缘 · Continue', 'Continue / Load Save'));
-    setTxt('btn-chapter-select', tr('戰場回憶 · Chapter Select', '战场回忆 · Chapter Select', 'Chapter Select'));
-    setTxt('btn-open-codex', tr('炎龍圖鑑 · Codex', '炎龙图鉴 · Codex', 'Encyclopedia / Codex'));
-    setTxt('btn-asset-gallery', tr('角色與圖像驗證 · Asset Gallery', '角色与图像验证 · Asset Gallery', 'Character & Asset Gallery'));
+    // Corner icon tooltips (desktop hover) & aria-labels (mobile/accessibility)
+    const setTip = (id: string, tip: string) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.setAttribute('data-tooltip', tip);
+        el.setAttribute('aria-label', tip);
+      }
+    };
+    setTip('btn-title-gallery', tr('圖鑑與圖像館', '图鉴与图像馆', 'Codex & Asset Gallery'));
+    setTip('btn-chapter-select', tr('戰場回憶 · 選關', '战场回忆 · 选关', 'Chapter Select'));
+    setTip('btn-title-3d-lab', tr('實驗性 3D 立體戰場 (第1章)', '实验性 3D 立体战场 (第1章)', 'Experimental 3D Map (Ch 1)'));
+    setTip('btn-title-lang', tr('語言切換', '语言切换', 'Language'));
+    setTip('btn-title-setup', tr('遊戲設定', '游戏设置', 'Game Setup'));
+    setTxt('popover-gallery-heading', tr('圖鑑與圖像館', '图鉴与图像馆', 'GALLERY'));
+    setTxt('popover-setup-heading', tr('遊戲設定', '游戏设置', 'GAME SETUP'));
+    setTxt('title-map-aoe-label', tr('群法動畫', '群法动画', 'Map AoE'));
+
+    setTxt('btn-new-game', tr('新的傳奇 · New Legend', '新的传奇 · New Legend', 'New Legend'));
+    setTxt('btn-continue-game', tr('再續前緣 · Continue', '再续前缘 · Continue', 'Continue'));
+    setTxt('btn-open-codex', tr('📖 炎龍圖鑑 · Codex', '📖 炎龙图鉴 · Codex', '📖 Unit & Spell Codex'));
+    setTxt('btn-asset-gallery', tr('🎨 角色與圖像驗證 · Asset Gallery', '🎨 角色与图像验证 · Asset Gallery', '🎨 HD Asset Gallery'));
 
     setTxt('brand-title-text', tr('炎龍騎士團II', '炎龙骑士团II', 'Flame Dragon II'));
     setTxt('btn-next-hero', tr('下一隊員', '下一队员', 'Next Hero'));
@@ -775,7 +880,51 @@ class FlameDragonWebApp {
     document.getElementById('btn-boss-top')?.addEventListener('click', () => this.toggleEnhancedBossMode());
     document.getElementById('btn-ai-title')?.addEventListener('click', () => this.toggleSmartAiTurnOrder());
     document.getElementById('btn-ai-top')?.addEventListener('click', () => this.toggleSmartAiTurnOrder());
+    document.getElementById('btn-map-aoe-title')?.addEventListener('click', () => this.toggleFastMapAoeSpells());
     document.getElementById('btn-map-aoe-top')?.addEventListener('click', () => this.toggleFastMapAoeSpells());
+
+    // Title Screen Corner Icon Popovers (Desktop click & Mobile tap friendly)
+    const titlePopovers = ['popover-title-gallery', 'popover-title-lang', 'popover-title-setup'];
+    const closeTitlePopovers = (exceptId?: string) => {
+      for (const pid of titlePopovers) {
+        if (pid === exceptId) continue;
+        document.getElementById(pid)?.classList.add('hidden');
+      }
+    };
+    const wirePopoverToggle = (btnId: string, popId: string) => {
+      document.getElementById(btnId)?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.playUiSfx('cursor');
+        const pop = document.getElementById(popId);
+        if (!pop) return;
+        const willOpen = pop.classList.contains('hidden');
+        closeTitlePopovers();
+        if (willOpen) pop.classList.remove('hidden');
+      });
+    };
+    wirePopoverToggle('btn-title-gallery', 'popover-title-gallery');
+    wirePopoverToggle('btn-title-lang', 'popover-title-lang');
+    wirePopoverToggle('btn-title-setup', 'popover-title-setup');
+
+    document.addEventListener('click', (ev) => {
+      if (this.titleScreenEl.classList.contains('hidden')) return;
+      const target = ev.target as HTMLElement | null;
+      if (!target?.closest('.title-popover-anchor')) {
+        closeTitlePopovers();
+      }
+    });
+
+    // Experimental 3D Map Launch Icon -> Chapter 1 directly in 45-degree 3D mode!
+    document.getElementById('btn-title-3d-lab')?.addEventListener('click', () => {
+      closeTitlePopovers();
+      this.playUiSfx('confirm');
+      void (async () => {
+        await this.startChapterReplay(0, false);
+        if (!this.map3dMode) {
+          this.toggleMap3DMode();
+        }
+      })();
+    });
 
     // Language Switcher Buttons (Title Screen & Top Toolbar)
     document.querySelectorAll<HTMLButtonElement>('[data-set-locale]').forEach((btn) => {
@@ -807,6 +956,7 @@ class FlameDragonWebApp {
     });
 
     document.getElementById('btn-open-codex')!.addEventListener('click', () => {
+      document.getElementById('popover-title-gallery')?.classList.add('hidden');
       this.modals.openCodex();
     });
 
@@ -860,6 +1010,9 @@ class FlameDragonWebApp {
     });
 
     // Zoom & Camera
+    document.getElementById('btn-map3d-top')!.addEventListener('click', () => this.toggleMap3DMode());
+    document.getElementById('btn-rot-left')!.addEventListener('click', () => this.map3d?.rotateBy(-45));
+    document.getElementById('btn-rot-right')!.addEventListener('click', () => this.map3d?.rotateBy(45));
     document.getElementById('btn-zoom-in')!.addEventListener('click', () => this.adjustZoom(0.5));
     document.getElementById('btn-zoom-out')!.addEventListener('click', () => this.adjustZoom(-0.5));
     document.getElementById('btn-center-cam')!.addEventListener('click', () => this.centerCameraOnParty());
@@ -879,6 +1032,8 @@ class FlameDragonWebApp {
       this.dragStartY = ev.clientY;
       this.camStartX = this.camX;
       this.camStartY = this.camY;
+      this.lastDragX = ev.clientX;
+      this.lastDragY = ev.clientY;
     });
 
     stage.addEventListener('contextmenu', (ev) => ev.preventDefault());
@@ -887,11 +1042,19 @@ class FlameDragonWebApp {
       if (this.isDragging) {
         const dx = ev.clientX - this.dragStartX;
         const dy = ev.clientY - this.dragStartY;
+        const stepDx = ev.clientX - this.lastDragX;
+        const stepDy = ev.clientY - this.lastDragY;
+        this.lastDragX = ev.clientX;
+        this.lastDragY = ev.clientY;
         if (Math.abs(dx) > 5 || Math.abs(dy) > 5) this.dragMoved = true;
         if (this.dragMoved && !this.crossMenu.isActive()) {
-          this.camX = this.camStartX - dx;
-          this.camY = this.camStartY - dy;
-          this.clampCamera();
+          if (this.map3dMode && this.map3d && !this.chapter?.isCutsceneMap) {
+            this.map3d.panByScreenDelta(stepDx, stepDy);
+          } else {
+            this.camX = this.camStartX - dx;
+            this.camY = this.camStartY - dy;
+            this.clampCamera();
+          }
         }
       }
       if ((ev.target as HTMLElement) === this.battleCanvas) {
@@ -1340,6 +1503,33 @@ class FlameDragonWebApp {
     this.camX = (tx + 0.5) * tilePx - this.battleCanvas.width / 2;
     this.camY = (ty + 0.5) * tilePx - this.battleCanvas.height / 2;
     this.clampCamera();
+    if (this.map3d) {
+      this.map3d.centerOnTile(tx, ty);
+    }
+  }
+
+  private toggleMap3DMode(): void {
+    this.map3dMode = !this.map3dMode;
+    this.playUiSfx('confirm');
+    const btn = document.getElementById('btn-map3d-top');
+    const rotL = document.getElementById('btn-rot-left');
+    const rotR = document.getElementById('btn-rot-right');
+    if (btn) {
+      btn.classList.toggle('btn-gold', this.map3dMode);
+      btn.textContent = this.map3dMode ? '🧊 3D 地圖: 開' : '🧊 3D 地圖';
+    }
+    rotL?.classList.toggle('hidden', !this.map3dMode);
+    rotR?.classList.toggle('hidden', !this.map3dMode);
+    this.battleCanvas3d.classList.toggle('hidden', !this.map3dMode);
+
+    if (this.map3dMode && !this.map3d) {
+      this.map3d = new TacticalMap3D(this.battleCanvas3d);
+      this.map3d.resize(this.battleCanvas.width, this.battleCanvas.height);
+      const focusUnit = this.selectedUnit ?? this.activeUnits.find((u) => u.faction === 'player');
+      if (focusUnit) {
+        this.map3d.centerOnTile(focusUnit.x, focusUnit.y);
+      }
+    }
   }
 
   private async panCameraSmoothToTile(tx: number, ty: number, durationMs = 380): Promise<void> {
@@ -2057,10 +2247,18 @@ class FlameDragonWebApp {
 
   private updateHoverTileFromMouse(clientX: number, clientY: number): void {
     if (!this.chapter) return;
-    const rect = this.battleCanvas.getBoundingClientRect();
-    const tilePx = Math.round(24 * this.zoom);
-    const tx = Math.floor((clientX - rect.left + Math.round(this.camX)) / tilePx);
-    const ty = Math.floor((clientY - rect.top + Math.round(this.camY)) / tilePx);
+    let tx: number;
+    let ty: number;
+    if (this.map3dMode && this.map3d && !this.chapter.isCutsceneMap) {
+      const hit = this.map3d.screenToTile(clientX, clientY);
+      if (!hit) return;
+      [tx, ty] = hit;
+    } else {
+      const rect = this.battleCanvas.getBoundingClientRect();
+      const tilePx = Math.round(24 * this.zoom);
+      tx = Math.floor((clientX - rect.left + Math.round(this.camX)) / tilePx);
+      ty = Math.floor((clientY - rect.top + Math.round(this.camY)) / tilePx);
+    }
     if (tx < 0 || ty < 0 || tx >= this.chapter.width || ty >= this.chapter.height) return;
     if (tx === this.hoverTile[0] && ty === this.hoverTile[1]) return;
 
@@ -5272,6 +5470,52 @@ class FlameDragonWebApp {
     ctx.fillRect(0, 0, W, H);
 
     const isCutscene = Boolean(ch.isCutsceneMap);
+    const use3D = this.map3dMode && this.map3d !== null && !isCutscene;
+    if (use3D && this.map3d) {
+      this.battleCanvas3d.classList.remove('hidden');
+      this.map3d.resize(W, H);
+      const isFriendlyTarget =
+        this.uiState === 'targeting_give_ally' ||
+        this.uiState === 'targeting_teleport_dest' ||
+        (this.uiState === 'targeting_spell' && this.activeSpell?.targetType === 'ally');
+      this.map3d.syncAndRender({
+        chapter: ch,
+        tilesetImg: ts,
+        assets: this.assets,
+        units: this.activeUnits.filter((u) => !this.isSubmergedSwampMonster(u)),
+        selectedUnit: this.selectedUnit,
+        hoverTile: this.hoverTile,
+        reachableTiles:
+          this.uiState === 'unit_selected' && this.targetTiles.size === 0
+            ? Array.from(this.reachableMap.values())
+            : [],
+        targetTiles: this.targetTiles,
+        isFriendlyTarget,
+        zoom: this.zoom,
+        nowMs,
+      });
+      // Keep 2D canvas transparent so Three.js 3D scene shines through beneath HUD & Cross Menu!
+      ctx.clearRect(0, 0, W, H);
+      const tilePx3 = Math.round(24 * this.zoom);
+      const ox3 = -Math.round(this.camX);
+      const oy3 = -Math.round(this.camY);
+      const hoveredUnit3 = this.activeUnits.find(
+        (u) => u.x === this.hoverTile[0] && u.y === this.hoverTile[1] && !this.isSubmergedSwampMonster(u)
+      );
+      renderTacticalCornerHud(ctx, this.assets, ch, ts, this.hoverTile[0], this.hoverTile[1], hoveredUnit3, W, H);
+      this.crossMenu.render(ctx, this.assets, ox3, oy3, tilePx3, W, H, nowMs);
+      if (this.screenFlashAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, this.screenFlashAlpha);
+        ctx.fillStyle = this.screenFlashColor;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
+      return;
+    } else if (this.battleCanvas3d && !this.battleCanvas3d.classList.contains('hidden')) {
+      this.battleCanvas3d.classList.add('hidden');
+    }
+
     const cutRect = isCutscene ? this.getCutsceneViewportRect(W, H) : null;
     const tilePx = cutRect ? cutRect.tilePx : Math.round(24 * this.zoom);
     const ox = cutRect
