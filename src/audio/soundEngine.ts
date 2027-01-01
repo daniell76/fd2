@@ -24,6 +24,7 @@ export type SfxKind =
   | 'levelup'
   | 'fanfare'
   | 'explosion'
+  | 'fallen_thud'
   | 'quake'
   | `bank:${number}:${number}`
   | `bank:${number}:${number}:${number}`;
@@ -1737,6 +1738,42 @@ export class SoundEngine {
         [523, 659, 784, 1046, 784, 1046].forEach((f, idx) =>
           tone(f, f, idx === 5 ? 0.34 : 0.11, 'square', idx * 0.085, 0.15)
         );
+        break;
+      case 'fallen_thud':
+        // Realistic 3D body + armor impact falling onto earth/turf (heavy low thud + secondary settle + brief metallic armor clink)
+        tone(128, 32, 0.19, 'sine', 0, 0.42);
+        tone(84, 26, 0.16, 'triangle', 0.095, 0.24);
+        if (this.noiseBuffer) {
+          // Dirt/turf crunch & muffled body thump
+          const dirt = ctx.createBufferSource();
+          dirt.buffer = this.noiseBuffer;
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(720, now);
+          lp.frequency.exponentialRampToValueAtTime(130, now + 0.24);
+          const dg = ctx.createGain();
+          dg.gain.setValueAtTime(0.32, now);
+          dg.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+          dirt.connect(lp).connect(dg).connect(this.sfxGain);
+          dirt.start(now);
+          dirt.stop(now + 0.28);
+
+          // Subtle metallic armor/weapon clink on landing
+          const clink = ctx.createBufferSource();
+          clink.buffer = this.noiseBuffer;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(1850, now + 0.035);
+          bp.frequency.exponentialRampToValueAtTime(920, now + 0.17);
+          bp.Q.setValueAtTime(4.5, now + 0.035);
+          const cg = ctx.createGain();
+          cg.gain.setValueAtTime(0.0001, now);
+          cg.gain.setValueAtTime(0.11, now + 0.035);
+          cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+          clink.connect(bp).connect(cg).connect(this.sfxGain);
+          clink.start(now + 0.03);
+          clink.stop(now + 0.20);
+        }
         break;
       case 'explosion':
         tone(175, 28, 0.42, 'sawtooth', 0, 0.30);

@@ -3924,11 +3924,13 @@ class FlameDragonWebApp {
 
     const tickScale = this.cutscene.getTickScale();
 
-    // In 3D mode: defeated units collapse onto the ground and turn stone-grey!
+    // In 3D mode: defeated units collapse onto the ground with a heavy armor/body thud SFX and turn stone-grey!
     // Fallen heroes/allies remain lying on their tile (ready for future Resurrection magic);
     // fallen enemies hold for ~0.8s and then smoothly fade out to keep walkable tiles clean.
     if (this.map3dMode) {
-      await new Promise((r) => setTimeout(r, Math.max(480, Math.round(520 * tickScale))));
+      await new Promise((r) => setTimeout(r, Math.max(260, Math.round(320 * tickScale))));
+      this.playUiSfx('fallen_thud');
+      await new Promise((r) => setTimeout(r, Math.max(180, Math.round(220 * tickScale))));
       const hasEnemyDying = dying.some((u) => u.faction === 'enemy');
       if (hasEnemyDying) {
         await new Promise((r) => setTimeout(r, Math.max(550, Math.round(780 * tickScale))));
