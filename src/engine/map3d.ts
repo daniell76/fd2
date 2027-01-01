@@ -4,6 +4,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { ChapterData, BattleUnit } from '../types';
 import type { AssetManager } from './assets';
+import { getTerrainInfo } from './tactical';
 
 /**
  * Available 3D Mixamo-rigged character `.glb` assets in `public/assets/models3d/`.
@@ -69,6 +70,7 @@ interface Unit3DNode {
   fallProgress?: number;
   fadeTimer?: number;
   isEnemy?: boolean;
+  spiritOrb?: THREE.Group;
 }
 
 export interface Map3DSyncState {
@@ -816,16 +818,48 @@ export class TacticalMap3D {
 
       if (node.is3D) {
         if (u.hp <= 0) {
-          // 3D Fallen Collapse: smoothly tip backward onto the ground, freeze animation, and turn stone-grey!
+          const isVoidOrWater = getTerrainInfo(state.chapter, u.x, u.y).moveCostFoot >= 99;
           const prevProg = node.fallProgress ?? 0;
           const nextProg = Math.min(1, prevProg + dt / 0.48);
           node.fallProgress = nextProg;
-          // Smooth ease-out-cubic collapse onto turf
           const ease = 1 - Math.pow(1 - nextProg, 3);
-          node.modelRoot.rotation.order = 'YXZ';
-          node.modelRoot.rotation.y = node.currentYaw;
-          node.modelRoot.rotation.x = -ease * (Math.PI * 0.48);
-          node.modelRoot.position.y = ease * 0.14;
+
+          if (isVoidOrWater) {
+            // Over water/sky/chasm: plummet cleanly down out of sight (zero floating corpse!)
+            node.modelRoot.rotation.order = 'YXZ';
+            node.modelRoot.rotation.y = node.currentYaw + ease * 1.4;
+            node.modelRoot.rotation.x = -ease * (Math.PI * 0.35);
+            node.modelRoot.position.y = -ease * 1.85;
+            node.modelRoot.visible = nextProg < 0.92;
+
+            // For fallen Heroes/Allies: spawn a gently bobbing Spirit Orb hovering over the tile for Resurrection!
+            if (u.faction !== 'enemy' && nextProg >= 0.42) {
+              if (!node.spiritOrb) {
+                const orbGroup = new THREE.Group();
+                const core = new THREE.Mesh(
+                  new THREE.SphereGeometry(0.16, 16, 14),
+                  new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.92, depthWrite: false })
+                );
+                const halo = new THREE.Mesh(
+                  new THREE.SphereGeometry(0.28, 16, 14),
+                  new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32, depthWrite: false })
+                );
+                orbGroup.add(core, halo);
+                node.root.add(orbGroup);
+                node.spiritOrb = orbGroup;
+              }
+              const bob = 0.72 + Math.sin(state.nowMs * 0.0045) * 0.12;
+              node.spiritOrb.position.set(0, bob, 0);
+              const pulse = 0.92 + Math.sin(state.nowMs * 0.006) * 0.12;
+              node.spiritOrb.scale.setScalar(pulse);
+            }
+          } else {
+            // Solid ground: smoothly tip backward onto turf, freeze animation, and turn stone-grey!
+            node.modelRoot.rotation.order = 'YXZ';
+            node.modelRoot.rotation.y = node.currentYaw;
+            node.modelRoot.rotation.x = -ease * (Math.PI * 0.48);
+            node.modelRoot.position.y = ease * 0.14;
+          }
 
           if (!node.fallenApplied) {
             node.fallenApplied = true;
@@ -841,21 +875,31 @@ export class TacticalMap3D {
               }
             });
           }
-          // Subtle pulsing silver-cyan revival marker under fallen heroes/allies (hidden for enemies)
+          // Subtle pulsing revival marker under fallen heroes/allies (hidden for enemies)
           const ringMat = node.ringMesh.material as THREE.MeshBasicMaterial;
           if (u.faction !== 'enemy') {
-            ringMat.color.setHex(0x94a3b8);
+            ringMat.color.setHex(isVoidOrWater ? 0x38bdf8 : 0x94a3b8);
             ringMat.opacity = 0.32 + 0.25 * Math.sin(state.nowMs * 0.004);
           } else {
             ringMat.opacity = Math.max(0, 0.72 * (1 - ease));
           }
         } else {
-          // If a fallen hero is resurrected later, smoothly stand right back up in full color!
+          // If a fallen hero is resurrected later, clear Spirit Orb and stand right back up in full color!
           if (node.fallenApplied) {
             node.fallenApplied = false;
             node.fallProgress = 0;
+            node.modelRoot.visible = true;
             node.modelRoot.rotation.x = 0;
             node.modelRoot.position.y = 0;
+            if (node.spiritOrb) {
+              node.root.remove(node.spiritOrb);
+              node.spiritOrb.traverse((o) => {
+                const m = o as THREE.Mesh;
+                m.geometry?.dispose();
+                if (m.material) (m.material as THREE.Material).dispose();
+              });
+              node.spiritOrb = undefined;
+            }
             node.actedApplied = !u.acted; // Force color refresh below
             const ringMat = node.ringMesh.material as THREE.MeshBasicMaterial;
             ringMat.color.setHex(u.faction === 'player' ? 0x38bdf8 : u.faction === 'ally' ? 0x4ade80 : 0xef4444);
