@@ -3923,6 +3923,22 @@ class FlameDragonWebApp {
     this.centerCameraOnTile(dying[0].x, dying[0].y);
 
     const tickScale = this.cutscene.getTickScale();
+
+    // In 3D mode: defeated units collapse onto the ground and turn stone-grey!
+    // Fallen heroes/allies remain lying on their tile (ready for future Resurrection magic);
+    // fallen enemies hold for ~0.8s and then smoothly fade out to keep walkable tiles clean.
+    if (this.map3dMode) {
+      await new Promise((r) => setTimeout(r, Math.max(480, Math.round(520 * tickScale))));
+      const hasEnemyDying = dying.some((u) => u.faction === 'enemy');
+      if (hasEnemyDying) {
+        await new Promise((r) => setTimeout(r, Math.max(550, Math.round(780 * tickScale))));
+      }
+      for (const u of dying) {
+        u.hidden = true;
+      }
+      return;
+    }
+
     const spinStepMs = Math.max(22, Math.round(52 * tickScale));
     const expFrameMs = Math.max(24, Math.round(55 * tickScale));
 
@@ -3935,12 +3951,9 @@ class FlameDragonWebApp {
       await new Promise((r) => setTimeout(r, spinStepMs));
     }
 
-    // Phase B: Hide units (`M1[slot+5] = 1`) and play 12-frame `FDOTHER[5][68..79]` explosion + 3D volumetric burst + SFX `#3`!
+    // Phase B: Hide units (`M1[slot+5] = 1`) and play 12-frame `FDOTHER[5][68..79]` explosion + SFX `#3`!
     for (const u of dying) {
       u.hidden = true;
-      if (this.map3dMode) {
-        this.map3d?.spawnExplosion(u.x, u.y);
-      }
     }
     this.playUiSfx('explosion');
 
@@ -5534,7 +5547,14 @@ class FlameDragonWebApp {
         chapter: ch,
         tilesetImg: ts,
         assets: this.assets,
-        units: this.activeUnits.filter((u) => !this.isSubmergedSwampMonster(u)),
+        units: this.slots.filter(
+          (u): u is BattleUnit =>
+            Boolean(
+              u &&
+                !this.isSubmergedSwampMonster(u) &&
+                (!u.hidden || (u.hp <= 0 && u.faction !== 'enemy'))
+            )
+        ),
         selectedUnit: this.selectedUnit,
         hoverTile: this.hoverTile,
         reachableTiles:

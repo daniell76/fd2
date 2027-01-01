@@ -65,6 +65,10 @@ interface Unit3DNode {
   lastX: number;
   lastY: number;
   actedApplied: boolean;
+  fallenApplied?: boolean;
+  fallProgress?: number;
+  fadeTimer?: number;
+  isEnemy?: boolean;
 }
 
 export interface Map3DSyncState {
@@ -671,6 +675,9 @@ export class TacticalMap3D {
         lastX: u.x,
         lastY: u.y,
         actedApplied: false,
+        fallenApplied: false,
+        fallProgress: 0,
+        isEnemy: u.faction === 'enemy',
       };
     }
 
@@ -705,6 +712,9 @@ export class TacticalMap3D {
       lastX: u.x,
       lastY: u.y,
       actedApplied: false,
+      fallenApplied: false,
+      fallProgress: 0,
+      isEnemy: u.faction === 'enemy',
     };
   }
 
@@ -788,8 +798,9 @@ export class TacticalMap3D {
     const walkFrame = Math.floor(state.nowMs / 120) % 3;
 
     for (const u of state.units) {
-      // Keep dying units (`u.hp <= 0 && !u.hidden`) visible during Phase A death spin until `u.hidden = true`!
-      if (u.hidden || u.uid === 104 || u.uid === 105 || u.uid === 127) continue;
+      // Keep living units, collapsing dying enemies (`!u.hidden`), and ALL fallen heroes/allies (`u.faction !== 'enemy'`) visible!
+      if (u.uid === 104 || u.uid === 105 || u.uid === 127) continue;
+      if (u.hidden && (u.hp > 0 || u.faction === 'enemy')) continue;
       aliveIds.add(u.runtimeId);
 
       let node = this.unitNodes.get(u.runtimeId);
@@ -805,10 +816,51 @@ export class TacticalMap3D {
 
       if (node.is3D) {
         if (u.hp <= 0) {
-          // Phase A authentic FD2 death spin: rapidly spin the 3D model around Y before exploding!
-          node.currentYaw += dt * 22.0;
+          // 3D Fallen Collapse: smoothly tip backward onto the ground, freeze animation, and turn stone-grey!
+          const prevProg = node.fallProgress ?? 0;
+          const nextProg = Math.min(1, prevProg + dt / 0.48);
+          node.fallProgress = nextProg;
+          // Smooth ease-out-cubic collapse onto turf
+          const ease = 1 - Math.pow(1 - nextProg, 3);
+          node.modelRoot.rotation.order = 'YXZ';
           node.modelRoot.rotation.y = node.currentYaw;
+          node.modelRoot.rotation.x = -ease * (Math.PI * 0.48);
+          node.modelRoot.position.y = ease * 0.14;
+
+          if (!node.fallenApplied) {
+            node.fallenApplied = true;
+            node.modelRoot.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (!mesh.isMesh) return;
+              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              for (const m of mats) {
+                const std = m as THREE.MeshStandardMaterial;
+                if (std.color) std.color.setHex(0x6b7280);
+                if (typeof std.metalness === 'number') std.metalness = 0.05;
+                if (typeof std.roughness === 'number') std.roughness = 0.92;
+              }
+            });
+          }
+          // Subtle pulsing silver-cyan revival marker under fallen heroes/allies (hidden for enemies)
+          const ringMat = node.ringMesh.material as THREE.MeshBasicMaterial;
+          if (u.faction !== 'enemy') {
+            ringMat.color.setHex(0x94a3b8);
+            ringMat.opacity = 0.32 + 0.25 * Math.sin(state.nowMs * 0.004);
+          } else {
+            ringMat.opacity = Math.max(0, 0.72 * (1 - ease));
+          }
         } else {
+          // If a fallen hero is resurrected later, smoothly stand right back up in full color!
+          if (node.fallenApplied) {
+            node.fallenApplied = false;
+            node.fallProgress = 0;
+            node.modelRoot.rotation.x = 0;
+            node.modelRoot.position.y = 0;
+            node.actedApplied = !u.acted; // Force color refresh below
+            const ringMat = node.ringMesh.material as THREE.MeshBasicMaterial;
+            ringMat.color.setHex(u.faction === 'player' ? 0x38bdf8 : u.faction === 'ally' ? 0x4ade80 : 0xef4444);
+            ringMat.opacity = 0.72;
+          }
           // Always face exact movement direction while moving (using both sub-frame delta and authoritative `u.dir`)
           const dx = rx - node.lastX;
           const dy = ry - node.lastY;
@@ -824,40 +876,42 @@ export class TacticalMap3D {
           node.modelRoot.rotation.y = node.currentYaw;
         }
 
-        // Snappy Mixamo Walk/Run playback (always re-enable & setEffectiveWeight(1) so repeated moves never freeze!)
-        const wantClip: 'idle' | 'walk' = isMoving ? 'walk' : 'idle';
-        if (node.actions && node.activeClip !== wantClip) {
-          const nextAct = wantClip === 'walk' ? (node.actions.run ?? node.actions.walk) : node.actions.idle;
-          const prevAct = node.activeClip ? (node.activeClip === 'walk' ? (node.actions.run ?? node.actions.walk) : node.actions.idle) : undefined;
-          if (nextAct) {
-            nextAct.enabled = true;
-            nextAct.setEffectiveTimeScale(wantClip === 'walk' ? 1.35 : 1.0);
-            nextAct.setEffectiveWeight(1.0);
-            nextAct.reset().play();
-            if (prevAct && prevAct !== nextAct) {
-              prevAct.crossFadeTo(nextAct, 0.08, false);
-            }
-            node.activeClip = wantClip;
-          }
-        }
-        if (node.mixer) {
-          node.mixer.update(u.acted && !isMoving ? dt * 0.25 : dt);
-        }
-
-        // Dim acted units slightly so ready vs. done units remain crystal clear!
-        if (node.actedApplied !== u.acted) {
-          node.actedApplied = u.acted;
-          node.modelRoot.traverse((obj) => {
-            const mesh = obj as THREE.Mesh;
-            if (!mesh.isMesh) return;
-            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-            for (const m of mats) {
-              const std = m as THREE.MeshStandardMaterial;
-              if (std.color) {
-                std.color.setHex(u.acted ? 0x808898 : 0xffffff);
+        // Snappy Mixamo Walk/Run playback (frozen when fallen!)
+        if (u.hp > 0) {
+          const wantClip: 'idle' | 'walk' = isMoving ? 'walk' : 'idle';
+          if (node.actions && node.activeClip !== wantClip) {
+            const nextAct = wantClip === 'walk' ? (node.actions.run ?? node.actions.walk) : node.actions.idle;
+            const prevAct = node.activeClip ? (node.activeClip === 'walk' ? (node.actions.run ?? node.actions.walk) : node.actions.idle) : undefined;
+            if (nextAct) {
+              nextAct.enabled = true;
+              nextAct.setEffectiveTimeScale(wantClip === 'walk' ? 1.35 : 1.0);
+              nextAct.setEffectiveWeight(1.0);
+              nextAct.reset().play();
+              if (prevAct && prevAct !== nextAct) {
+                prevAct.crossFadeTo(nextAct, 0.08, false);
               }
+              node.activeClip = wantClip;
             }
-          });
+          }
+          if (node.mixer) {
+            node.mixer.update(u.acted && !isMoving ? dt * 0.25 : dt);
+          }
+
+          // Dim acted units slightly so ready vs. done units remain crystal clear!
+          if (node.actedApplied !== u.acted) {
+            node.actedApplied = u.acted;
+            node.modelRoot.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (!mesh.isMesh) return;
+              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              for (const m of mats) {
+                const std = m as THREE.MeshStandardMaterial;
+                if (std.color) {
+                  std.color.setHex(u.acted ? 0x808898 : 0xffffff);
+                }
+              }
+            });
+          }
         }
       } else if (node.billboardCanvas && node.billboardTex) {
         // Update crisp 2D sprite texture on the upright 3D standee
@@ -876,9 +930,17 @@ export class TacticalMap3D {
       node.lastY = ry;
     }
 
-    // Remove defeated / despawned units
+    // Smoothly sink/fade out defeated enemies after they lie fallen; remove other despawned units
     for (const [rid, node] of Array.from(this.unitNodes.entries())) {
       if (!aliveIds.has(rid)) {
+        if (node.is3D && node.isEnemy && node.fallenApplied) {
+          node.fadeTimer = (node.fadeTimer ?? 0) + dt;
+          const fadeDur = 0.55;
+          const t = Math.min(1, node.fadeTimer / fadeDur);
+          node.root.position.y = -t * 0.35;
+          node.modelRoot.scale.setScalar(Math.max(0.01, 1 - t * 0.25));
+          if (t < 1) continue;
+        }
         this.unitsGroup.remove(node.root);
         node.billboardTex?.dispose();
         this.unitNodes.delete(rid);
