@@ -407,20 +407,32 @@ export class TacticalMap3D {
       const cloned = SkeletonUtils.clone(cached.scene);
       const s = targetWorldHeight / cached.baseHeight;
       cloned.scale.setScalar(s);
-      // Shift feet cleanly onto y=0
+      // Blender +Y front exports as -Z in Three.js glTF; rotate inner mesh 180° so `modelRoot` faces +Z cleanly!
+      const modelRoot = new THREE.Group();
+      cloned.rotation.y = Math.PI;
       const box = new THREE.Box3().setFromObject(cloned);
       cloned.position.y -= box.min.y;
-      root.add(cloned);
+      modelRoot.add(cloned);
+      root.add(modelRoot);
 
       const mixer = new THREE.AnimationMixer(cloned);
       const actions: Unit3DNode['actions'] = {};
       for (const clip of cached.animations) {
         const lower = clip.name.toLowerCase();
-        if (lower.includes('idle') && !actions.idle) actions.idle = mixer.clipAction(clip);
-        else if (lower.includes('walk') && !actions.walk) actions.walk = mixer.clipAction(clip);
-        else if (lower.includes('run') && !actions.run) actions.run = mixer.clipAction(clip);
+        if (lower.includes('idle') && !actions.idle) {
+          actions.idle = mixer.clipAction(clip);
+          actions.idle.setLoop(THREE.LoopRepeat, Infinity);
+        } else if (lower.includes('walk') && !actions.walk) {
+          actions.walk = mixer.clipAction(clip);
+          actions.walk.setLoop(THREE.LoopRepeat, Infinity);
+        } else if (lower.includes('run') && !actions.run) {
+          actions.run = mixer.clipAction(clip);
+          actions.run.setLoop(THREE.LoopRepeat, Infinity);
+        }
       }
       if (actions.idle) {
+        actions.idle.enabled = true;
+        actions.idle.setEffectiveWeight(1);
         actions.idle.play();
       }
 
@@ -430,12 +442,12 @@ export class TacticalMap3D {
         uid: u.uid,
         is3D: true,
         root,
-        modelRoot: cloned,
+        modelRoot,
         mixer,
         actions,
         activeClip: actions.idle ? 'idle' : undefined,
         ringMesh,
-        currentYaw: 0,
+        currentYaw: this.dirToYaw(u.dir),
         lastX: u.x,
         lastY: u.y,
         actedApplied: false,
@@ -477,11 +489,11 @@ export class TacticalMap3D {
   }
 
   private dirToYaw(dir: number): number {
-    // FD2 dir: 0=down(+Z), 1=up(-Z), 2=left(-X), 3=right(+X)
-    // Mixamo models face +Z in Three.js after glTF export
+    // Exact FD2 `updateFacing` convention (`src/main.ts`):
+    // 0 = Down (+Z), 1 = Left (-X), 2 = Up (-Z), 3 = Right (+X)
     if (dir === 0) return 0;
-    if (dir === 1) return Math.PI;
-    if (dir === 2) return -Math.PI * 0.5;
+    if (dir === 1) return -Math.PI * 0.5;
+    if (dir === 2) return Math.PI;
     return Math.PI * 0.5;
   }
 
@@ -571,27 +583,32 @@ export class TacticalMap3D {
       node.root.position.set(rx + 0.5, 0, ry + 0.5);
 
       if (node.is3D) {
-        // Compute smooth facing yaw from movement delta or FD2 facing dir
+        // Always face exact movement direction while moving (using both sub-frame delta and authoritative `u.dir`)
         const dx = rx - node.lastX;
         const dy = ry - node.lastY;
         const desiredYaw =
-          Math.hypot(dx, dy) > 0.004 ? Math.atan2(dx, dy) : this.dirToYaw(u.dir);
-        // Shortest-angle angular interpolation
+          isMoving && Math.hypot(dx, dy) > 0.001
+            ? Math.atan2(dx, dy)
+            : this.dirToYaw(u.dir);
+        // Fast shortest-angle turn so unit immediately faces its walking direction!
         let diff = desiredYaw - node.currentYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        node.currentYaw += diff * Math.min(1, dt * 14);
+        node.currentYaw += diff * Math.min(1, dt * (isMoving ? 24 : 14));
         node.modelRoot.rotation.y = node.currentYaw;
 
-        // Crossfade between Mixamo Idle & Walk
+        // Snappy Mixamo Walk/Run playback (always re-enable & setEffectiveWeight(1) so repeated moves never freeze!)
         const wantClip: 'idle' | 'walk' = isMoving ? 'walk' : 'idle';
         if (node.actions && node.activeClip !== wantClip) {
-          const nextAct = wantClip === 'walk' ? (node.actions.walk ?? node.actions.run) : node.actions.idle;
-          const prevAct = node.activeClip ? node.actions[node.activeClip] : undefined;
+          const nextAct = wantClip === 'walk' ? (node.actions.run ?? node.actions.walk) : node.actions.idle;
+          const prevAct = node.activeClip ? (node.activeClip === 'walk' ? (node.actions.run ?? node.actions.walk) : node.actions.idle) : undefined;
           if (nextAct) {
+            nextAct.enabled = true;
+            nextAct.setEffectiveTimeScale(wantClip === 'walk' ? 1.35 : 1.0);
+            nextAct.setEffectiveWeight(1.0);
             nextAct.reset().play();
             if (prevAct && prevAct !== nextAct) {
-              prevAct.crossFadeTo(nextAct, 0.16, true);
+              prevAct.crossFadeTo(nextAct, 0.08, false);
             }
             node.activeClip = wantClip;
           }

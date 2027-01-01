@@ -3615,7 +3615,7 @@ class FlameDragonWebApp {
     const totalSegments = path.length - 1;
     const scale = Math.max(0.5, this.cutscene.getTickScale());
     const subStepMs = Math.max(9, Math.round(18 * scale));
-    const msPerTile = subStepMs * 6;
+    const msPerTile = this.map3dMode ? Math.round(subStepMs * 11) : subStepMs * 6;
     const totalDurationMs = totalSegments * msPerTile;
     let lastSubStepCounter = -1;
 
@@ -3654,8 +3654,9 @@ class FlameDragonWebApp {
         updateFacing(sx, sy, nx, ny);
         unit.x = sx;
         unit.y = sy;
-        unit.renderX = sx + (nx - sx) * quantFrac;
-        unit.renderY = sy + (ny - sy) * quantFrac;
+        const moveFrac = this.map3dMode ? rawFrac : quantFrac;
+        unit.renderX = sx + (nx - sx) * moveFrac;
+        unit.renderY = sy + (ny - sy) * moveFrac;
 
         if (!this.chapter?.isCutsceneMap) {
           const tilePx = Math.round(24 * this.zoom);
