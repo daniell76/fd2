@@ -1960,7 +1960,10 @@ class FlameDragonWebApp {
         ...this.activeUnits.map((u) => u.uid),
         ...data.units.map((u) => u.uid),
       ]);
-      await this.map3d.preloadModels(chapterUids);
+      await Promise.all([
+        this.map3d.preloadModels(chapterUids),
+        this.map3d.preloadProps(chapterId),
+      ]);
       this.centerCameraOnParty();
     }
     this.logMessage(
@@ -5557,6 +5560,7 @@ class FlameDragonWebApp {
                 (!u.hidden || (u.hp <= 0 && u.faction !== 'enemy'))
             )
         ),
+        openedChests: this.openedChests,
         selectedUnit: this.selectedUnit,
         hoverTile: this.hoverTile,
         reachableTiles:

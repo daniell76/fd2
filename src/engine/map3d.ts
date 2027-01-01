@@ -78,6 +78,7 @@ export interface Map3DSyncState {
   tilesetImg: HTMLImageElement;
   assets: AssetManager;
   units: BattleUnit[];
+  openedChests?: Set<string>;
   selectedUnit: BattleUnit | null;
   hoverTile: [number, number];
   reachableTiles: Array<{ x: number; y: number }>;
@@ -85,6 +86,31 @@ export interface Map3DSyncState {
   isFriendlyTarget: boolean;
   zoom: number;
   nowMs: number;
+}
+
+type PropKey = 'pine_tree' | 'chest_closed' | 'chest_open' | 'blue_house' | 'thatched_hut' | 'log_stack';
+
+const PROP_URLS: Record<PropKey, string> = {
+  pine_tree: './assets/props3d/pine_tree.glb',
+  chest_closed: './assets/props3d/chest_closed.glb',
+  chest_open: './assets/props3d/chest_open.glb',
+  blue_house: './assets/props3d/blue_house.glb',
+  thatched_hut: './assets/props3d/thatched_hut.glb',
+  log_stack: './assets/props3d/log_stack.glb',
+};
+
+interface Chest3DEntry {
+  key: string;
+  x: number;
+  y: number;
+  closedMesh?: THREE.Object3D;
+  openMesh?: THREE.Object3D;
+  isOpened: boolean;
+}
+
+interface SwayTreeEntry {
+  obj: THREE.Object3D;
+  phase: number;
 }
 
 interface ExplosionParticle {
@@ -119,10 +145,18 @@ export class TacticalMap3D {
   private failedUids = new Set<number>();
 
   private mapGroup = new THREE.Group();
+  private propsGroup = new THREE.Group();
   private overlayGroup = new THREE.Group();
   private unitsGroup = new THREE.Group();
   private vfxGroup = new THREE.Group();
   private explosions: Explosion3D[] = [];
+  private propCache = new Map<PropKey, THREE.Group>();
+  private propPromises = new Map<PropKey, Promise<void>>();
+  private swayTrees: SwayTreeEntry[] = [];
+  private chest3DNodes: Chest3DEntry[] = [];
+  private oceanMesh: THREE.Mesh | null = null;
+  private oceanMat: THREE.MeshStandardMaterial | null = null;
+  private propsBuiltForChapter = -1;
 
   private unitNodes = new Map<string, Unit3DNode>();
   private loadedChapterId: number | null = null;
@@ -208,6 +242,7 @@ export class TacticalMap3D {
     this.scene.add(rim);
 
     this.scene.add(this.mapGroup);
+    this.scene.add(this.propsGroup);
     this.scene.add(this.overlayGroup);
     this.scene.add(this.unitsGroup);
     this.scene.add(this.vfxGroup);
@@ -301,9 +336,172 @@ export class TacticalMap3D {
     return [px, py];
   }
 
+  private loadProp(key: PropKey): Promise<void> {
+    if (this.propCache.has(key)) return Promise.resolve();
+    const existing = this.propPromises.get(key);
+    if (existing) return existing;
+    const p = new Promise<void>((resolve) => {
+      this.gltfLoader.load(
+        PROP_URLS[key],
+        (gltf) => {
+          const root = gltf.scene;
+          root.traverse((obj) => {
+            if ((obj as THREE.Mesh).isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+            }
+          });
+          this.propCache.set(key, root);
+          this.propPromises.delete(key);
+          resolve();
+        },
+        undefined,
+        () => {
+          this.propPromises.delete(key);
+          resolve();
+        }
+      );
+    });
+    this.propPromises.set(key, p);
+    return p;
+  }
+
+  /** Preload Chapter 1 3D environmental props (trees, chests, houses, huts, log stacks). */
+  public async preloadProps(chapterId: number): Promise<void> {
+    const keys: PropKey[] =
+      chapterId === 0
+        ? ['pine_tree', 'chest_closed', 'chest_open', 'blue_house', 'thatched_hut', 'log_stack']
+        : ['pine_tree', 'chest_closed', 'chest_open'];
+    await Promise.all(keys.map((k) => this.loadProp(k)));
+  }
+
+  private clonePropFitted(key: PropKey, targetW: number, targetH: number, targetD: number): THREE.Object3D | null {
+    const base = this.propCache.get(key);
+    if (!base) return null;
+    const c = base.clone(true);
+    const box = new THREE.Box3().setFromObject(c);
+    const sz = new THREE.Vector3();
+    box.getSize(sz);
+    const sx = targetW / Math.max(0.05, sz.x);
+    const sy = targetH / Math.max(0.05, sz.y);
+    const szScale = targetD / Math.max(0.05, sz.z);
+    c.scale.set(sx, sy, szScale);
+    const b2 = new THREE.Box3().setFromObject(c);
+    const center = new THREE.Vector3();
+    b2.getCenter(center);
+    c.position.set(-center.x, -b2.min.y, -center.z);
+    const wrapper = new THREE.Group();
+    wrapper.add(c);
+    return wrapper;
+  }
+
+  private buildChapterProps(chapter: ChapterData): void {
+    if (this.propsBuiltForChapter === chapter.id) return;
+    if (chapter.id === 0 && !this.propCache.has('pine_tree')) {
+      void this.preloadProps(0);
+      return;
+    }
+    this.propsBuiltForChapter = chapter.id;
+    while (this.propsGroup.children.length > 0) {
+      this.propsGroup.remove(this.propsGroup.children[0]);
+    }
+    this.swayTrees = [];
+    this.chest3DNodes = [];
+
+    const hash2 = (x: number, y: number) => {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return n - Math.floor(n);
+    };
+
+    // 1. 3D Pine Trees on forest tiles (Ch 1: moveCode===2, tids 40..48)
+    if (chapter.id === 0 && this.propCache.has('pine_tree')) {
+      for (let y = 0; y < chapter.height; y++) {
+        for (let x = 0; x < chapter.width; x++) {
+          const [tid, , moveCode] = chapter.cells[y][x];
+          if (moveCode === 2 && tid >= 40 && tid <= 48) {
+            const r = hash2(x, y);
+            const w = 0.88 + r * 0.24;
+            const h = 1.45 + r * 0.50;
+            const tree = this.clonePropFitted('pine_tree', w, h, w);
+            if (tree) {
+              tree.position.set(x + 0.5 + (r - 0.5) * 0.14, 0.0, y + 0.5 + (hash2(y, x) - 0.5) * 0.14);
+              tree.rotation.y = r * Math.PI * 2;
+              this.propsGroup.add(tree);
+              this.swayTrees.push({ obj: tree, phase: x * 0.7 + y * 0.55 });
+            }
+          }
+        }
+      }
+    }
+
+    // 2. 3D Treasure Chests (Closed -> Open when looted!)
+    for (let y = 0; y < chapter.height; y++) {
+      for (let x = 0; x < chapter.width; x++) {
+        const tinfo = getTerrainInfo(chapter, x, y);
+        const flags = chapter.cells[y][x][4] ?? 0;
+        if (tinfo.isChestTile && (flags & 0x40) === 0) {
+          const closedM = this.clonePropFitted('chest_closed', 0.74, 0.56, 0.58);
+          const openM = this.clonePropFitted('chest_open', 0.74, 0.68, 0.62);
+          if (closedM) {
+            closedM.position.set(x + 0.5, 0.01, y + 0.5);
+            closedM.rotation.y = -Math.PI * 0.15;
+            this.propsGroup.add(closedM);
+          }
+          if (openM) {
+            openM.position.set(x + 0.5, 0.01, y + 0.5);
+            openM.rotation.y = -Math.PI * 0.15;
+            openM.visible = false;
+            this.propsGroup.add(openM);
+          }
+          this.chest3DNodes.push({
+            key: `${x},${y}`,
+            x,
+            y,
+            closedMesh: closedM ?? undefined,
+            openMesh: openM ?? undefined,
+            isOpened: false,
+          });
+        }
+      }
+    }
+
+    // 3. Chapter 1 Village Architecture (Blue-Roof House, 2 Thatched Huts, 2 Log/Barrel Stacks)
+    if (chapter.id === 0) {
+      const house = this.clonePropFitted('blue_house', 5.2, 3.6, 3.4);
+      if (house) {
+        house.position.set(12.0, 0.0, 10.0);
+        house.rotation.y = Math.PI * 0.5;
+        this.propsGroup.add(house);
+      }
+      const hut1 = this.clonePropFitted('thatched_hut', 2.7, 2.5, 2.7);
+      if (hut1) {
+        hut1.position.set(11.5, 0.0, 6.1);
+        hut1.rotation.y = Math.PI * 0.5;
+        this.propsGroup.add(hut1);
+      }
+      const hut2 = this.clonePropFitted('thatched_hut', 2.7, 2.5, 2.7);
+      if (hut2) {
+        hut2.position.set(16.5, 0.0, 9.1);
+        hut2.rotation.y = Math.PI * 0.5;
+        this.propsGroup.add(hut2);
+      }
+      const log1 = this.clonePropFitted('log_stack', 2.5, 1.35, 1.55);
+      if (log1) {
+        log1.position.set(8.5, 0.0, 7.0);
+        this.propsGroup.add(log1);
+      }
+      const log2 = this.clonePropFitted('log_stack', 2.5, 1.35, 1.55);
+      if (log2) {
+        log2.position.set(13.5, 0.0, 13.0);
+        this.propsGroup.add(log2);
+      }
+    }
+  }
+
   private ensureChapterBuilt(chapter: ChapterData, tilesetImg: HTMLImageElement, assets: AssetManager): void {
     if (this.loadedChapterId === chapter.id) return;
     this.loadedChapterId = chapter.id;
+    this.propsBuiltForChapter = -1;
     this.mapW = chapter.width;
     this.mapH = chapter.height;
 
@@ -312,6 +510,22 @@ export class TacticalMap3D {
       this.mapGroup.remove(this.mapGroup.children[0]);
     }
     this.clearUnits();
+
+    // On Chapter 1, paint clean grass (`tid=52`) under 3D trees, houses, huts, log stacks, and chests
+    // so no flattened 2D sprite pokes out beneath the real 3D props!
+    const isCoveredBy3DProp = (x: number, y: number, tid: number, moveCode: number): boolean => {
+      if (chapter.id !== 0) return false;
+      if (moveCode === 2 && tid >= 40 && tid <= 48) return true;
+      if (x >= 9 && x <= 14 && y >= 8 && y <= 11) return true;
+      if (x >= 10 && x <= 12 && y >= 4 && y <= 7) return true;
+      if (x >= 15 && x <= 17 && y >= 7 && y <= 10) return true;
+      if (x >= 7 && x <= 9 && y >= 6 && y <= 7) return true;
+      if (x >= 12 && x <= 14 && y >= 12 && y <= 13) return true;
+      const tinfo = getTerrainInfo(chapter, x, y);
+      const flags = chapter.cells[y][x][4] ?? 0;
+      if (tinfo.isChestTile && (flags & 0x40) === 0) return true;
+      return false;
+    };
 
     // Bake full chapter terrain tileset into a crisp high-res offscreen texture
     const tilePx = 48;
@@ -324,7 +538,8 @@ export class TacticalMap3D {
     const tsCols = chapter.tileset.cols;
     for (let y = 0; y < chapter.height; y++) {
       for (let x = 0; x < chapter.width; x++) {
-        const [tid] = chapter.cells[y][x];
+        const [rawTid, , moveCode] = chapter.cells[y][x];
+        const tid = isCoveredBy3DProp(x, y, rawTid, moveCode) ? 52 : rawTid;
         const sx = (tid % tsCols) * 24;
         const sy = Math.floor(tid / tsCols) * 24;
         assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, x * tilePx, y * tilePx, tilePx);
@@ -347,6 +562,28 @@ export class TacticalMap3D {
     board.position.set(chapter.width * 0.5, -0.175, chapter.height * 0.5);
     board.receiveShadow = true;
     this.mapGroup.add(board);
+
+    // Animated 3D Tropical Ocean surrounding coastal island chapters (Ch 1 孤島!)
+    if (chapter.id === 0) {
+      const oceanGeo = new THREE.PlaneGeometry(chapter.width + 64, chapter.height + 64, 32, 32);
+      oceanGeo.rotateX(-Math.PI / 2);
+      this.oceanMat = new THREE.MeshStandardMaterial({
+        color: 0x1d4ed8,
+        emissive: 0x0c4a6e,
+        emissiveIntensity: 0.32,
+        roughness: 0.22,
+        metalness: 0.25,
+        transparent: true,
+        opacity: 0.88,
+      });
+      this.oceanMesh = new THREE.Mesh(oceanGeo, this.oceanMat);
+      this.oceanMesh.position.set(chapter.width * 0.5, -0.06, chapter.height * 0.5);
+      this.oceanMesh.receiveShadow = true;
+      this.mapGroup.add(this.oceanMesh);
+    } else {
+      this.oceanMesh = null;
+      this.oceanMat = null;
+    }
 
     // Subtle tactical grid lines floating 1cm above the ground
     const gridPts: number[] = [];
@@ -734,6 +971,28 @@ export class TacticalMap3D {
     this.lastFrameMs = state.nowMs;
 
     this.ensureChapterBuilt(state.chapter, state.tilesetImg, state.assets);
+    this.buildChapterProps(state.chapter);
+
+    // Gentle breeze sway on 3D pine trees + ocean shimmer + dynamic closed/open 3D treasure chests
+    const tSec = state.nowMs * 0.001;
+    for (const tr of this.swayTrees) {
+      tr.obj.rotation.z = Math.sin(tSec * 1.45 + tr.phase) * 0.026;
+      tr.obj.rotation.x = Math.cos(tSec * 1.1 + tr.phase) * 0.018;
+    }
+    if (this.oceanMesh && this.oceanMat) {
+      this.oceanMesh.position.y = -0.06 + Math.sin(tSec * 1.6) * 0.025;
+      this.oceanMat.emissiveIntensity = 0.28 + Math.sin(tSec * 1.9) * 0.08;
+    }
+    if (state.openedChests && this.chest3DNodes.length > 0) {
+      for (const chNode of this.chest3DNodes) {
+        const opened = state.openedChests.has(chNode.key);
+        if (opened !== chNode.isOpened) {
+          chNode.isOpened = opened;
+          if (chNode.closedMesh) chNode.closedMesh.visible = !opened;
+          if (chNode.openMesh) chNode.openMesh.visible = opened;
+        }
+      }
+    }
 
     // 1. Update camera orbit smoothly from zoom & yaw
     this.distance = THREE.MathUtils.clamp(28 / Math.max(0.85, state.zoom), 7.5, 32);
