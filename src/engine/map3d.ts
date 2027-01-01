@@ -420,12 +420,12 @@ export class TacticalMap3D {
         const wScale = wObj.scale.x || 100;
         const gripPivot = new THREE.Group();
         gripPivot.name = 'WeaponGripPivot';
-        // Mixamo RightHand local space (cm): +Y = wrist->fingers, +X = inward into palm, +Z = forward
-        gripPivot.position.set(3.6, 15.5, 2.2);
+        // Calibrated via 12-point live Three.js visual sweep (thor_grip_calibration_r2.png Panel 2):
+        // Seats the exact middle of the leather handle dead-center inside mixamorigRightHand's palm/fingers!
+        gripPivot.position.set(-9.0, 14.0, 6.0);
         // Point sword's +Y blade cleanly forward (+Z) and slightly outward
         gripPivot.rotation.set(Math.PI * 0.42, 0, -0.15);
-        // Place exact MIDDLE of the brown leather handle directly inside Thor's palm/fingers!
-        wObj.position.set(0, 0.44 * wScale, 0);
+        wObj.position.set(0, 0.35 * wScale, 0);
         wObj.rotation.set(0, 0, 0);
         wObj.quaternion.identity();
         gripPivot.add(wObj);
