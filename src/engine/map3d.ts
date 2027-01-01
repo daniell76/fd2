@@ -405,6 +405,31 @@ export class TacticalMap3D {
 
     if (cached) {
       const cloned = SkeletonUtils.clone(cached.scene);
+      // Weld any bone-parented weapon's leather grip (local y = -0.32) squarely into the exact RightHand palm center
+      // so it stays locked in the fist during Idle, Walk, and Run!
+      let rightHandBone: THREE.Object3D | null = null;
+      let weaponObj: THREE.Object3D | null = null;
+      cloned.traverse((obj) => {
+        if (obj.name === 'mixamorig:RightHand') rightHandBone = obj;
+        if (obj.name.includes('Broadsword') || obj.name.includes('Blade')) weaponObj = obj;
+      });
+      if (rightHandBone && weaponObj) {
+        const wObj = weaponObj as THREE.Object3D;
+        const rh = rightHandBone as THREE.Object3D;
+        const wScale = wObj.scale.x || 100;
+        const gripPivot = new THREE.Group();
+        gripPivot.name = 'WeaponGripPivot';
+        // Mixamo RightHand +Y runs wrist -> fingers (~8 cm to palm center)
+        gripPivot.position.set(0, 8.5, 1.5);
+        // Point blade (+Y of sword) forward out of the fist, perpendicular to the palm grip
+        gripPivot.rotation.set(Math.PI * 0.5, 0, -0.2);
+        wObj.position.set(0, 0.32 * wScale, 0);
+        wObj.rotation.set(0, 0, 0);
+        wObj.quaternion.identity();
+        gripPivot.add(wObj);
+        rh.add(gripPivot);
+      }
+
       const s = targetWorldHeight / cached.baseHeight;
       cloned.scale.setScalar(s);
       // Blender +Y front exports as -Z in Three.js glTF; rotate inner mesh 180° so `modelRoot` faces +Z cleanly!
