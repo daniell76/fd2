@@ -1355,11 +1355,11 @@ const GROWTH_MODE_STORAGE_KEY = 'fd2_levelup_growth_mode';
 
 export function getLevelUpGrowthMode(): LevelUpGrowthMode {
   try {
-    return localStorage.getItem(GROWTH_MODE_STORAGE_KEY) === 'fixed_max_minus_1'
-      ? 'fixed_max_minus_1'
-      : 'random';
+    return localStorage.getItem(GROWTH_MODE_STORAGE_KEY) === 'random'
+      ? 'random'
+      : 'fixed_max_minus_1';
   } catch {
-    return 'random';
+    return 'fixed_max_minus_1';
   }
 }
 

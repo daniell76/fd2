@@ -406,12 +406,13 @@ export class TacticalMap3D {
     if (cached) {
       const cloned = SkeletonUtils.clone(cached.scene);
       // Weld any bone-parented weapon's leather grip (local y = -0.32) squarely into the exact RightHand palm center
-      // so it stays locked in the fist during Idle, Walk, and Run!
+      // Note: Three.js GLTFLoader sanitizes colons (`mixamorig:RightHand` -> `mixamorigRightHand`)!
       let rightHandBone: THREE.Object3D | null = null;
       let weaponObj: THREE.Object3D | null = null;
       cloned.traverse((obj) => {
-        if (obj.name === 'mixamorig:RightHand') rightHandBone = obj;
-        if (obj.name.includes('Broadsword') || obj.name.includes('Blade')) weaponObj = obj;
+        const cleanName = obj.name.replace(/:/g, '');
+        if (cleanName === 'mixamorigRightHand' || cleanName === 'RightHand') rightHandBone = obj;
+        if (cleanName.includes('Broadsword') || cleanName.includes('Blade')) weaponObj = obj;
       });
       if (rightHandBone && weaponObj) {
         const wObj = weaponObj as THREE.Object3D;
@@ -419,11 +420,10 @@ export class TacticalMap3D {
         const wScale = wObj.scale.x || 100;
         const gripPivot = new THREE.Group();
         gripPivot.name = 'WeaponGripPivot';
-        // Mixamo RightHand local axes in Three.js:
-        // +X = inside palm (toward thigh), -X = back of hand, +Y = wrist->knuckles (~13cm), +Z = forward (index side)
-        gripPivot.position.set(2.2, 12.8, 1.0);
-        // Angle sword's +Y blade cleanly forward & slightly upward out of the palm grip
-        gripPivot.rotation.set(Math.PI * 0.38, 0, 0.18);
+        // Mixamo RightHand local space (cm): +Y = wrist->knuckles (~12cm), -X = palm/thumb side, +Z = forward (index side)
+        gripPivot.position.set(-1.5, 11.5, 1.5);
+        // Point sword's +Y blade cleanly forward (+Z) and slightly outward
+        gripPivot.rotation.set(Math.PI * 0.42, 0, -0.15);
         wObj.position.set(0, 0.32 * wScale, 0);
         wObj.rotation.set(0, 0, 0);
         wObj.quaternion.identity();

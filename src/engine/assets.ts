@@ -26,7 +26,7 @@ function detectInitialEditionMode(): EditionMode {
   } catch {
     // ignore storage errors
   }
-  return 'classic';
+  return 'hd';
 }
 
 /**
