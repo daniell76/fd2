@@ -367,7 +367,7 @@ export class TacticalMap3D {
         root.traverse((obj) => {
           if ((obj as THREE.Mesh).isMesh) {
             const cname = obj.name.replace(/:/g, '');
-            if (!cname.includes('Broadsword') && !cname.includes('Blade')) {
+            if (!cname.includes('Broadsword') && !cname.includes('Blade') && !cname.includes('Weapon')) {
               box.expandByObject(obj);
             }
           }
