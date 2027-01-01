@@ -2195,6 +2195,11 @@ class FlameDragonWebApp {
     const atk = this.slots[attackerSlot];
     const def = this.slots[defenderSlot];
     if (!atk || !def || !this.chapter) return;
+    this.faceUnitToward(atk, def.x, def.y);
+    this.faceUnitToward(def, atk.x, atk.y);
+    if (this.map3dMode) {
+      await this.waitMapBeat(160);
+    }
     const outcome = resolveCombat(atk, def, this.chapter, this.assets.gameData);
     await this.cutscene.playCombatCutscene(
       outcome,
@@ -3569,11 +3574,25 @@ class FlameDragonWebApp {
    *  - Called in `FD2.EXE` after every Player action (`fn_34960`), Physical Combat (`fn_21646`, resetting both
    *    attacker and defender!), Spell/Teleport (`fn_20565`), and Ally/Enemy AI unit turn (`fn_15007 @16008`).
    */
-  private resetAllUnitsToFrontView(): void {
+  private resetAllUnitsToFrontView(force = false): void {
+    // In 3D mode, units naturally keep their last walking / attack / defense facing instead of snapping back to front!
+    if (this.map3dMode && !force) return;
     for (const u of this.renderedUnits) {
       if (u.hp > 0) {
         u.dir = 0;
       }
+    }
+  }
+
+  /** Turns `unit` to face tile `(tx, ty)` along the dominant cardinal direction (`0=S, 1=W, 2=N, 3=E`). */
+  private faceUnitToward(unit: BattleUnit, tx: number, ty: number): void {
+    const dx = tx - unit.x;
+    const dy = ty - unit.y;
+    if (dx === 0 && dy === 0) return;
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      unit.dir = dx > 0 ? 3 : 1;
+    } else {
+      unit.dir = dy < 0 ? 2 : 0;
     }
   }
 
@@ -3916,9 +3935,12 @@ class FlameDragonWebApp {
       await new Promise((r) => setTimeout(r, spinStepMs));
     }
 
-    // Phase B: Hide units (`M1[slot+5] = 1`) and play 12-frame `FDOTHER[5][68..79]` explosion + SFX `#3`!
+    // Phase B: Hide units (`M1[slot+5] = 1`) and play 12-frame `FDOTHER[5][68..79]` explosion + 3D volumetric burst + SFX `#3`!
     for (const u of dying) {
       u.hidden = true;
+      if (this.map3dMode) {
+        this.map3d?.spawnExplosion(u.x, u.y);
+      }
     }
     this.playUiSfx('explosion');
 
@@ -4051,6 +4073,12 @@ class FlameDragonWebApp {
 
   private async performAttack(attacker: BattleUnit, defender: BattleUnit): Promise<void> {
     if (!this.chapter) return;
+    // Turn attacker toward defender and defender toward attacker BEFORE combat (and keep facing afterward in 3D mode!)
+    this.faceUnitToward(attacker, defender.x, defender.y);
+    this.faceUnitToward(defender, attacker.x, attacker.y);
+    if (this.map3dMode) {
+      await this.waitMapBeat(160);
+    }
     const outcome = resolveCombat(attacker, defender, this.chapter, this.assets.gameData);
 
     await this.cutscene.playCombatCutscene(
@@ -4246,6 +4274,19 @@ class FlameDragonWebApp {
     }
 
     const res = resolveSpellCast(caster, spell, tx, ty, this.chapter, this.activeUnits, this.assets.gameData, options);
+
+    // Turn caster toward target tile and affected enemies toward caster before spell resolves (kept afterward in 3D mode!)
+    this.faceUnitToward(caster, tx, ty);
+    if (spell.targetType === 'enemy') {
+      for (const hit of res.affected) {
+        if (hit.unit.runtimeId !== caster.runtimeId) {
+          this.faceUnitToward(hit.unit, caster.x, caster.y);
+        }
+      }
+    }
+    if (this.map3dMode) {
+      await this.waitMapBeat(160);
+    }
 
     // Spell Cutaway & On-Map Routing:
     // - Attack cutaway spells (#00..#09) & Seraph (#32): full Stage A chant -> Stage B cutaway strike per target.

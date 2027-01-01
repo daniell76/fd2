@@ -81,6 +81,23 @@ export interface Map3DSyncState {
   nowMs: number;
 }
 
+interface ExplosionParticle {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  rotSpeed: THREE.Vector3;
+  baseScale: number;
+  isSmoke: boolean;
+}
+
+interface Explosion3D {
+  group: THREE.Group;
+  coreMesh: THREE.Mesh;
+  ringMesh: THREE.Mesh;
+  particles: ExplosionParticle[];
+  age: number;
+  duration: number;
+}
+
 export class TacticalMap3D {
   private canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
@@ -98,6 +115,8 @@ export class TacticalMap3D {
   private mapGroup = new THREE.Group();
   private overlayGroup = new THREE.Group();
   private unitsGroup = new THREE.Group();
+  private vfxGroup = new THREE.Group();
+  private explosions: Explosion3D[] = [];
 
   private unitNodes = new Map<string, Unit3DNode>();
   private loadedChapterId: number | null = null;
@@ -185,6 +204,7 @@ export class TacticalMap3D {
     this.scene.add(this.mapGroup);
     this.scene.add(this.overlayGroup);
     this.scene.add(this.unitsGroup);
+    this.scene.add(this.vfxGroup);
 
     // Hover & Selected Tile Cursors
     const boxEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.08, 0.96));
@@ -339,6 +359,141 @@ export class TacticalMap3D {
       this.centerOnTile(Math.floor(chapter.width / 2), Math.floor(chapter.height / 2));
     } else {
       this.clampTarget();
+    }
+  }
+
+  /** Spawns a 3D fiery volumetric explosion (core flash + shockwave ring + 28 fireball/smoke particles) on tile `(tx, ty)`. */
+  public spawnExplosion(tx: number, ty: number): void {
+    const group = new THREE.Group();
+    group.position.set(tx + 0.5, 0.05, ty + 0.5);
+
+    // 1. Blinding white-gold core flash sphere
+    const coreGeo = new THREE.SphereGeometry(0.42, 16, 12);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xfffbeb,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    coreMesh.position.y = 0.55;
+    group.add(coreMesh);
+
+    // 2. Expanding fiery ground shockwave ring
+    const ringGeo = new THREE.RingGeometry(0.22, 0.42, 32);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xf97316,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.position.y = 0.06;
+    group.add(ringMesh);
+
+    // 3. 28 volumetric fireball & rising dark-smoke 3D chunks
+    const particles: ExplosionParticle[] = [];
+    const fireColors = [0xfff7ed, 0xfef08a, 0xfbbf24, 0xf97316, 0xef4444];
+    const smokeColors = [0x475569, 0x334155, 0x1e293b];
+    const icoGeo = new THREE.IcosahedronGeometry(0.18, 1);
+
+    for (let i = 0; i < 28; i++) {
+      const isSmoke = i >= 18;
+      const palette = isSmoke ? smokeColors : fireColors;
+      const color = palette[i % palette.length];
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: isSmoke ? 0.78 : 0.95,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(icoGeo, mat);
+      const angle = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const speed = isSmoke ? 0.6 + Math.random() * 0.9 : 1.2 + Math.random() * 1.9;
+      const upVel = isSmoke ? 1.6 + Math.random() * 1.4 : 1.1 + Math.random() * 2.2;
+      mesh.position.set(
+        (Math.random() - 0.5) * 0.28,
+        0.35 + Math.random() * 0.45,
+        (Math.random() - 0.5) * 0.28
+      );
+      const baseScale = isSmoke ? 0.9 + Math.random() * 0.8 : 0.65 + Math.random() * 0.75;
+      mesh.scale.setScalar(baseScale);
+      group.add(mesh);
+      particles.push({
+        mesh,
+        vel: new THREE.Vector3(Math.cos(angle) * speed, upVel, Math.sin(angle) * speed),
+        rotSpeed: new THREE.Vector3(
+          (Math.random() - 0.5) * 7,
+          (Math.random() - 0.5) * 7,
+          (Math.random() - 0.5) * 7
+        ),
+        baseScale,
+        isSmoke,
+      });
+    }
+
+    this.vfxGroup.add(group);
+    this.explosions.push({
+      group,
+      coreMesh,
+      ringMesh,
+      particles,
+      age: 0,
+      duration: 0.85,
+    });
+  }
+
+  private updateExplosions(dt: number): void {
+    for (let i = this.explosions.length - 1; i >= 0; i--) {
+      const ex = this.explosions[i];
+      ex.age += dt;
+      const t = Math.min(1, ex.age / ex.duration);
+
+      // Core flash expands fast & fades out by t = 0.42
+      const coreT = Math.min(1, t / 0.42);
+      const coreScale = 0.6 + coreT * 2.1;
+      ex.coreMesh.scale.setScalar(coreScale);
+      (ex.coreMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - coreT) * 0.95);
+
+      // Ground shockwave ring sweeps outward
+      const ringScale = 0.6 + t * 3.4;
+      ex.ringMesh.scale.setScalar(ringScale);
+      (ex.ringMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - t) * 0.88);
+
+      // Volumetric fireballs & rising smoke clouds
+      for (const p of ex.particles) {
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.vel.multiplyScalar(Math.max(0.2, 1 - dt * (p.isSmoke ? 1.8 : 2.6)));
+        p.vel.y += (p.isSmoke ? 0.8 : -3.8) * dt;
+        if (p.mesh.position.y < 0.08) {
+          p.mesh.position.y = 0.08;
+          p.vel.y *= -0.25;
+        }
+        p.mesh.rotation.x += p.rotSpeed.x * dt;
+        p.mesh.rotation.y += p.rotSpeed.y * dt;
+        p.mesh.rotation.z += p.rotSpeed.z * dt;
+        const lifeFade = p.isSmoke ? Math.max(0, 1 - t) : Math.max(0, 1 - t * 1.25);
+        const s = p.baseScale * (p.isSmoke ? 0.8 + t * 1.35 : 0.5 + (1 - t) * 0.9);
+        p.mesh.scale.setScalar(Math.max(0.01, s));
+        (p.mesh.material as THREE.MeshBasicMaterial).opacity = lifeFade * (p.isSmoke ? 0.72 : 0.95);
+      }
+
+      if (ex.age >= ex.duration) {
+        this.vfxGroup.remove(ex.group);
+        ex.coreMesh.geometry.dispose();
+        (ex.coreMesh.material as THREE.Material).dispose();
+        ex.ringMesh.geometry.dispose();
+        (ex.ringMesh.material as THREE.Material).dispose();
+        if (ex.particles.length > 0) {
+          ex.particles[0].mesh.geometry.dispose();
+          for (const p of ex.particles) {
+            (p.mesh.material as THREE.Material).dispose();
+          }
+        }
+        this.explosions.splice(i, 1);
+      }
     }
   }
 
@@ -633,7 +788,8 @@ export class TacticalMap3D {
     const walkFrame = Math.floor(state.nowMs / 120) % 3;
 
     for (const u of state.units) {
-      if (u.hp <= 0 || u.uid === 104 || u.uid === 105 || u.uid === 127) continue;
+      // Keep dying units (`u.hp <= 0 && !u.hidden`) visible during Phase A death spin until `u.hidden = true`!
+      if (u.hidden || u.uid === 104 || u.uid === 105 || u.uid === 127) continue;
       aliveIds.add(u.runtimeId);
 
       let node = this.unitNodes.get(u.runtimeId);
@@ -648,19 +804,25 @@ export class TacticalMap3D {
       node.root.position.set(rx + 0.5, 0, ry + 0.5);
 
       if (node.is3D) {
-        // Always face exact movement direction while moving (using both sub-frame delta and authoritative `u.dir`)
-        const dx = rx - node.lastX;
-        const dy = ry - node.lastY;
-        const desiredYaw =
-          isMoving && Math.hypot(dx, dy) > 0.001
-            ? Math.atan2(dx, dy)
-            : this.dirToYaw(u.dir);
-        // Fast shortest-angle turn so unit immediately faces its walking direction!
-        let diff = desiredYaw - node.currentYaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        node.currentYaw += diff * Math.min(1, dt * (isMoving ? 24 : 14));
-        node.modelRoot.rotation.y = node.currentYaw;
+        if (u.hp <= 0) {
+          // Phase A authentic FD2 death spin: rapidly spin the 3D model around Y before exploding!
+          node.currentYaw += dt * 22.0;
+          node.modelRoot.rotation.y = node.currentYaw;
+        } else {
+          // Always face exact movement direction while moving (using both sub-frame delta and authoritative `u.dir`)
+          const dx = rx - node.lastX;
+          const dy = ry - node.lastY;
+          const desiredYaw =
+            isMoving && Math.hypot(dx, dy) > 0.001
+              ? Math.atan2(dx, dy)
+              : this.dirToYaw(u.dir);
+          // Fast shortest-angle turn so unit immediately faces its walking/target direction!
+          let diff = desiredYaw - node.currentYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          node.currentYaw += diff * Math.min(1, dt * (isMoving ? 24 : 16));
+          node.modelRoot.rotation.y = node.currentYaw;
+        }
 
         // Snappy Mixamo Walk/Run playback (always re-enable & setEffectiveWeight(1) so repeated moves never freeze!)
         const wantClip: 'idle' | 'walk' = isMoving ? 'walk' : 'idle';
@@ -722,6 +884,9 @@ export class TacticalMap3D {
         this.unitNodes.delete(rid);
       }
     }
+
+    // Advance 3D volumetric explosion particles
+    this.updateExplosions(dt);
 
     this.renderer.render(this.scene, this.camera);
   }
