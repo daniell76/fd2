@@ -5,7 +5,6 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { ChapterData, BattleUnit } from '../types';
 import type { AssetManager } from './assets';
 import { getTerrainInfo } from './tactical';
-import { buildChapter1Terrain3D, type Ch1Terrain3DResult } from './terrain3d';
 
 /**
  * Available 3D Mixamo-rigged character `.glb` assets in `public/assets/models3d/`.
@@ -157,7 +156,6 @@ export class TacticalMap3D {
   private chest3DNodes: Chest3DEntry[] = [];
   private oceanMesh: THREE.Mesh | null = null;
   private oceanMat: THREE.MeshStandardMaterial | null = null;
-  private ch1Terrain: Ch1Terrain3DResult | null = null;
   private propsBuiltForChapter = -1;
 
   private unitNodes = new Map<string, Unit3DNode>();
@@ -503,31 +501,6 @@ export class TacticalMap3D {
         log3.position.set(0.15, 0.0, 15.0);
         this.propsGroup.add(log3);
       }
-
-      // 4. Seamless Out-of-Bounds 3D Forest Extension (reusing real `pine_tree.glb`, zero geometric primitives!)
-      // Places real 3D pine trees ONLY on smooth organic outer coastal headlands (`isLandOutsidePlayable`).
-      if (this.propCache.has('pine_tree') && this.ch1Terrain) {
-        const PAD = 10;
-        const W = chapter.width;
-        const H = chapter.height;
-        for (let ey = -PAD; ey < H + PAD; ey++) {
-          for (let ex = -PAD; ex < W + PAD; ex++) {
-            if (!this.ch1Terrain.isLandOutsidePlayable(ex, ey)) continue;
-            const r = hash2(ex + 31, ey + 17);
-            if (r > 0.34) {
-              const tw = 0.95 + r * 0.35;
-              const th = 1.55 + hash2(ey, ex) * 0.70;
-              const tree = this.clonePropFitted('pine_tree', tw, th, tw);
-              if (tree) {
-                tree.position.set(ex + 0.5 + (r - 0.5) * 0.25, 0.14, ey + 0.5 + (hash2(ey, ex) - 0.5) * 0.25);
-                tree.rotation.y = r * Math.PI * 2;
-                this.propsGroup.add(tree);
-                this.swayTrees.push({ obj: tree, phase: ex * 0.65 + ey * 0.5 });
-              }
-            }
-          }
-        }
-      }
     }
   }
 
@@ -544,47 +517,90 @@ export class TacticalMap3D {
     }
     this.clearUnits();
 
-    // Chapter 1 (`孤島`): True 3D sculpted terrain + seamless painterly PBR biome blending +
-    // GPU-instanced 3D cobblestones, grass tufts, cliff boulders, mud pebbles & animated 3D ocean!
+    // On Chapter 1, paint clean grass (`tid=52`) under 3D trees, houses, huts, log stacks, and chests
+    // so no flattened 2D sprite pokes out beneath the real 3D props!
+    const isCoveredBy3DProp = (x: number, y: number, tid: number, moveCode: number): boolean => {
+      if (chapter.id !== 0) return false;
+      if (moveCode === 2 && tid >= 40 && tid <= 48) return true;
+      if (x >= 9 && x <= 14 && y >= 8 && y <= 11) return true;
+      if (x >= 10 && x <= 12 && y >= 4 && y <= 7) return true;
+      if (x >= 15 && x <= 17 && y >= 7 && y <= 10) return true;
+      if (x >= 7 && x <= 9 && y >= 6 && y <= 7) return true;
+      if (x >= 12 && x <= 14 && y >= 12 && y <= 13) return true;
+      if (x === 0 && (y === 14 || y === 15)) return true; // West-edge barrel/log pile!
+      const tinfo = getTerrainInfo(chapter, x, y);
+      const flags = chapter.cells[y][x][4] ?? 0;
+      if (tinfo.isChestTile && (flags & 0x40) === 0) return true;
+      return false;
+    };
+
+    // Bake vibrant HD hand-painted terrain tileset (with clean ocean `tid=49` seamless surround for Ch 1!)
+    const PAD = chapter.id === 0 ? 12 : 0;
+    const extW = chapter.width + PAD * 2;
+    const extH = chapter.height + PAD * 2;
+    const tilePx = 48;
+    const texCanvas = document.createElement('canvas');
+    texCanvas.width = extW * tilePx;
+    texCanvas.height = extH * tilePx;
+    const tctx = texCanvas.getContext('2d')!;
+    tctx.imageSmoothingEnabled = true;
+    tctx.imageSmoothingQuality = 'high';
+
+    const tsCols = chapter.tileset.cols;
+    for (let gy = 0; gy < extH; gy++) {
+      for (let gx = 0; gx < extW; gx++) {
+        const ex = gx - PAD;
+        const ey = gy - PAD;
+        let tid = 49; // Seamless sparkling HD deep-ocean tile around the isolated island!
+        if (ex >= 0 && ex < chapter.width && ey >= 0 && ey < chapter.height) {
+          const [rawTid, , moveCode] = chapter.cells[ey][ex];
+          tid = isCoveredBy3DProp(ex, ey, rawTid, moveCode) ? 52 : rawTid;
+        }
+        const sx = (tid % tsCols) * 24;
+        const sy = Math.floor(tid / tsCols) * 24;
+        assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, gx * tilePx, gy * tilePx, tilePx);
+      }
+    }
+
+    const groundTex = new THREE.CanvasTexture(texCanvas);
+    groundTex.colorSpace = THREE.SRGBColorSpace;
+    groundTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    groundTex.minFilter = THREE.LinearMipmapLinearFilter;
+    groundTex.magFilter = THREE.LinearFilter;
+
+    // 3D Map Board with subtle thickness (tabletop diorama feel like Triangle Strategy!)
+    const boardGeo = new THREE.BoxGeometry(extW, 0.35, extH);
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.1 });
+    const topMat = new THREE.MeshStandardMaterial({
+      map: groundTex,
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    const board = new THREE.Mesh(boardGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    board.position.set(chapter.width * 0.5, -0.175, chapter.height * 0.5);
+    board.receiveShadow = true;
+    this.mapGroup.add(board);
+
     if (chapter.id === 0) {
-      this.scene.fog = new THREE.FogExp2(0x0b1a36, 0.011);
-      const t3d = buildChapter1Terrain3D(chapter, this.renderer.capabilities.getMaxAnisotropy());
-      this.ch1Terrain = t3d;
-      this.oceanMesh = t3d.oceanMesh;
-      this.oceanMat = t3d.oceanMat;
-      this.mapGroup.add(t3d.group);
-    } else {
-      this.ch1Terrain = null;
-      this.scene.fog = null;
+      this.scene.fog = new THREE.FogExp2(0x0b1a36, 0.010);
       this.oceanMesh = null;
       this.oceanMat = null;
 
-      // Generic chapters: crisp 2D tileset baked onto a 3D tabletop board
-      const tilePx = 48;
-      const texCanvas = document.createElement('canvas');
-      texCanvas.width = chapter.width * tilePx;
-      texCanvas.height = chapter.height * tilePx;
-      const tctx = texCanvas.getContext('2d')!;
-      tctx.imageSmoothingEnabled = false;
-      const tsCols = chapter.tileset.cols;
-      for (let y = 0; y < chapter.height; y++) {
-        for (let x = 0; x < chapter.width; x++) {
-          const [tid] = chapter.cells[y][x];
-          const sx = (tid % tsCols) * 24;
-          const sy = Math.floor(tid / tsCols) * 24;
-          assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, x * tilePx, y * tilePx, tilePx);
-        }
-      }
-      const groundTex = new THREE.CanvasTexture(texCanvas);
-      groundTex.colorSpace = THREE.SRGBColorSpace;
-      groundTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-      const boardGeo = new THREE.BoxGeometry(chapter.width, 0.35, chapter.height);
-      const sideMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.1 });
-      const topMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.88, metalness: 0.04 });
-      const board = new THREE.Mesh(boardGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
-      board.position.set(chapter.width * 0.5, -0.175, chapter.height * 0.5);
-      board.receiveShadow = true;
-      this.mapGroup.add(board);
+      // Subtle glowing cyan perimeter frame marking the exact playable [0..24, 0..24] boundary
+      const borderPts = [
+        0, 0.025, 0, chapter.width, 0.025, 0,
+        chapter.width, 0.025, 0, chapter.width, 0.025, chapter.height,
+        chapter.width, 0.025, chapter.height, 0, 0.025, chapter.height,
+        0, 0.025, chapter.height, 0, 0.025, 0,
+      ];
+      const borderGeo = new THREE.BufferGeometry();
+      borderGeo.setAttribute('position', new THREE.Float32BufferAttribute(borderPts, 3));
+      const borderMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32 });
+      this.mapGroup.add(new THREE.LineSegments(borderGeo, borderMat));
+    } else {
+      this.scene.fog = null;
+      this.oceanMesh = null;
+      this.oceanMat = null;
     }
 
     // Subtle tactical grid lines floating 1cm above the ground
@@ -984,16 +1000,6 @@ export class TacticalMap3D {
     if (this.oceanMesh && this.oceanMat) {
       this.oceanMesh.position.y = -0.09 + Math.sin(tSec * 1.5) * 0.025;
       this.oceanMat.emissiveIntensity = 0.34 + Math.sin(tSec * 1.8) * 0.08;
-      if (this.ch1Terrain) {
-        const oPos = this.oceanMesh.geometry.attributes.position;
-        const baseY = this.ch1Terrain.oceanBaseY;
-        for (let i = 0; i < oPos.count; i++) {
-          const ox = oPos.getX(i);
-          const oz = oPos.getZ(i);
-          oPos.setY(i, baseY[i] + Math.sin(ox * 0.42 + tSec * 1.9) * 0.032 + Math.cos(oz * 0.38 + tSec * 1.5) * 0.028);
-        }
-        oPos.needsUpdate = true;
-      }
     }
     if (state.openedChests && this.chest3DNodes.length > 0) {
       for (const chNode of this.chest3DNodes) {
