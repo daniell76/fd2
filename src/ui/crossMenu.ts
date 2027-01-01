@@ -301,7 +301,8 @@ export class CrossMenuController {
     tilePx: number,
     canvasW: number,
     canvasH: number,
-    nowMs: number
+    nowMs: number,
+    is3DMode = false
   ): void {
     if (this.yesNoPrompt) {
       const p = this.yesNoPrompt;
@@ -345,25 +346,80 @@ export class CrossMenuController {
     const rects = this.getArmRects(ox, oy, tilePx, canvasW, canvasH, nowMs);
     ctx.save();
 
+    if (is3DMode && rects.length === 4) {
+      // Modern 3D Tactical Radial Ring backdrop connecting the 4 floating medallions
+      const ringCx = Math.round(rects.reduce((s, r) => s + r.x + r.w / 2, 0) / rects.length);
+      const ringCy = Math.round(rects.reduce((s, r) => s + r.y + r.h / 2, 0) / rects.length);
+      const ringR = Math.hypot(rects[0].x + rects[0].w / 2 - ringCx, rects[0].y + rects[0].h / 2 - ringCy);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(ringCx, ringCy, Math.max(24, ringR), 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const r of rects) {
       const isFocused = r.dir === this.focusedDir;
       const drawState: 0 | 1 | 2 = !r.option.enabled ? 2 : r.option.state === 1 ? 1 : isFocused ? 1 : 0;
 
-      // crisp dark shadow behind each 24x20 icon
-      ctx.fillStyle = 'rgba(5, 7, 13, 0.72)';
-      ctx.fillRect(r.x + 2, r.y + 3, r.w, r.h);
+      if (is3DMode) {
+        // Sleek modern 3D glassmorphic rounded medallion button
+        const pad = 5;
+        const bx = r.x - pad;
+        const by = r.y - pad;
+        const bw = r.w + pad * 2;
+        const bh = r.h + pad * 2;
+        const rad = 10;
+        const pulse = 0.72 + 0.28 * Math.sin(nowMs * 0.008);
 
-      assets.drawCrossIcon(ctx, r.option.iconId, drawState, r.x, r.y, r.w / 24);
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, rad);
+        ctx.fillStyle = isFocused
+          ? r.option.enabled
+            ? 'rgba(15, 23, 42, 0.94)'
+            : 'rgba(69, 10, 10, 0.88)'
+          : 'rgba(15, 23, 42, 0.78)';
+        ctx.shadowColor = isFocused
+          ? r.option.enabled
+            ? 'rgba(56, 189, 248, 0.65)'
+            : 'rgba(239, 68, 68, 0.55)'
+          : 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = isFocused ? 14 : 8;
+        ctx.fill();
+        ctx.shadowBlur = 0;
 
-      if (isFocused) {
-        const pulse = 0.7 + 0.3 * Math.sin(nowMs * 0.01);
-        ctx.strokeStyle = r.option.enabled ? `rgba(255, 220, 108, ${pulse})` : 'rgba(245, 110, 100, 0.85)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
+        ctx.lineWidth = isFocused ? 2.2 : 1.2;
+        ctx.strokeStyle = isFocused
+          ? r.option.enabled
+            ? `rgba(250, 204, 21, ${pulse})`
+            : 'rgba(248, 113, 113, 0.9)'
+          : r.option.enabled
+            ? 'rgba(148, 163, 184, 0.45)'
+            : 'rgba(248, 113, 113, 0.35)';
+        ctx.stroke();
+        ctx.restore();
+
+        assets.drawCrossIcon(ctx, r.option.iconId, drawState, r.x, r.y, r.w / 24);
+      } else {
+        // Classic 1995 crisp dark shadow behind each 24x20 icon
+        ctx.fillStyle = 'rgba(5, 7, 13, 0.72)';
+        ctx.fillRect(r.x + 2, r.y + 3, r.w, r.h);
+
+        assets.drawCrossIcon(ctx, r.option.iconId, drawState, r.x, r.y, r.w / 24);
+
+        if (isFocused) {
+          const pulse = 0.7 + 0.3 * Math.sin(nowMs * 0.01);
+          ctx.strokeStyle = r.option.enabled ? `rgba(255, 220, 108, ${pulse})` : 'rgba(245, 110, 100, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
+        }
       }
     }
 
-    // Draw crisp retro bitmap label pill for the currently focused arm below the cross!
+    // Draw label pill for the currently focused arm below the cross!
     const focusedRect = rects.find((r) => r.dir === this.focusedDir);
     if (focusedRect) {
       const bottomY = Math.max(...rects.map((r) => r.y + r.h));
@@ -371,26 +427,48 @@ export class CrossMenuController {
       const label = focusedRect.option.enabled
         ? focusedRect.option.labelZh
         : `${focusedRect.option.labelZh} (${tr('無法使用', '无法使用', 'Unavailable')})`;
-      const glyphW = assets.measureGlyphs([], label, 1);
-      const tw = Math.max(44, glyphW + 16);
-      const lx = Math.max(8, Math.min(canvasW - tw - 8, Math.round(centerX - tw / 2)));
-      const ly = Math.min(canvasH - 28, bottomY + 7);
 
-      ctx.fillStyle = 'rgba(11, 15, 26, 0.92)';
-      ctx.fillRect(lx, ly, tw, 24);
-      ctx.strokeStyle = focusedRect.option.enabled ? '#d8af57' : '#a84a46';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(lx + 0.5, ly + 0.5, tw - 1, 23);
-      assets.drawGlyphs(
-        ctx,
-        [],
-        Math.round(lx + (tw - glyphW) / 2),
-        ly + 4,
-        focusedRect.option.enabled ? 'gold' : 'crimson',
-        1,
-        true,
-        label
-      );
+      if (is3DMode) {
+        ctx.save();
+        ctx.font = '600 13px "Noto Sans TC", "PingFang TC", system-ui, sans-serif';
+        const tw = Math.max(76, Math.ceil(ctx.measureText(label).width) + 24);
+        const th = 28;
+        const lx = Math.max(8, Math.min(canvasW - tw - 8, Math.round(centerX - tw / 2)));
+        const ly = Math.min(canvasH - th - 8, bottomY + 12);
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, tw, th, 14);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = focusedRect.option.enabled ? 'rgba(56, 189, 248, 0.75)' : 'rgba(248, 113, 113, 0.75)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = focusedRect.option.enabled ? '#f8fafc' : '#fca5a5';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, lx + tw / 2, ly + th / 2 + 0.5);
+        ctx.restore();
+      } else {
+        const glyphW = assets.measureGlyphs([], label, 1);
+        const tw = Math.max(44, glyphW + 16);
+        const lx = Math.max(8, Math.min(canvasW - tw - 8, Math.round(centerX - tw / 2)));
+        const ly = Math.min(canvasH - 28, bottomY + 7);
+
+        ctx.fillStyle = 'rgba(11, 15, 26, 0.92)';
+        ctx.fillRect(lx, ly, tw, 24);
+        ctx.strokeStyle = focusedRect.option.enabled ? '#d8af57' : '#a84a46';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(lx + 0.5, ly + 0.5, tw - 1, 23);
+        assets.drawGlyphs(
+          ctx,
+          [],
+          Math.round(lx + (tw - glyphW) / 2),
+          ly + 4,
+          focusedRect.option.enabled ? 'gold' : 'crimson',
+          1,
+          true,
+          label
+        );
+      }
     }
 
     ctx.restore();

@@ -1221,7 +1221,8 @@ export class CutscenePlayer {
     linesEl: HTMLElement,
     progressEl: HTMLElement,
     skipBtn: HTMLButtonElement,
-    onSpeakerSegment?: (seg: DialogueSegment) => Promise<void> | void
+    onSpeakerSegment?: (seg: DialogueSegment) => Promise<void> | void,
+    onSkipAllRequested?: () => void
   ): Promise<void> {
     if (!segments || segments.length === 0) return;
 
@@ -1337,6 +1338,7 @@ export class CutscenePlayer {
         const onSkipAll = (ev: Event) => {
           ev.stopPropagation();
           this.sound.playSfx('cancel');
+          onSkipAllRequested?.();
           cleanup();
           resolve(true);
         };

@@ -101,6 +101,10 @@ export class ScenarioDirector {
     this.skipRequested = true;
   }
 
+  isSkipRequested(): boolean {
+    return this.skipRequested;
+  }
+
   resetChapterFlags(savedFlags?: number[]): void {
     this.flags.fill(0);
     if (savedFlags) {

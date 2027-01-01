@@ -429,7 +429,7 @@ class FlameDragonWebApp {
             <div class="dialogue-lines" id="dialogue-lines"></div>
             <div class="dialogue-footer">
               <span id="dialogue-progress">點擊或按空白鍵繼續</span>
-              <button class="btn btn-sm" id="btn-skip-dialogue" type="button">略過對話 / 演出</button>
+              <button class="btn btn-sm" id="btn-skip-dialogue" type="button">略過全部 [Esc]</button>
             </div>
           </div>
         </div>
@@ -698,7 +698,7 @@ class FlameDragonWebApp {
     setTxt('cutscene-window-title', tr('炎龍騎士團II 戰鬥動畫視窗', '炎龙骑士团II 战斗动画视窗', 'Flame Dragon II Combat Animation'));
     setTxt('btn-skip-cutscene', tr('略過戰鬥動畫', '跳过战斗动画', 'Skip Combat Anim'));
     setTxt('dialogue-progress', tr('點擊或按空白鍵繼續', '点击或按空格键继续', 'Click or Press Space to Continue'));
-    setTxt('btn-skip-dialogue', tr('略過對話 / 演出', '跳过对话 / 演出', 'Skip Cutscene'));
+    setTxt('btn-skip-dialogue', tr('略過全部 [Esc]', '跳过全部 [Esc]', 'Skip All [Esc]'));
     setTxt('btn-close-modal', tr('關閉', '关闭', 'Close'));
 
     document.title = tr(
@@ -1063,11 +1063,12 @@ class FlameDragonWebApp {
           const cx = ev.clientX - rect.left;
           const cy = ev.clientY - rect.top;
           const tilePx = Math.round(24 * this.zoom);
+          const [ox, oy] = this.getCrossMenuOrigin(tilePx);
           this.crossMenu.handleMouseMove(
             cx,
             cy,
-            -Math.round(this.camX),
-            -Math.round(this.camY),
+            ox,
+            oy,
             tilePx,
             this.battleCanvas.width,
             this.battleCanvas.height,
@@ -1089,11 +1090,12 @@ class FlameDragonWebApp {
         const tilePx = Math.round(24 * this.zoom);
 
         if (this.crossMenu.isActive()) {
+          const [ox, oy] = this.getCrossMenuOrigin(tilePx);
           const handled = this.crossMenu.handleMouseClick(
             cx,
             cy,
-            -Math.round(this.camX),
-            -Math.round(this.camY),
+            ox,
+            oy,
             tilePx,
             this.battleCanvas.width,
             this.battleCanvas.height,
@@ -2180,8 +2182,20 @@ class FlameDragonWebApp {
     await this.playDialogueSegments(segs);
   }
 
+  /** Computes screen origin `(ox, oy)` for Cross Menu projection (3D-projected in 3D mode, 2D camera offset in 2D mode). */
+  private getCrossMenuOrigin(tilePx: number): [number, number] {
+    if (this.map3dMode && this.map3d && !this.chapter?.isCutsceneMap) {
+      const ax = this.crossMenu.yesNoPrompt ? this.crossMenu.yesNoPrompt.tileX : this.crossMenu.tileX;
+      const ay = this.crossMenu.yesNoPrompt ? this.crossMenu.yesNoPrompt.tileY : this.crossMenu.tileY;
+      const [sx, sy] = this.map3d.tileToScreen(ax, ay, 0.72);
+      return [Math.round(sx - (ax + 0.5) * tilePx), Math.round(sy - (ay + 0.5) * tilePx)];
+    }
+    return [-Math.round(this.camX), -Math.round(this.camY)];
+  }
+
   private async playDialogueSegments(segs: import('./types').DialogueSegment[]): Promise<void> {
     if (!segs || segs.length === 0) return;
+    if (this.director.isSkipRequested()) return;
     await this.cutscene.playDialogueSequence(
       segs,
       document.getElementById('dialogue-overlay')!,
@@ -2190,7 +2204,8 @@ class FlameDragonWebApp {
       document.getElementById('dialogue-lines')!,
       document.getElementById('dialogue-progress')!,
       document.getElementById('btn-skip-dialogue') as HTMLButtonElement,
-      (seg) => this.ensureSpeakerInView(seg)
+      (seg) => this.ensureSpeakerInView(seg),
+      () => this.director.requestSkip()
     );
   }
 
@@ -5575,13 +5590,12 @@ class FlameDragonWebApp {
       // Keep 2D canvas transparent so Three.js 3D scene shines through beneath HUD & Cross Menu!
       ctx.clearRect(0, 0, W, H);
       const tilePx3 = Math.round(24 * this.zoom);
-      const ox3 = -Math.round(this.camX);
-      const oy3 = -Math.round(this.camY);
+      const [ox3, oy3] = this.getCrossMenuOrigin(tilePx3);
       const hoveredUnit3 = this.activeUnits.find(
         (u) => u.x === this.hoverTile[0] && u.y === this.hoverTile[1] && !this.isSubmergedSwampMonster(u)
       );
       renderTacticalCornerHud(ctx, this.assets, ch, ts, this.hoverTile[0], this.hoverTile[1], hoveredUnit3, W, H);
-      this.crossMenu.render(ctx, this.assets, ox3, oy3, tilePx3, W, H, nowMs);
+      this.crossMenu.render(ctx, this.assets, ox3, oy3, tilePx3, W, H, nowMs, true);
       if (this.screenFlashAlpha > 0.01) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, this.screenFlashAlpha);
