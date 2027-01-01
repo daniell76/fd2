@@ -419,10 +419,10 @@ export class TacticalMap3D {
         const wScale = wObj.scale.x || 100;
         const gripPivot = new THREE.Group();
         gripPivot.name = 'WeaponGripPivot';
-        // Mixamo RightHand +Y runs wrist -> fingers (~8 cm to palm center)
-        gripPivot.position.set(0, 8.5, 1.5);
-        // Point blade (+Y of sword) forward out of the fist, perpendicular to the palm grip
-        gripPivot.rotation.set(Math.PI * 0.5, 0, -0.2);
+        // Mixamo RightHand local axes: -X = inside palm, +X = back of hand, +Y = wrist->fingers, +Z = forward!
+        gripPivot.position.set(-4.5, 7.5, 0.5);
+        // Rotate sword's +Y blade onto RightHand's +Z (straight forward out of the grip!)
+        gripPivot.rotation.set(Math.PI * 0.5, 0, 0.08);
         wObj.position.set(0, 0.32 * wScale, 0);
         wObj.rotation.set(0, 0, 0);
         wObj.quaternion.identity();
