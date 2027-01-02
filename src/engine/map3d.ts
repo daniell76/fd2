@@ -88,7 +88,18 @@ export interface Map3DSyncState {
   nowMs: number;
 }
 
-type PropKey = 'pine_tree' | 'chest_closed' | 'chest_open' | 'blue_house' | 'thatched_hut' | 'log_stack';
+type PropKey =
+  | 'pine_tree'
+  | 'chest_closed'
+  | 'chest_open'
+  | 'blue_house'
+  | 'thatched_hut'
+  | 'log_stack'
+  | 'tile_cliff_rock'
+  | 'tile_cobble_cluster'
+  | 'tile_grass_tuft'
+  | 'tile_tree_stump'
+  | 'tile_mud_stones';
 
 const PROP_URLS: Record<PropKey, string> = {
   pine_tree: './assets/props3d/pine_tree.glb',
@@ -97,6 +108,11 @@ const PROP_URLS: Record<PropKey, string> = {
   blue_house: './assets/props3d/blue_house.glb',
   thatched_hut: './assets/props3d/thatched_hut.glb',
   log_stack: './assets/props3d/log_stack.glb',
+  tile_cliff_rock: './assets/props3d/tile_cliff_rock.glb',
+  tile_cobble_cluster: './assets/props3d/tile_cobble_cluster.glb',
+  tile_grass_tuft: './assets/props3d/tile_grass_tuft.glb',
+  tile_tree_stump: './assets/props3d/tile_tree_stump.glb',
+  tile_mud_stones: './assets/props3d/tile_mud_stones.glb',
 };
 
 interface Chest3DEntry {
@@ -366,11 +382,23 @@ export class TacticalMap3D {
     return p;
   }
 
-  /** Preload Chapter 1 3D environmental props (trees, chests, houses, huts, log stacks). */
+  /** Preload Chapter 1 3D environmental props (trees, chests, houses, huts, log stacks, terrain details). */
   public async preloadProps(chapterId: number): Promise<void> {
     const keys: PropKey[] =
       chapterId === 0
-        ? ['pine_tree', 'chest_closed', 'chest_open', 'blue_house', 'thatched_hut', 'log_stack']
+        ? [
+            'pine_tree',
+            'chest_closed',
+            'chest_open',
+            'blue_house',
+            'thatched_hut',
+            'log_stack',
+            'tile_cliff_rock',
+            'tile_cobble_cluster',
+            'tile_grass_tuft',
+            'tile_tree_stump',
+            'tile_mud_stones',
+          ]
         : ['pine_tree', 'chest_closed', 'chest_open'];
     await Promise.all(keys.map((k) => this.loadProp(k)));
   }
@@ -501,6 +529,76 @@ export class TacticalMap3D {
         log3.position.set(0.15, 0.0, 15.0);
         this.propsGroup.add(log3);
       }
+
+      // 4. TRELLIS.2 3D Terrain Surface Props (Cliff Boulders, Tree Stumps, Cobblestones, Grass Tufts, Mud Stones)
+      for (let y = 0; y < chapter.height; y++) {
+        for (let x = 0; x < chapter.width; x++) {
+          const [tid, , moveCode] = chapter.cells[y][x];
+          const r = hash2(x * 7 + 3, y * 11 + 5);
+          const r2 = hash2(y * 13 + 2, x * 5 + 9);
+
+          // 4a. Mossy 3D cliff boulders along the west ridge (tids 82..95)
+          if (tid >= 82 && tid <= 95 && this.propCache.has('tile_cliff_rock')) {
+            const w = 0.85 + r * 0.35;
+            const h = 0.55 + r2 * 0.32;
+            const rock = this.clonePropFitted('tile_cliff_rock', w, h, w * 0.9);
+            if (rock) {
+              rock.position.set(x + 0.5 + (r - 0.5) * 0.16, 0.0, y + 0.5 + (r2 - 0.5) * 0.16);
+              rock.rotation.y = r * Math.PI * 2;
+              this.propsGroup.add(rock);
+            }
+          }
+          // 4b. Weathered 3D cut tree stumps (tids 215..217)
+          else if ((tid === 215 || tid === 216 || tid === 217) && this.propCache.has('tile_tree_stump')) {
+            const st = this.clonePropFitted('tile_tree_stump', 0.62, 0.44, 0.62);
+            if (st) {
+              st.position.set(x + 0.5, 0.0, y + 0.5);
+              st.rotation.y = r * Math.PI * 2;
+              this.propsGroup.add(st);
+            }
+          }
+          // 4c. Low-profile 3D cobblestone flagstone clusters along the stone road (tids 120..143)
+          else if (tid >= 120 && tid <= 143 && r > 0.42 && this.propCache.has('tile_cobble_cluster')) {
+            const w = 0.72 + r2 * 0.24;
+            const cob = this.clonePropFitted('tile_cobble_cluster', w, 0.075, w);
+            if (cob) {
+              cob.position.set(x + 0.5 + (r - 0.5) * 0.15, 0.0, y + 0.5 + (r2 - 0.5) * 0.15);
+              cob.rotation.y = r2 * Math.PI * 2;
+              this.propsGroup.add(cob);
+            }
+          }
+          // 4d. Subtle sparse 3D earthen pebble accents along mud/dirt road (tid 53, 144..165)
+          else if ((tid === 53 || (tid >= 144 && tid <= 165)) && r > 0.86 && this.propCache.has('tile_mud_stones')) {
+            const w = 0.38 + r2 * 0.16;
+            const mud = this.clonePropFitted('tile_mud_stones', w, 0.045, w);
+            if (mud) {
+              mud.position.set(x + 0.5 + (r - 0.5) * 0.28, 0.0, y + 0.5 + (r2 - 0.5) * 0.28);
+              mud.rotation.y = r * Math.PI * 2;
+              this.propsGroup.add(mud);
+            }
+          }
+          // 4e. Lush 3D wildflower & fern grass tufts on open meadows (tid 52, not under buildings/chests)
+          else if (tid === 52 && moveCode === 0 && r > 0.64 && this.propCache.has('tile_grass_tuft')) {
+            const inBuilding =
+              (x >= 9 && x <= 14 && y >= 8 && y <= 11) ||
+              (x >= 10 && x <= 12 && y >= 4 && y <= 7) ||
+              (x >= 15 && x <= 17 && y >= 7 && y <= 10) ||
+              (x >= 7 && x <= 9 && y >= 6 && y <= 7) ||
+              (x >= 12 && x <= 14 && y >= 12 && y <= 13);
+            if (!inBuilding) {
+              const w = 0.44 + r2 * 0.20;
+              const h = 0.26 + r * 0.14;
+              const tuft = this.clonePropFitted('tile_grass_tuft', w, h, w);
+              if (tuft) {
+                tuft.position.set(x + 0.5 + (r - 0.5) * 0.36, 0.0, y + 0.5 + (r2 - 0.5) * 0.36);
+                tuft.rotation.y = r2 * Math.PI * 2;
+                this.propsGroup.add(tuft);
+                this.swayTrees.push({ obj: tuft, phase: x * 1.1 + y * 0.9 });
+              }
+            }
+          }
+        }
+      }
     }
   }
 
@@ -528,6 +626,8 @@ export class TacticalMap3D {
       if (x >= 7 && x <= 9 && y >= 6 && y <= 7) return true;
       if (x >= 12 && x <= 14 && y >= 12 && y <= 13) return true;
       if (x === 0 && (y === 14 || y === 15)) return true; // West-edge barrel/log pile!
+      if (tid >= 82 && tid <= 95) return true; // West cliff boulders!
+      if (tid === 215 || tid === 216 || tid === 217) return true; // Tree stumps!
       const tinfo = getTerrainInfo(chapter, x, y);
       const flags = chapter.cells[y][x][4] ?? 0;
       if (tinfo.isChestTile && (flags & 0x40) === 0) return true;
