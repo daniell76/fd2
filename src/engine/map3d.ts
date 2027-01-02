@@ -684,8 +684,8 @@ export class TacticalMap3D {
       return false;
     };
 
-    // Bake vibrant HD hand-painted terrain tileset (with clean ocean `tid=49` surround + natural
-    // rounded grass -> sandy beach -> ocean coastal lobes outside the 4 cut-off land edges of Ch 1!)
+    // Bake vibrant HD hand-painted terrain tileset using a HoMM3-style 8-neighbor auto-tiler
+    // with FD2's OWN authentic HD shoreline tiles (`49`=Ocean, `50`=Sand, `52`=Grass, `64..79`=Grass<->Sand, `96..114`=Sand<->Ocean)!
     const PAD = chapter.id === 0 ? 14 : 0;
     const extW = chapter.width + PAD * 2;
     const extH = chapter.height + PAD * 2;
@@ -698,99 +698,153 @@ export class TacticalMap3D {
     tctx.imageSmoothingQuality = 'high';
 
     const tsCols = chapter.tileset.cols;
-    // Step 1: Fill entire extended canvas with the authentic HD ocean tile (`tid=49`)
-    for (let gy = 0; gy < extH; gy++) {
-      for (let gx = 0; gx < extW; gx++) {
-        const sx = (49 % tsCols) * 24;
-        const sy = Math.floor(49 / tsCols) * 24;
-        assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, gx * tilePx, gy * tilePx, tilePx);
-      }
-    }
 
-    // Step 2 (Ch 1): Paint CRISP (unblurred!) HD Sand (`tid=50`) -> HD Grass (`tid=52`) coastal lobes
-    // using an offscreen alpha-feathered mask so the grass & sand textures stay 100% identical in sharpness
-    // to the playable island while smoothly connecting into the existing beaches!
     if (chapter.id === 0) {
-      const makeTilePattern = (tid: number): CanvasPattern | null => {
-        const pCan = document.createElement('canvas');
-        pCan.width = tilePx;
-        pCan.height = tilePx;
-        const pCtx = pCan.getContext('2d')!;
-        const sx = (tid % tsCols) * 24;
-        const sy = Math.floor(tid / tsCols) * 24;
-        assets.drawTerrainTile(pCtx, chapter.id, tilesetImg, sx, sy, 0, 0, tilePx);
-        return tctx.createPattern(pCan, 'repeat');
-      };
-      const sandPat = makeTilePattern(50);
-      const grassPat = makeTilePattern(52);
+      // 1. Build 3-tier island terrain grid (0 = Ocean, 1 = Sand, 2 = Grass) over [0..extW-1, 0..extH-1]
+      const tier: number[][] = Array.from({ length: extH }, () => new Array(extW).fill(0));
+      const inPlay = (ex: number, ey: number) => ex >= 0 && ex < chapter.width && ey >= 0 && ey < chapter.height;
 
-      // Coastal lobes sized to connect directly into the playable map's existing beaches on both ends
-      const lobes: Array<{ cx: number; cy: number; rx: number; ry: number }> = [
-        { cx: 12.2, cy: 0.4,  rx: 5.5, ry: 3.2 }, // North tip (connects x=7..17 beaches)
-        { cx: 11.4, cy: 23.6, rx: 6.4, ry: 3.2 }, // South tip (connects x=5..17 beaches)
-        { cx: 0.6,  cy: 14.0, rx: 3.4, ry: 6.8 }, // West cove (connects y=7..20 beaches!)
-        { cx: 23.4, cy: 11.8, rx: 3.5, ry: 7.4 }, // East headland (connects y=4..19 beaches!)
-      ];
-
-      // Helper: composite a crisp unblurred pattern through a softly feathered mask (texture stays 100% sharp!)
-      const stampFeatheredPattern = (
-        pat: CanvasPattern,
-        insetTiles: number,
-        featherPx: number
-      ) => {
-        const mCan = document.createElement('canvas');
-        mCan.width = texCanvas.width;
-        mCan.height = texCanvas.height;
-        const mCtx = mCan.getContext('2d')!;
-        // 1. Draw feathered alpha silhouette onto mask canvas
-        mCtx.filter = `blur(${featherPx}px)`;
-        mCtx.fillStyle = '#ffffff';
-        for (const lb of lobes) {
-          mCtx.beginPath();
-          mCtx.ellipse(
-            (lb.cx + PAD) * tilePx,
-            (lb.cy + PAD) * tilePx,
-            Math.max(1.0, lb.rx - insetTiles) * tilePx,
-            Math.max(1.0, lb.ry - insetTiles) * tilePx,
-            0,
-            0,
-            Math.PI * 2
-          );
-          mCtx.fill();
+      // Seed playable [0..23, 0..23] tiers from exact Chapter 1 cells
+      for (let y = 0; y < chapter.height; y++) {
+        for (let x = 0; x < chapter.width; x++) {
+          const t = chapter.cells[y][x][0];
+          if (t === 49) tier[y + PAD][x + PAD] = 0;
+          else if (t === 50 || (t >= 96 && t <= 114) || (t >= 64 && t <= 79)) tier[y + PAD][x + PAD] = 1;
+          else tier[y + PAD][x + PAD] = 2;
         }
-        // 2. Fill crisp unblurred tile pattern INSIDE the feathered alpha silhouette!
-        mCtx.filter = 'none';
-        mCtx.globalCompositeOperation = 'source-in';
-        mCtx.fillStyle = pat;
-        mCtx.fillRect(0, 0, mCan.width, mCan.height);
-        tctx.drawImage(mCan, 0, 0);
+      }
+
+      // 2. Extend a natural 1-tile outer Grass rim outside cut-off land edges
+      const isPlayableGrass = (ex: number, ey: number) => inPlay(ex, ey) && tier[ey + PAD][ex + PAD] === 2;
+      for (let gy = 0; gy < extH; gy++) {
+        for (let gx = 0; gx < extW; gx++) {
+          const ex = gx - PAD;
+          const ey = gy - PAD;
+          if (inPlay(ex, ey)) continue;
+          if (ex === -1 && ey >= 10 && ey <= 17 && isPlayableGrass(0, ey)) tier[gy][gx] = 2;
+          else if (ex === chapter.width && ey >= 7 && ey <= 16 && isPlayableGrass(chapter.width - 1, ey)) tier[gy][gx] = 2;
+          else if (ey === -1 && ex >= 10 && ex <= 14 && isPlayableGrass(ex, 0)) tier[gy][gx] = 2;
+          else if (ey === chapter.height && ex >= 8 && ex <= 14 && isPlayableGrass(ex, chapter.height - 1)) tier[gy][gx] = 2;
+        }
+      }
+
+      // 3. HoMM3 Terrain Priority Rule: Ring 1 = 8-neighbor Sand around Grass; Ring 2 = 4-cardinal Sand around Sand
+      //    (eliminates pointy 1-tile corner ears and produces a smooth organic island oval!)
+      const promoteRing = (fromTier: number, targetTier: number, newTier: number, diag: boolean) => {
+        const toPromote: Array<[number, number]> = [];
+        const dirs = diag
+          ? [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]
+          : [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (let gy = 1; gy < extH - 1; gy++) {
+          for (let gx = 1; gx < extW - 1; gx++) {
+            if (inPlay(gx - PAD, gy - PAD)) continue;
+            if (tier[gy][gx] !== fromTier) continue;
+            if (dirs.some(([dx, dy]) => tier[gy + dy][gx + dx] === targetTier)) {
+              toPromote.push([gx, gy]);
+            }
+          }
+        }
+        for (const [gx, gy] of toPromote) tier[gy][gx] = newTier;
+      };
+      promoteRing(0, 2, 1, true);
+      promoteRing(0, 1, 1, false);
+
+      // Prune any isolated 1-tile outer sand peninsulas (3+ cardinal water neighbors) back to Ocean
+      for (let pass = 0; pass < 2; pass++) {
+        const prune: Array<[number, number]> = [];
+        for (let gy = 1; gy < extH - 1; gy++) {
+          for (let gx = 1; gx < extW - 1; gx++) {
+            if (inPlay(gx - PAD, gy - PAD) || tier[gy][gx] !== 1) continue;
+            const wc =
+              (tier[gy - 1][gx] === 0 ? 1 : 0) +
+              (tier[gy + 1][gx] === 0 ? 1 : 0) +
+              (tier[gy][gx - 1] === 0 ? 1 : 0) +
+              (tier[gy][gx + 1] === 0 ? 1 : 0);
+            if (wc >= 3) prune.push([gx, gy]);
+          }
+        }
+        for (const [gx, gy] of prune) tier[gy][gx] = 0;
+      }
+
+      const getTier = (gx: number, gy: number) =>
+        gx >= 0 && gx < extW && gy >= 0 && gy < extH ? tier[gy][gx] : 0;
+
+      // 4. HoMM3 8-Neighbor Auto-Tiler using FD2's exact Chapter 1 HD shoreline tile IDs!
+      const pickAutoTile = (gx: number, gy: number): number => {
+        const cur = tier[gy][gx];
+        if (cur === 0) return 49; // Deep Ocean
+
+        const n = getTier(gx, gy - 1);
+        const s = getTier(gx, gy + 1);
+        const w = getTier(gx - 1, gy);
+        const e = getTier(gx + 1, gy);
+        const nw = getTier(gx - 1, gy - 1);
+        const ne = getTier(gx + 1, gy - 1);
+        const sw = getTier(gx - 1, gy + 1);
+        const se = getTier(gx + 1, gy + 1);
+
+        if (cur === 1) {
+          // Sand <-> Water shoreline (tiles 96..114)
+          const wN = n === 0, wS = s === 0, wW = w === 0, wE = e === 0;
+          if (wN && wW) return 101;
+          if (wN && wE) return 102;
+          if (wS && wW) return 105;
+          if (wS && wE) return 106;
+          if (wN) return (gx & 1) ? 109 : 110;
+          if (wS) return (gx & 1) ? 97 : 98;
+          if (wW) return 113;
+          if (wE) return 100;
+          if (nw === 0) return 111;
+          if (ne === 0) return 108;
+          if (sw === 0) return 99;
+          if (se === 0) return 96;
+
+          // Sand <-> Grass shoreline (tiles 64..79)
+          const gN = n === 2, gS = s === 2, gW = w === 2, gE = e === 2;
+          if (gS && gE) return 69;
+          if (gS && gW) return 70;
+          if (gN && gE) return 73;
+          if (gN && gW) return 74;
+          if (gS) return (gx & 1) ? 77 : 78;
+          if (gN) return (gx & 1) ? 65 : 66;
+          if (gE) return (gy & 1) ? 71 : 75;
+          if (gW) return (gy & 1) ? 68 : 72;
+          if (se === 2) return 79;
+          if (sw === 2) return 76;
+          if (ne === 2) return 67;
+          if (nw === 2) return 64;
+
+          return 50; // Pure golden beach sand
+        }
+
+        // cur === 2 (Outer Grass)
+        return 52;
       };
 
-      // Subtle pale shoreline surf ring just outside the sandy beach
-      tctx.save();
-      tctx.filter = 'blur(6px)';
-      tctx.fillStyle = 'rgba(186, 230, 253, 0.34)';
-      for (const lb of lobes) {
-        tctx.beginPath();
-        tctx.ellipse((lb.cx + PAD) * tilePx, (lb.cy + PAD) * tilePx, (lb.rx + 0.45) * tilePx, (lb.ry + 0.45) * tilePx, 0, 0, Math.PI * 2);
-        tctx.fill();
+      for (let gy = 0; gy < extH; gy++) {
+        for (let gx = 0; gx < extW; gx++) {
+          const ex = gx - PAD;
+          const ey = gy - PAD;
+          let tid: number;
+          if (inPlay(ex, ey)) {
+            const [rawTid, , moveCode] = chapter.cells[ey][ex];
+            tid = isCoveredBy3DProp(ex, ey, rawTid, moveCode) ? 52 : rawTid;
+          } else {
+            tid = pickAutoTile(gx, gy);
+          }
+          const sx = (tid % tsCols) * 24;
+          const sy = Math.floor(tid / tsCols) * 24;
+          assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, gx * tilePx, gy * tilePx, tilePx);
+        }
       }
-      tctx.restore();
-
-      if (sandPat) stampFeatheredPattern(sandPat, 0.0, 5);
-      if (grassPat) stampFeatheredPattern(grassPat, 1.15, 6);
-    }
-
-    // Step 3: Draw the exact playable [0..W-1, 0..H-1] HD terrain tiles cleanly on top
-    // (skip pure deep-ocean `tid=49` tiles on Ch 1 so the curved sandy beach lobes connect smoothly at corners!)
-    for (let y = 0; y < chapter.height; y++) {
-      for (let x = 0; x < chapter.width; x++) {
-        const [rawTid, , moveCode] = chapter.cells[y][x];
-        if (chapter.id === 0 && rawTid === 49) continue;
-        const tid = isCoveredBy3DProp(x, y, rawTid, moveCode) ? 52 : rawTid;
-        const sx = (tid % tsCols) * 24;
-        const sy = Math.floor(tid / tsCols) * 24;
-        assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, (x + PAD) * tilePx, (y + PAD) * tilePx, tilePx);
+    } else {
+      for (let y = 0; y < chapter.height; y++) {
+        for (let x = 0; x < chapter.width; x++) {
+          const [tid] = chapter.cells[y][x];
+          const sx = (tid % tsCols) * 24;
+          const sy = Math.floor(tid / tsCols) * 24;
+          assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, x * tilePx, y * tilePx, tilePx);
+        }
       }
     }
 
