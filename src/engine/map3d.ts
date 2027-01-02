@@ -600,23 +600,24 @@ export class TacticalMap3D {
         }
       }
 
-      // 5. Decorative TRELLIS.2 pine trees & cliff rocks along the 1.5-tile outer island grass rim
+      // 5. Decorative TRELLIS.2 pine trees, cliff ridge continuation & tufts along the outer island grass rim
       // (pure eye candy outside the playable [0..23, 0..23] boundary so the island ends naturally!)
       const outerProps: Array<{ x: number; y: number; kind: 'pine' | 'rock' | 'tuft' }> = [
-        // West outer rocky-wooded shoulder (x=-1.4..-0.6, y=9..17)
-        { x: -1.1, y: 10.2, kind: 'rock' }, { x: -1.3, y: 11.8, kind: 'pine' },
-        { x: -0.9, y: 13.4, kind: 'pine' }, { x: -1.2, y: 15.6, kind: 'rock' },
-        { x: -0.8, y: 16.9, kind: 'tuft' },
+        // West outer mossy cliff ridge closing the playable (0, 9..18) ridge seamlessly around x=-0.5!
+        { x: -0.5, y: 9.5,  kind: 'rock' }, { x: -0.5, y: 10.6, kind: 'rock' },
+        { x: -0.5, y: 11.7, kind: 'rock' }, { x: -0.5, y: 12.8, kind: 'rock' },
+        { x: -0.5, y: 13.9, kind: 'rock' }, { x: -0.5, y: 15.1, kind: 'rock' },
+        { x: -0.5, y: 16.2, kind: 'rock' }, { x: -0.5, y: 17.3, kind: 'rock' },
+        { x: -0.5, y: 18.4, kind: 'rock' },
         // North outer wooded tip (x=9..15, y=-1.4..-0.7)
-        { x: 10.0, y: -1.1, kind: 'pine' }, { x: 11.8, y: -1.3, kind: 'pine' },
-        { x: 13.6, y: -1.0, kind: 'pine' }, { x: 14.9, y: -0.8, kind: 'tuft' },
-        // East outer coastal rim (x=24.6..25.5, y=6..17)
-        { x: 24.8, y: 7.0,  kind: 'pine' }, { x: 25.2, y: 9.2,  kind: 'rock' },
-        { x: 25.0, y: 11.8, kind: 'tuft' }, { x: 24.9, y: 14.5, kind: 'pine' },
-        { x: 24.7, y: 16.4, kind: 'pine' },
-        // South outer grassy tip (x=7..15, y=24.6..25.4)
-        { x: 8.4,  y: 24.9, kind: 'pine' }, { x: 10.6, y: 25.1, kind: 'tuft' },
-        { x: 12.8, y: 25.0, kind: 'rock' }, { x: 14.4, y: 24.8, kind: 'pine' },
+        { x: 10.0, y: -0.6, kind: 'pine' }, { x: 11.8, y: -0.7, kind: 'pine' },
+        { x: 13.6, y: -0.6, kind: 'pine' }, { x: 14.9, y: -0.5, kind: 'tuft' },
+        // East outer coastal rim (x=24.4..24.7, y=6..17 — clear of right mudland taper y=9..15!)
+        { x: 24.5, y: 6.8,  kind: 'pine' }, { x: 24.6, y: 8.2,  kind: 'tuft' },
+        { x: 24.5, y: 16.4, kind: 'pine' }, { x: 24.5, y: 17.3, kind: 'tuft' },
+        // South outer grassy tip (x=7..15, y=24.4..24.8)
+        { x: 8.4,  y: 24.5, kind: 'pine' }, { x: 10.6, y: 24.6, kind: 'tuft' },
+        { x: 12.8, y: 24.5, kind: 'rock' }, { x: 14.4, y: 24.5, kind: 'pine' },
       ];
       for (const op of outerProps) {
         const r = hash2(op.x * 9, op.y * 13);
@@ -721,15 +722,14 @@ export class TacticalMap3D {
           const ex = gx - PAD;
           const ey = gy - PAD;
           if (inPlay(ex, ey)) continue;
-          if (ex === -1 && ey >= 10 && ey <= 17 && isPlayableGrass(0, ey)) tier[gy][gx] = 2;
-          else if (ex === chapter.width && ey >= 7 && ey <= 16 && isPlayableGrass(chapter.width - 1, ey)) tier[gy][gx] = 2;
-          else if (ey === -1 && ex >= 10 && ex <= 14 && isPlayableGrass(ex, 0)) tier[gy][gx] = 2;
-          else if (ey === chapter.height && ex >= 8 && ex <= 14 && isPlayableGrass(ex, chapter.height - 1)) tier[gy][gx] = 2;
+          if (ex === -1 && ey >= 9 && ey <= 18 && isPlayableGrass(0, ey)) tier[gy][gx] = 2;
+          else if (ex === chapter.width && ey >= 6 && ey <= 17 && isPlayableGrass(chapter.width - 1, ey)) tier[gy][gx] = 2;
+          else if (ey === -1 && ex >= 9 && ex <= 15 && isPlayableGrass(ex, 0)) tier[gy][gx] = 2;
+          else if (ey === chapter.height && ex >= 7 && ex <= 15 && isPlayableGrass(ex, chapter.height - 1)) tier[gy][gx] = 2;
         }
       }
 
       // 3. HoMM3 Terrain Priority Rule: Ring 1 = 8-neighbor Sand around Grass; Ring 2 = 4-cardinal Sand around Sand
-      //    (eliminates pointy 1-tile corner ears and produces a smooth organic island oval!)
       const promoteRing = (fromTier: number, targetTier: number, newTier: number, diag: boolean) => {
         const toPromote: Array<[number, number]> = [];
         const dirs = diag
@@ -749,7 +749,24 @@ export class TacticalMap3D {
       promoteRing(0, 2, 1, true);
       promoteRing(0, 1, 1, false);
 
-      // Prune any isolated 1-tile outer sand peninsulas (3+ cardinal water neighbors) back to Ocean
+      // Fill any 1-tile concave outer water notches (2+ cardinal land/sand neighbors) to eliminate beach spikes,
+      // then prune isolated 1-tile protruding outer sand peninsulas (3+ cardinal water neighbors) back to Ocean
+      for (let pass = 0; pass < 2; pass++) {
+        const fill: Array<[number, number]> = [];
+        for (let gy = 1; gy < extH - 1; gy++) {
+          for (let gx = 1; gx < extW - 1; gx++) {
+            if (inPlay(gx - PAD, gy - PAD) || tier[gy][gx] !== 0) continue;
+            const sc =
+              (tier[gy - 1][gx] >= 1 ? 1 : 0) +
+              (tier[gy + 1][gx] >= 1 ? 1 : 0) +
+              (tier[gy][gx - 1] >= 1 ? 1 : 0) +
+              (tier[gy][gx + 1] >= 1 ? 1 : 0);
+            if (sc >= 2) fill.push([gx, gy]);
+          }
+        }
+        for (const [gx, gy] of fill) tier[gy][gx] = 1;
+      }
+
       for (let pass = 0; pass < 2; pass++) {
         const prune: Array<[number, number]> = [];
         for (let gy = 1; gy < extH - 1; gy++) {
@@ -769,7 +786,7 @@ export class TacticalMap3D {
       const getTier = (gx: number, gy: number) =>
         gx >= 0 && gx < extW && gy >= 0 && gy < extH ? tier[gy][gx] : 0;
 
-      // 4. HoMM3 8-Neighbor Auto-Tiler using FD2's exact Chapter 1 HD shoreline tile IDs!
+      // 4. HoMM3 8-Neighbor Auto-Tiler using FD2's exact verified Chapter 1 HD shoreline tile IDs!
       const pickAutoTile = (gx: number, gy: number): number => {
         const cur = tier[gy][gx];
         if (cur === 0) return 49; // Deep Ocean
@@ -799,20 +816,22 @@ export class TacticalMap3D {
           if (sw === 0) return 99;
           if (se === 0) return 96;
 
-          // Sand <-> Grass shoreline (tiles 64..79)
+          // Sand <-> Grass shoreline (exact verified tiles 64..79):
+          // Concave (2 orthogonal Grass neighbors): 64(N+W), 67(N+E), 76(S+W), 79(S+E)
+          // Convex  (1 diagonal Grass neighbor):    69(SE),  70(SW),  73(NE),  74(NW)
           const gN = n === 2, gS = s === 2, gW = w === 2, gE = e === 2;
-          if (gS && gE) return 69;
-          if (gS && gW) return 70;
-          if (gN && gE) return 73;
-          if (gN && gW) return 74;
+          if (gS && gE) return 79;
+          if (gS && gW) return 76;
+          if (gN && gE) return 67;
+          if (gN && gW) return 64;
           if (gS) return (gx & 1) ? 77 : 78;
           if (gN) return (gx & 1) ? 65 : 66;
           if (gE) return (gy & 1) ? 71 : 75;
           if (gW) return (gy & 1) ? 68 : 72;
-          if (se === 2) return 79;
-          if (sw === 2) return 76;
-          if (ne === 2) return 67;
-          if (nw === 2) return 64;
+          if (se === 2) return 69;
+          if (sw === 2) return 70;
+          if (ne === 2) return 73;
+          if (nw === 2) return 74;
 
           return 50; // Pure golden beach sand
         }
@@ -820,6 +839,17 @@ export class TacticalMap3D {
         // cur === 2 (Outer Grass)
         return 52;
       };
+
+      // Seamless right-side mudland tapering into grass at x=24 (using FD2's exact mud<->grass tiles 147..161)
+      const outerMudTiles = new Map<string, number>([
+        [`${chapter.width},9`, 147],
+        [`${chapter.width},10`, 153],
+        [`${chapter.width},11`, 155],
+        [`${chapter.width},12`, 161],
+        [`${chapter.width},13`, 151],
+        [`${chapter.width},14`, 155],
+        [`${chapter.width},15`, 159],
+      ]);
 
       for (let gy = 0; gy < extH; gy++) {
         for (let gx = 0; gx < extW; gx++) {
@@ -829,14 +859,14 @@ export class TacticalMap3D {
           if (inPlay(ex, ey)) {
             const [rawTid, , moveCode] = chapter.cells[ey][ex];
             const isBorder = ex === 0 || ex === chapter.width - 1 || ey === 0 || ey === chapter.height - 1;
-            if (isBorder && rawTid >= 96 && rawTid <= 114) {
-              // Seamlessly blend playable-edge Sand<->Ocean tiles with the extended outer island beach!
+            if (isBorder && ((rawTid >= 96 && rawTid <= 114) || (rawTid >= 64 && rawTid <= 79))) {
+              // Seamlessly blend playable-edge shoreline tiles with the extended outer island beach/grass!
               tid = pickAutoTile(gx, gy);
             } else {
               tid = isCoveredBy3DProp(ex, ey, rawTid, moveCode) ? 52 : rawTid;
             }
           } else {
-            tid = pickAutoTile(gx, gy);
+            tid = outerMudTiles.get(`${ex},${ey}`) ?? pickAutoTile(gx, gy);
           }
           const sx = (tid % tsCols) * 24;
           const sy = Math.floor(tid / tsCols) * 24;
