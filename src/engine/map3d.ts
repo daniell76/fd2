@@ -599,6 +599,56 @@ export class TacticalMap3D {
           }
         }
       }
+
+      // 5. Decorative TRELLIS.2 pine trees & cliff rocks along the 1.5-tile outer island grass rim
+      // (pure eye candy outside the playable [0..23, 0..23] boundary so the island ends naturally!)
+      const outerProps: Array<{ x: number; y: number; kind: 'pine' | 'rock' | 'tuft' }> = [
+        // West outer rocky-wooded shoulder (x=-1.4..-0.6, y=9..17)
+        { x: -1.1, y: 10.2, kind: 'rock' }, { x: -1.3, y: 11.8, kind: 'pine' },
+        { x: -0.9, y: 13.4, kind: 'pine' }, { x: -1.2, y: 15.6, kind: 'rock' },
+        { x: -0.8, y: 16.9, kind: 'tuft' },
+        // North outer wooded tip (x=9..15, y=-1.4..-0.7)
+        { x: 10.0, y: -1.1, kind: 'pine' }, { x: 11.8, y: -1.3, kind: 'pine' },
+        { x: 13.6, y: -1.0, kind: 'pine' }, { x: 14.9, y: -0.8, kind: 'tuft' },
+        // East outer coastal rim (x=24.6..25.5, y=6..17)
+        { x: 24.8, y: 7.0,  kind: 'pine' }, { x: 25.2, y: 9.2,  kind: 'rock' },
+        { x: 25.0, y: 11.8, kind: 'tuft' }, { x: 24.9, y: 14.5, kind: 'pine' },
+        { x: 24.7, y: 16.4, kind: 'pine' },
+        // South outer grassy tip (x=7..15, y=24.6..25.4)
+        { x: 8.4,  y: 24.9, kind: 'pine' }, { x: 10.6, y: 25.1, kind: 'tuft' },
+        { x: 12.8, y: 25.0, kind: 'rock' }, { x: 14.4, y: 24.8, kind: 'pine' },
+      ];
+      for (const op of outerProps) {
+        const r = hash2(op.x * 9, op.y * 13);
+        if (op.kind === 'pine' && this.propCache.has('pine_tree')) {
+          const w = 0.92 + r * 0.25;
+          const h = 1.45 + r * 0.50;
+          const t = this.clonePropFitted('pine_tree', w, h, w);
+          if (t) {
+            t.position.set(op.x, 0.0, op.y);
+            t.rotation.y = r * Math.PI * 2;
+            this.propsGroup.add(t);
+            this.swayTrees.push({ obj: t, phase: op.x + op.y });
+          }
+        } else if (op.kind === 'rock' && this.propCache.has('tile_cliff_rock')) {
+          const w = 0.95 + r * 0.35;
+          const h = 0.58 + r * 0.28;
+          const rk = this.clonePropFitted('tile_cliff_rock', w, h, w * 0.9);
+          if (rk) {
+            rk.position.set(op.x, 0.0, op.y);
+            rk.rotation.y = r * Math.PI * 2;
+            this.propsGroup.add(rk);
+          }
+        } else if (op.kind === 'tuft' && this.propCache.has('tile_grass_tuft')) {
+          const tf = this.clonePropFitted('tile_grass_tuft', 0.55, 0.32, 0.55);
+          if (tf) {
+            tf.position.set(op.x, 0.0, op.y);
+            tf.rotation.y = r * Math.PI * 2;
+            this.propsGroup.add(tf);
+            this.swayTrees.push({ obj: tf, phase: op.x * 1.3 });
+          }
+        }
+      }
     }
   }
 
@@ -634,8 +684,9 @@ export class TacticalMap3D {
       return false;
     };
 
-    // Bake vibrant HD hand-painted terrain tileset (with clean ocean `tid=49` seamless surround for Ch 1!)
-    const PAD = chapter.id === 0 ? 12 : 0;
+    // Bake vibrant HD hand-painted terrain tileset (with clean ocean `tid=49` surround + natural
+    // rounded grass -> sandy beach -> ocean coastal lobes outside the 4 cut-off land edges of Ch 1!)
+    const PAD = chapter.id === 0 ? 14 : 0;
     const extW = chapter.width + PAD * 2;
     const extH = chapter.height + PAD * 2;
     const tilePx = 48;
@@ -647,18 +698,85 @@ export class TacticalMap3D {
     tctx.imageSmoothingQuality = 'high';
 
     const tsCols = chapter.tileset.cols;
+    // Step 1: Fill entire extended canvas with the authentic HD ocean tile (`tid=49`)
     for (let gy = 0; gy < extH; gy++) {
       for (let gx = 0; gx < extW; gx++) {
-        const ex = gx - PAD;
-        const ey = gy - PAD;
-        let tid = 49; // Seamless sparkling HD deep-ocean tile around the isolated island!
-        if (ex >= 0 && ex < chapter.width && ey >= 0 && ey < chapter.height) {
-          const [rawTid, , moveCode] = chapter.cells[ey][ex];
-          tid = isCoveredBy3DProp(ex, ey, rawTid, moveCode) ? 52 : rawTid;
-        }
+        const sx = (49 % tsCols) * 24;
+        const sy = Math.floor(49 / tsCols) * 24;
+        assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, gx * tilePx, gy * tilePx, tilePx);
+      }
+    }
+
+    // Step 2 (Ch 1): Paint soft, organically rounded HD Sand (`tid=50`) -> HD Grass (`tid=52`) coastal lobes
+    // right outside the 4 cut-off land edges so the small island finishes naturally into the sea!
+    if (chapter.id === 0) {
+      const makeTilePattern = (tid: number): CanvasPattern | null => {
+        const pCan = document.createElement('canvas');
+        pCan.width = tilePx;
+        pCan.height = tilePx;
+        const pCtx = pCan.getContext('2d')!;
         const sx = (tid % tsCols) * 24;
         const sy = Math.floor(tid / tsCols) * 24;
-        assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, gx * tilePx, gy * tilePx, tilePx);
+        assets.drawTerrainTile(pCtx, chapter.id, tilesetImg, sx, sy, 0, 0, tilePx);
+        return tctx.createPattern(pCan, 'repeat');
+      };
+      const sandPat = makeTilePattern(50);
+      const grassPat = makeTilePattern(52);
+
+      // 4 natural coastal ellipses capping the cut-off North, South, West, and East land edges
+      const lobes: Array<{ cx: number; cy: number; rx: number; ry: number }> = [
+        { cx: 12.2, cy: 0.4,  rx: 4.5, ry: 3.1 }, // North tip
+        { cx: 11.2, cy: 23.6, rx: 5.2, ry: 3.1 }, // South tip
+        { cx: 0.5,  cy: 13.8, rx: 3.2, ry: 5.6 }, // West rocky cove
+        { cx: 23.5, cy: 12.0, rx: 3.4, ry: 6.4 }, // East headland
+      ];
+
+      // Subtle pale shoreline surf ring just outside the sandy beach
+      tctx.save();
+      tctx.filter = 'blur(8px)';
+      tctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+      for (const lb of lobes) {
+        tctx.beginPath();
+        tctx.ellipse((lb.cx + PAD) * tilePx, (lb.cy + PAD) * tilePx, (lb.rx + 0.55) * tilePx, (lb.ry + 0.55) * tilePx, 0, 0, Math.PI * 2);
+        tctx.fill();
+      }
+      tctx.restore();
+
+      // Golden sandy beach lobe (authentic HD `tid=50`)
+      if (sandPat) {
+        tctx.save();
+        tctx.filter = 'blur(3px)';
+        tctx.fillStyle = sandPat;
+        for (const lb of lobes) {
+          tctx.beginPath();
+          tctx.ellipse((lb.cx + PAD) * tilePx, (lb.cy + PAD) * tilePx, lb.rx * tilePx, lb.ry * tilePx, 0, 0, Math.PI * 2);
+          tctx.fill();
+        }
+        tctx.restore();
+      }
+
+      // Inner lush grass shoulder lobe (authentic HD `tid=52`) tapering cleanly into the sandy beach
+      if (grassPat) {
+        tctx.save();
+        tctx.filter = 'blur(4px)';
+        tctx.fillStyle = grassPat;
+        for (const lb of lobes) {
+          tctx.beginPath();
+          tctx.ellipse((lb.cx + PAD) * tilePx, (lb.cy + PAD) * tilePx, Math.max(1.2, lb.rx - 1.15) * tilePx, Math.max(1.2, lb.ry - 1.15) * tilePx, 0, 0, Math.PI * 2);
+          tctx.fill();
+        }
+        tctx.restore();
+      }
+    }
+
+    // Step 3: Draw the exact playable [0..W-1, 0..H-1] HD terrain tiles cleanly on top
+    for (let y = 0; y < chapter.height; y++) {
+      for (let x = 0; x < chapter.width; x++) {
+        const [rawTid, , moveCode] = chapter.cells[y][x];
+        const tid = isCoveredBy3DProp(x, y, rawTid, moveCode) ? 52 : rawTid;
+        const sx = (tid % tsCols) * 24;
+        const sy = Math.floor(tid / tsCols) * 24;
+        assets.drawTerrainTile(tctx, chapter.id, tilesetImg, sx, sy, (x + PAD) * tilePx, (y + PAD) * tilePx, tilePx);
       }
     }
 
