@@ -707,8 +707,9 @@ export class TacticalMap3D {
       }
     }
 
-    // Step 2 (Ch 1): Paint soft, organically rounded HD Sand (`tid=50`) -> HD Grass (`tid=52`) coastal lobes
-    // right outside the 4 cut-off land edges so the small island finishes naturally into the sea!
+    // Step 2 (Ch 1): Paint CRISP (unblurred!) HD Sand (`tid=50`) -> HD Grass (`tid=52`) coastal lobes
+    // using an offscreen alpha-feathered mask so the grass & sand textures stay 100% identical in sharpness
+    // to the playable island while smoothly connecting into the existing beaches!
     if (chapter.id === 0) {
       const makeTilePattern = (tid: number): CanvasPattern | null => {
         const pCan = document.createElement('canvas');
@@ -723,56 +724,69 @@ export class TacticalMap3D {
       const sandPat = makeTilePattern(50);
       const grassPat = makeTilePattern(52);
 
-      // 4 natural coastal ellipses capping the cut-off North, South, West, and East land edges
+      // Coastal lobes sized to connect directly into the playable map's existing beaches on both ends
       const lobes: Array<{ cx: number; cy: number; rx: number; ry: number }> = [
-        { cx: 12.2, cy: 0.4,  rx: 4.5, ry: 3.1 }, // North tip
-        { cx: 11.2, cy: 23.6, rx: 5.2, ry: 3.1 }, // South tip
-        { cx: 0.5,  cy: 13.8, rx: 3.2, ry: 5.6 }, // West rocky cove
-        { cx: 23.5, cy: 12.0, rx: 3.4, ry: 6.4 }, // East headland
+        { cx: 12.2, cy: 0.4,  rx: 5.5, ry: 3.2 }, // North tip (connects x=7..17 beaches)
+        { cx: 11.4, cy: 23.6, rx: 6.4, ry: 3.2 }, // South tip (connects x=5..17 beaches)
+        { cx: 0.6,  cy: 14.0, rx: 3.4, ry: 6.8 }, // West cove (connects y=7..20 beaches!)
+        { cx: 23.4, cy: 11.8, rx: 3.5, ry: 7.4 }, // East headland (connects y=4..19 beaches!)
       ];
+
+      // Helper: composite a crisp unblurred pattern through a softly feathered mask (texture stays 100% sharp!)
+      const stampFeatheredPattern = (
+        pat: CanvasPattern,
+        insetTiles: number,
+        featherPx: number
+      ) => {
+        const mCan = document.createElement('canvas');
+        mCan.width = texCanvas.width;
+        mCan.height = texCanvas.height;
+        const mCtx = mCan.getContext('2d')!;
+        // 1. Draw feathered alpha silhouette onto mask canvas
+        mCtx.filter = `blur(${featherPx}px)`;
+        mCtx.fillStyle = '#ffffff';
+        for (const lb of lobes) {
+          mCtx.beginPath();
+          mCtx.ellipse(
+            (lb.cx + PAD) * tilePx,
+            (lb.cy + PAD) * tilePx,
+            Math.max(1.0, lb.rx - insetTiles) * tilePx,
+            Math.max(1.0, lb.ry - insetTiles) * tilePx,
+            0,
+            0,
+            Math.PI * 2
+          );
+          mCtx.fill();
+        }
+        // 2. Fill crisp unblurred tile pattern INSIDE the feathered alpha silhouette!
+        mCtx.filter = 'none';
+        mCtx.globalCompositeOperation = 'source-in';
+        mCtx.fillStyle = pat;
+        mCtx.fillRect(0, 0, mCan.width, mCan.height);
+        tctx.drawImage(mCan, 0, 0);
+      };
 
       // Subtle pale shoreline surf ring just outside the sandy beach
       tctx.save();
-      tctx.filter = 'blur(8px)';
-      tctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+      tctx.filter = 'blur(6px)';
+      tctx.fillStyle = 'rgba(186, 230, 253, 0.34)';
       for (const lb of lobes) {
         tctx.beginPath();
-        tctx.ellipse((lb.cx + PAD) * tilePx, (lb.cy + PAD) * tilePx, (lb.rx + 0.55) * tilePx, (lb.ry + 0.55) * tilePx, 0, 0, Math.PI * 2);
+        tctx.ellipse((lb.cx + PAD) * tilePx, (lb.cy + PAD) * tilePx, (lb.rx + 0.45) * tilePx, (lb.ry + 0.45) * tilePx, 0, 0, Math.PI * 2);
         tctx.fill();
       }
       tctx.restore();
 
-      // Golden sandy beach lobe (authentic HD `tid=50`)
-      if (sandPat) {
-        tctx.save();
-        tctx.filter = 'blur(3px)';
-        tctx.fillStyle = sandPat;
-        for (const lb of lobes) {
-          tctx.beginPath();
-          tctx.ellipse((lb.cx + PAD) * tilePx, (lb.cy + PAD) * tilePx, lb.rx * tilePx, lb.ry * tilePx, 0, 0, Math.PI * 2);
-          tctx.fill();
-        }
-        tctx.restore();
-      }
-
-      // Inner lush grass shoulder lobe (authentic HD `tid=52`) tapering cleanly into the sandy beach
-      if (grassPat) {
-        tctx.save();
-        tctx.filter = 'blur(4px)';
-        tctx.fillStyle = grassPat;
-        for (const lb of lobes) {
-          tctx.beginPath();
-          tctx.ellipse((lb.cx + PAD) * tilePx, (lb.cy + PAD) * tilePx, Math.max(1.2, lb.rx - 1.15) * tilePx, Math.max(1.2, lb.ry - 1.15) * tilePx, 0, 0, Math.PI * 2);
-          tctx.fill();
-        }
-        tctx.restore();
-      }
+      if (sandPat) stampFeatheredPattern(sandPat, 0.0, 5);
+      if (grassPat) stampFeatheredPattern(grassPat, 1.15, 6);
     }
 
     // Step 3: Draw the exact playable [0..W-1, 0..H-1] HD terrain tiles cleanly on top
+    // (skip pure deep-ocean `tid=49` tiles on Ch 1 so the curved sandy beach lobes connect smoothly at corners!)
     for (let y = 0; y < chapter.height; y++) {
       for (let x = 0; x < chapter.width; x++) {
         const [rawTid, , moveCode] = chapter.cells[y][x];
+        if (chapter.id === 0 && rawTid === 49) continue;
         const tid = isCoveredBy3DProp(x, y, rawTid, moveCode) ? 52 : rawTid;
         const sx = (tid % tsCols) * 24;
         const sy = Math.floor(tid / tsCols) * 24;
