@@ -828,7 +828,13 @@ export class TacticalMap3D {
           let tid: number;
           if (inPlay(ex, ey)) {
             const [rawTid, , moveCode] = chapter.cells[ey][ex];
-            tid = isCoveredBy3DProp(ex, ey, rawTid, moveCode) ? 52 : rawTid;
+            const isBorder = ex === 0 || ex === chapter.width - 1 || ey === 0 || ey === chapter.height - 1;
+            if (isBorder && rawTid >= 96 && rawTid <= 114) {
+              // Seamlessly blend playable-edge Sand<->Ocean tiles with the extended outer island beach!
+              tid = pickAutoTile(gx, gy);
+            } else {
+              tid = isCoveredBy3DProp(ex, ey, rawTid, moveCode) ? 52 : rawTid;
+            }
           } else {
             tid = pickAutoTile(gx, gy);
           }
