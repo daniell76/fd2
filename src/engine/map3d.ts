@@ -94,7 +94,8 @@ type PropKey =
   | 'chest_open'
   | 'blue_house'
   | 'thatched_hut'
-  | 'log_stack'
+  | 'hay_stack'
+  | 'cliff_ledge'
   | 'tile_cliff_rock'
   | 'tile_cobble_cluster'
   | 'tile_grass_tuft'
@@ -107,7 +108,8 @@ const PROP_URLS: Record<PropKey, string> = {
   chest_open: './assets/props3d/chest_open.glb',
   blue_house: './assets/props3d/blue_house.glb',
   thatched_hut: './assets/props3d/thatched_hut.glb',
-  log_stack: './assets/props3d/log_stack.glb',
+  hay_stack: './assets/props3d/hay_stack.glb',
+  cliff_ledge: './assets/props3d/cliff_ledge.glb',
   tile_cliff_rock: './assets/props3d/tile_cliff_rock.glb',
   tile_cobble_cluster: './assets/props3d/tile_cobble_cluster.glb',
   tile_grass_tuft: './assets/props3d/tile_grass_tuft.glb',
@@ -392,7 +394,8 @@ export class TacticalMap3D {
             'chest_open',
             'blue_house',
             'thatched_hut',
-            'log_stack',
+            'hay_stack',
+            'cliff_ledge',
             'tile_cliff_rock',
             'tile_cobble_cluster',
             'tile_grass_tuft',
@@ -513,21 +516,26 @@ export class TacticalMap3D {
         hut2.rotation.y = Math.PI * 0.5;
         this.propsGroup.add(hut2);
       }
-      const log1 = this.clonePropFitted('log_stack', 2.5, 1.35, 1.55);
-      if (log1) {
-        log1.position.set(8.5, 0.0, 7.0);
-        this.propsGroup.add(log1);
+      const hay1 = this.clonePropFitted('hay_stack', 1.65, 1.35, 2.5);
+      if (hay1) {
+        hay1.position.set(8.5, 0.0, 7.0);
+        hay1.rotation.y = Math.PI * 0.5;
+        this.propsGroup.add(hay1);
       }
-      const log2 = this.clonePropFitted('log_stack', 2.5, 1.35, 1.55);
-      if (log2) {
-        log2.position.set(13.5, 0.0, 13.0);
-        this.propsGroup.add(log2);
+      const hay2 = this.clonePropFitted('hay_stack', 1.65, 1.35, 2.5);
+      if (hay2) {
+        hay2.position.set(13.5, 0.0, 13.0);
+        hay2.rotation.y = Math.PI * 0.5;
+        this.propsGroup.add(hay2);
       }
-      // West-edge barrel/log pile (`x=0, y=14..15`, tids 205/208) -> real 3D log_stack!
-      const log3 = this.clonePropFitted('log_stack', 2.1, 1.25, 1.55);
-      if (log3) {
-        log3.position.set(0.15, 0.0, 15.0);
-        this.propsGroup.add(log3);
+      // West-edge `(0, 14..15)` half-shown pile removed; continue the grass-topped 3D cliff ledge cleanly!
+      if (this.propCache.has('cliff_ledge')) {
+        const ledgeW = this.clonePropFitted('cliff_ledge', 2.05, 0.86, 1.15);
+        if (ledgeW) {
+          ledgeW.position.set(0.35, 0.0, 15.0);
+          ledgeW.rotation.y = -Math.PI * 0.5;
+          this.propsGroup.add(ledgeW);
+        }
       }
 
       // 4. TRELLIS.2 3D Terrain Surface Props (Cliff Boulders, Tree Stumps, Cobblestones, Grass Tufts, Mud Stones)
@@ -537,15 +545,23 @@ export class TacticalMap3D {
           const r = hash2(x * 7 + 3, y * 11 + 5);
           const r2 = hash2(y * 13 + 2, x * 5 + 9);
 
-          // 4a. Mossy 3D cliff boulders along the west ridge (tids 82..95)
-          if (tid >= 82 && tid <= 95 && this.propCache.has('tile_cliff_rock')) {
-            const w = 0.85 + r * 0.35;
-            const h = 0.55 + r2 * 0.32;
-            const rock = this.clonePropFitted('tile_cliff_rock', w, h, w * 0.9);
-            if (rock) {
-              rock.position.set(x + 0.5 + (r - 0.5) * 0.16, 0.0, y + 0.5 + (r2 - 0.5) * 0.16);
-              rock.rotation.y = r * Math.PI * 2;
-              this.propsGroup.add(rock);
+          // 4a. Grass-topped 3D earthen cliff embankments along the west ridge (tids 82..95)
+          if (tid >= 82 && tid <= 95 && this.propCache.has('cliff_ledge')) {
+            // Orient embankment face outward along the ridge contour (East/South facing for the west plateau)
+            const isVertical = tid === 84 || tid === 87 || tid === 88 || tid === 91;
+            const isCorner = tid === 83 || tid === 85 || tid === 89 || tid === 95;
+            const w = 1.25 + r * 0.20;
+            const h = 0.68 + r2 * 0.20;
+            const d = 0.92 + r * 0.14;
+            const ledge = this.clonePropFitted('cliff_ledge', w, h, d);
+            if (ledge) {
+              ledge.position.set(x + 0.5, 0.0, y + 0.5);
+              ledge.rotation.y = isVertical
+                ? Math.PI * 0.5
+                : isCorner
+                  ? Math.PI * 0.25
+                  : 0;
+              this.propsGroup.add(ledge);
             }
           }
           // 4b. Weathered 3D cut tree stumps (tids 215..217)
@@ -600,16 +616,16 @@ export class TacticalMap3D {
         }
       }
 
-      // 5. Decorative TRELLIS.2 pine trees, cliff ridge continuation & tufts along the outer island grass rim
+      // 5. Decorative TRELLIS.2 pine trees, grass-topped cliff embankments & tufts along the outer island grass rim
       // (pure eye candy outside the playable [0..23, 0..23] boundary so the island ends naturally!)
-      const outerProps: Array<{ x: number; y: number; kind: 'pine' | 'rock' | 'tuft' }> = [
-        // West outer mossy cliff ridge closing the playable (0, 9..18) ridge seamlessly around x=-0.5!
-        { x: -0.5, y: 9.5,  kind: 'rock' }, { x: -0.5, y: 10.6, kind: 'rock' },
-        { x: -0.5, y: 11.7, kind: 'rock' }, { x: -0.5, y: 12.8, kind: 'rock' },
-        { x: -0.5, y: 13.9, kind: 'rock' }, { x: -0.5, y: 15.1, kind: 'rock' },
-        { x: -0.5, y: 16.2, kind: 'rock' }, { x: -0.5, y: 17.3, kind: 'rock' },
-        { x: -0.5, y: 18.4, kind: 'rock' },
-        // North outer wooded tip (x=9..15, y=-1.4..-0.7)
+      const outerProps: Array<{ x: number; y: number; kind: 'pine' | 'rock' | 'ledge' | 'tuft'; rot?: number }> = [
+        // West outer grass-topped cliff ridge closing the playable (0, 9..18) plateau seamlessly along x=-0.45!
+        { x: -0.45, y: 10.0, kind: 'ledge', rot: -Math.PI * 0.5 },
+        { x: -0.45, y: 12.0, kind: 'ledge', rot: -Math.PI * 0.5 },
+        { x: -0.45, y: 14.0, kind: 'ledge', rot: -Math.PI * 0.5 },
+        { x: -0.45, y: 16.0, kind: 'ledge', rot: -Math.PI * 0.5 },
+        { x: -0.45, y: 17.8, kind: 'ledge', rot: -Math.PI * 0.25 },
+        // North outer wooded tip (x=9..15, y=-0.6)
         { x: 10.0, y: -0.6, kind: 'pine' }, { x: 11.8, y: -0.7, kind: 'pine' },
         { x: 13.6, y: -0.6, kind: 'pine' }, { x: 14.9, y: -0.5, kind: 'tuft' },
         // East outer coastal rim (x=24.4..24.7, y=6..17 — clear of right mudland taper y=9..15!)
@@ -630,6 +646,13 @@ export class TacticalMap3D {
             t.rotation.y = r * Math.PI * 2;
             this.propsGroup.add(t);
             this.swayTrees.push({ obj: t, phase: op.x + op.y });
+          }
+        } else if (op.kind === 'ledge' && this.propCache.has('cliff_ledge')) {
+          const lg = this.clonePropFitted('cliff_ledge', 2.15, 0.84, 1.12);
+          if (lg) {
+            lg.position.set(op.x, 0.0, op.y);
+            lg.rotation.y = op.rot ?? -Math.PI * 0.5;
+            this.propsGroup.add(lg);
           }
         } else if (op.kind === 'rock' && this.propCache.has('tile_cliff_rock')) {
           const w = 0.95 + r * 0.35;
